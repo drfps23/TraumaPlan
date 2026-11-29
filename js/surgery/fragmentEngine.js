@@ -2,9 +2,61 @@
  * TraumaPlan — Motor Quirúrgico 2: Recorte, Traslación y Rotación de Fragmentos Óseos
  * Permite recortar un polígono libre de la radiografía, desplazar el fragmento,
  * reubicar su bisagra/pivote anatómico y rotarlo para simular reducciones u osteotomías.
+ * Incluye ficha clínica guiada paso a paso (FRAGMENT_CUT_TOOL) y serialización para Perfiles.
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
+
+/* ============================================================
+   FICHA TÉCNICA Y GUÍA PASO A PASO (BOTÓN ⓘ Y MINI-GUÍA VIVA)
+   ============================================================ */
+export const FRAGMENT_CUT_TOOL = {
+  id: 'surgery_cut_fragment',
+  name: 'Recortar y Reducir Fragmento Óseo',
+  shortName: 'Recortar Fragmento',
+  fullName: 'Recorte poligonal libre, traslación y rotación sobre bisagra cortical',
+  icon: '🔪',
+  isSurgical: true,
+  pointsRequired: 4,
+  requiresCalibration: false,
+  promptSteps: [
+    'Paso 1/4 — Inicio del contorno: Marque puntos rodeando el borde cortical del fragmento óseo que desea movilizar.',
+    'Paso 2/4 — Trazado del polígono: Continúe bordeando el fragmento alrededor del trazo de fractura (mínimo 3 puntos).',
+    'Paso 3/4 — Cerrar recorte: Toque sobre el punto verde inicial (P1) o pulse "Cerrar recorte ✓" en la barra superior.',
+    'Paso 4/4 — Simular reducción: Arrastre el fragmento para trasladarlo, ubique el pivote blanco en la bisagra cortical y gire con ↻ o ±1°.'
+  ],
+  guideSvg: `
+    <svg viewBox="0 0 205 104" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Segmento proximal fijo -->
+      <path d="M40 6 L44 44 L66 40 L62 6" stroke="#64748b" stroke-width="1.6" fill="rgba(148,163,184,0.06)"/>
+      <!-- Segmento distal desplazado dentro del polígono de recorte -->
+      <path d="M52 54 L76 48 L88 94 L64 98 Z" stroke="#94a3b8" stroke-width="1.6" fill="rgba(148,163,184,0.12)"/>
+      <!-- Polígono de recorte punteado -->
+      <polygon points="46,50 80,43 93,96 59,100" fill="rgba(14,165,233,0.16)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <!-- Puntos numerados del polígono -->
+      <circle cx="46" cy="50" r="6" fill="#10b981"/><text x="46" y="53" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">1</text>
+      <circle cx="80" cy="43" r="5.5" fill="#38bdf8"/><text x="80" y="46" text-anchor="middle" fill="#031521" font-size="7.5" font-weight="800">2</text>
+      <circle cx="93" cy="96" r="5.5" fill="#38bdf8"/><text x="93" y="99" text-anchor="middle" fill="#031521" font-size="7.5" font-weight="800">3</text>
+      <circle cx="59" cy="100" r="5.5" fill="#38bdf8"/><text x="59" y="103" text-anchor="middle" fill="#031521" font-size="7.5" font-weight="800">4</text>
+      <!-- Pivote blanco y tirador de rotación -->
+      <line x1="70" y1="72" x2="70" y2="24" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <circle cx="70" cy="72" r="5" fill="#090d14" stroke="#ffffff" stroke-width="1.8"/>
+      <circle cx="70" cy="72" r="2" fill="#f59e0b"/>
+      <circle cx="70" cy="24" r="7" fill="#0ea5e9" stroke="#031521" stroke-width="1.4"/>
+      <text x="70" y="27" text-anchor="middle" fill="#031521" font-size="9" font-weight="800">↻</text>
+      <!-- Leyenda clara -->
+      <text x="106" y="20" fill="#34d399" font-size="8" font-weight="700">1: Punto inicial (cerrar)</text>
+      <text x="106" y="36" fill="#7dd3fc" font-size="8">2–4: Rodear el fragmento</text>
+      <text x="106" y="52" fill="#f8fafc" font-size="8">◉ Pivote: mover a bisagra</text>
+      <text x="106" y="68" fill="#38bdf8" font-size="8">↻ Tirador: rotar reducción</text>
+      <text x="106" y="84" fill="#94a3b8" font-size="7.8">Transp.: alinear corticales</text>
+    </svg>
+  `,
+  guideText:
+    'Rodee el fragmento óseo con 3 o más clics y cierre en el punto verde P1 (o en "Cerrar recorte ✓"). Luego arrastre para reducir, mueva el pivote blanco a la bisagra cortical, gire con ↻ o ±1° y use "Transp." para verificar la congruencia cortical.',
+  reference:
+    'AO Principles of Fracture Management, 3rd ed.; Paley D. Principles of Deformity Correction. Springer, 2002.'
+};
 
 const FRAGMENT_STYLES = `
   .tp-frag-bar {
@@ -157,6 +209,7 @@ export class FragmentManager {
     this.onChange = callbacks.onChange || (() => {});
     this.onStatus = callbacks.onStatus || (() => {});
     this.onCutFinished = callbacks.onCutFinished || (() => {});
+    this.onStepChange = callbacks.onStepChange || (() => {});
 
     this.fragments = [];
     this.nextId = 1;
@@ -172,7 +225,6 @@ export class FragmentManager {
     this.dragState = null;
     this.hoverZone = null; // 'body' | 'rotate' | 'pivot' | null
 
-    // Referencia opcional para mostrar traslación en mm
     this.lastCalibration = null;
 
     this._injectStyles();
@@ -192,6 +244,58 @@ export class FragmentManager {
     this.toolbarEl.className = 'tp-frag-bar hidden';
     this.toolbarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.stageEl.appendChild(this.toolbarEl);
+  }
+
+  /* ============================================================
+     SERIALIZACIÓN PARA PERFILES DE CASOS CLÍNICOS
+     ============================================================ */
+
+  exportData() {
+    return this.fragments.map((f) => ({
+      id: f.id,
+      name: f.name,
+      sourceCoraId: f.sourceCoraId || null,
+      polygon: (f.polygon || []).map((p) => ({ x: p.x, y: p.y })),
+      initialCentroid: { ...f.initialCentroid },
+      pivotLocal: { ...f.pivotLocal },
+      tx: f.tx || 0,
+      ty: f.ty || 0,
+      rotation: f.rotation || 0,
+      opacity: typeof f.opacity === 'number' ? f.opacity : 0.92,
+      maskOriginal: typeof f.maskOriginal === 'boolean' ? f.maskOriginal : true
+    }));
+  }
+
+  importData(list = []) {
+    this.clearAll();
+    if (!Array.isArray(list)) return;
+
+    let maxId = 0;
+    list.forEach((raw) => {
+      if (!raw || !Array.isArray(raw.polygon) || raw.polygon.length < 3) return;
+      const poly = raw.polygon.map((p) => ({ x: p.x, y: p.y }));
+      const centroid = raw.initialCentroid || computePolygonCentroid(poly);
+      const frag = {
+        id: raw.id || this.nextId++,
+        name: raw.name || `Fragmento ${this.fragments.length + 1}`,
+        sourceCoraId: raw.sourceCoraId || null,
+        polygon: poly,
+        initialCentroid: { x: centroid.x, y: centroid.y },
+        pivotLocal: raw.pivotLocal
+          ? { x: raw.pivotLocal.x, y: raw.pivotLocal.y }
+          : { x: centroid.x, y: centroid.y },
+        tx: raw.tx || 0,
+        ty: raw.ty || 0,
+        rotation: raw.rotation || 0,
+        opacity: typeof raw.opacity === 'number' ? raw.opacity : 0.92,
+        maskOriginal: typeof raw.maskOriginal === 'boolean' ? raw.maskOriginal : true
+      };
+      this.fragments.push(frag);
+      if (frag.id > maxId) maxId = frag.id;
+    });
+
+    this.nextId = Math.max(this.nextId, maxId + 1);
+    this._syncToolbar();
   }
 
   /* ============================================================
@@ -242,9 +346,6 @@ export class FragmentManager {
     return this._localToWorld(frag, localHandle);
   }
 
-  /**
-   * Reubica la bisagra/pivote sin desplazar visualmente el fragmento.
-   */
   _repositionPivot(frag, newPivotWorld) {
     const newPivotLocal = this._worldToLocal(frag, newPivotWorld);
     frag.pivotLocal = newPivotLocal;
@@ -264,7 +365,8 @@ export class FragmentManager {
     this.selectedId = null;
     this.dragState = null;
     this._syncToolbar();
-    this.onStatus('Recorte (paso 1): Trace puntos rodeando el fragmento óseo. Toque P1 o "Cerrar recorte ✓" al terminar.');
+    this.onStepChange(0);
+    this.onStatus(FRAGMENT_CUT_TOOL.promptSteps[0]);
     this.onChange();
   }
 
@@ -283,6 +385,8 @@ export class FragmentManager {
     this.draftPoly.pop();
     this.hoverSnapFirst = false;
     this._syncToolbar();
+    const stepIdx = this.draftPoly.length === 0 ? 0 : this.draftPoly.length < 3 ? 1 : 2;
+    this.onStepChange(stepIdx);
     this.onStatus(`Punto de recorte deshecho (${this.draftPoly.length} pts).`);
     this.onChange();
     return true;
@@ -297,6 +401,7 @@ export class FragmentManager {
     const frag = {
       id: this.nextId++,
       name: `Fragmento ${this.fragments.length + 1}`,
+      sourceCoraId: null,
       polygon: poly,
       initialCentroid: { ...centroid },
       pivotLocal: { ...centroid },
@@ -315,7 +420,8 @@ export class FragmentManager {
     this.hoverSnapFirst = false;
 
     this._syncToolbar();
-    this.onStatus(`${frag.name} recortado. Arrástrelo para reducir, use el tirador circular para rotar o mueva el pivote blanco.`);
+    this.onStepChange(3);
+    this.onStatus(`${frag.name} recortado. Arrástrelo para reducir, ubique el pivote blanco en la bisagra y gire con ↻ o ±1°.`);
     this.onCutFinished(frag);
     this.onChange();
     return true;
@@ -324,7 +430,6 @@ export class FragmentManager {
   handleCutPointerDown(screenPt, imgPt, engine, pointerType = 'mouse') {
     if (!this.isCutting) return false;
 
-    // Si ya hay >= 3 puntos y tocó cerca del primero -> cerrar polígono automáticamente
     if (this.draftPoly.length >= 3) {
       const firstScreen = engine.imageToScreen(this.draftPoly[0].x, this.draftPoly[0].y);
       const snapRadius = pointerType === 'touch' ? 24 : 15;
@@ -338,8 +443,10 @@ export class FragmentManager {
     this._syncToolbar();
 
     if (this.draftPoly.length < 3) {
-      this.onStatus(`Recorte (${this.draftPoly.length} pts): Siga rodeando el contorno del fragmento óseo.`);
+      this.onStepChange(1);
+      this.onStatus(`Recorte (${this.draftPoly.length} pts): Siga bordeando el contorno cortical del fragmento.`);
     } else {
+      this.onStepChange(2);
       this.onStatus(`Recorte (${this.draftPoly.length} pts): Siga marcando o toque el punto verde P1 / "Cerrar recorte ✓".`);
     }
     this.onChange();
@@ -413,7 +520,6 @@ export class FragmentManager {
     const hitTol = pointerType === 'touch' ? 24 : 14;
     const selected = this.getSelected();
 
-    // 1. Verificar tirador de rotación o pivote del fragmento ya seleccionado
     if (selected) {
       const rotImg = this._getRotateHandleImgPt(selected, engine);
       const rotScr = engine.imageToScreen(rotImg.x, rotImg.y);
@@ -444,7 +550,6 @@ export class FragmentManager {
       }
     }
 
-    // 2. Verificar si tocó el interior de algún fragmento (de arriba hacia abajo)
     for (let i = this.fragments.length - 1; i >= 0; i--) {
       const frag = this.fragments[i];
       const localPt = this._worldToLocal(frag, imgPt);
@@ -464,7 +569,6 @@ export class FragmentManager {
       }
     }
 
-    // 3. Tocó fuera -> deseleccionar fragmento activo para dejar libre el pan del lienzo
     if (this.selectedId !== null) {
       this.deselect();
       this.onChange();
@@ -581,7 +685,6 @@ export class FragmentManager {
   }
 
   _syncToolbar() {
-    // 1. Barra mientras se recorta el polígono
     if (this.isCutting) {
       const n = this.draftPoly.length;
       this.toolbarEl.classList.remove('hidden');
@@ -601,7 +704,6 @@ export class FragmentManager {
       return;
     }
 
-    // 2. Barra cuando hay un fragmento seleccionado
     const frag = this.getSelected();
     if (frag) {
       const isTranslucent = frag.opacity < 0.85;
@@ -656,7 +758,6 @@ export class FragmentManager {
       return;
     }
 
-    // 3. Nada activo -> ocultar barra
     this.toolbarEl.classList.add('hidden');
     this.toolbarEl.innerHTML = '';
   }
@@ -697,7 +798,6 @@ export class FragmentManager {
     const mat = this._getImageToScreenMatrix(engine);
     const filterStr = this._getFilterString(engine);
 
-    // 1. Dibujar lechos donantes (oscurecimiento sutil donde se extrajo cada fragmento)
     for (const frag of this.fragments) {
       if (!frag.maskOriginal) continue;
       const movedDist = Math.hypot(frag.tx, frag.ty);
@@ -720,7 +820,6 @@ export class FragmentManager {
       ctx.restore();
     }
 
-    // 2. Dibujar cada fragmento óseo recortado con su traslación y rotación reales
     for (const frag of this.fragments) {
       const isSel = frag.id === this.selectedId;
 
@@ -743,7 +842,6 @@ export class FragmentManager {
       ctx.drawImage(img, 0, 0);
       ctx.restore();
 
-      // Contorno visual del fragmento en espacio pantalla
       ctx.save();
       ctx.beginPath();
       frag.polygon.forEach((pt, idx) => {
@@ -759,7 +857,6 @@ export class FragmentManager {
       ctx.stroke();
       ctx.restore();
 
-      // Controles del fragmento seleccionado (Pivote + Tirador de rotación)
       if (isSel) {
         const pivWorld = this._getPivotWorld(frag);
         const pivScr = engine.imageToScreen(pivWorld.x, pivWorld.y);
@@ -767,7 +864,6 @@ export class FragmentManager {
         const rotScr = engine.imageToScreen(rotImg.x, rotImg.y);
 
         ctx.save();
-        // Brazo entre pivote y tirador de rotación
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.6;
         ctx.setLineDash([4, 3]);
@@ -777,7 +873,6 @@ export class FragmentManager {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Pivote / Bisagra (blanco con mira)
         ctx.fillStyle = '#090d14';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2.2;
@@ -791,7 +886,6 @@ export class FragmentManager {
         ctx.arc(pivScr.x, pivScr.y, 2.6, 0, Math.PI * 2);
         ctx.fill();
 
-        // Tirador de rotación (círculo cian con flecha curva)
         ctx.fillStyle = this.hoverZone === 'rotate' ? '#38bdf8' : '#0ea5e9';
         ctx.strokeStyle = '#031521';
         ctx.lineWidth = 2;
@@ -809,7 +903,6 @@ export class FragmentManager {
       }
     }
 
-    // 3. Dibujar polígono de recorte en progreso
     if (this.isCutting && this.draftPoly.length > 0) {
       ctx.save();
       ctx.beginPath();
@@ -835,7 +928,6 @@ export class FragmentManager {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Vértices del contorno
       this.draftPoly.forEach((pt, idx) => {
         const s = engine.imageToScreen(pt.x, pt.y);
         const isFirst = idx === 0;
