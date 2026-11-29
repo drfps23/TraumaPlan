@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Motor Quirúrgico 1: CORA y Osteotomías de Apertura / Cierre
  * Basado en los principios de corrección de deformidades de Dror Paley:
- * - Intersección de ejes proximal y distal (CORA)
+ * - Intersección automática de ejes proximal y distal (CORA)
  * - Magnitud de angulación (α) y Línea Bisectriz Transversa (tBL)
  * - Altura geométrica exacta de base de cuña: h = 2 · W · sin(α / 2)
  * - Evaluación automática de Regla 1 vs. Regla 2 de Paley (traslación secundaria)
@@ -77,7 +77,7 @@ function calculateOsteotomy(points, calibration, mode = 'opening') {
   // Base geométrica exacta de la cuña al rotar el segmento distal α° sobre la bisagra
   const wedgeBasePx = 2 * widthPx * Math.sin(halfAngle);
 
-  // Vértices de la cuña centrados en el eje de osteotomía (hinge -> cortex)
+  // Vértices de la cuña centrados en el plano de osteotomía (hinge -> cortex)
   const wx = cortex.x - hinge.x;
   const wy = cortex.y - hinge.y;
   const vA = rotateVector(wx, wy, -halfAngle);
@@ -106,8 +106,8 @@ function calculateOsteotomy(points, calibration, mode = 'opening') {
       !cora || alphaDeg < 1
         ? 'Ejes prácticamente alineados (sin deformidad angular significativa).'
         : offsetMm <= 5
-        ? `Nivel en CORA (Regla 1 de Paley): corrección pura sin traslación secundaria.`
-        : `Corte a ${offsetMm.toFixed(1)} mm del CORA (Regla 2 de Paley): induce ~${transMm.toFixed(1)} mm de traslación secundaria.`;
+        ? 'Nivel en CORA (Regla 1 de Paley): corrección angular pura sin traslación secundaria.'
+        : `Osteotomía a ${offsetMm.toFixed(1)} mm del CORA (Regla 2 de Paley): induce ~${transMm.toFixed(1)} mm de traslación secundaria.`;
 
     const status = alphaDeg < 2 ? 'normal' : offsetMm <= 5 ? 'info' : 'mild';
 
@@ -130,7 +130,6 @@ function calculateOsteotomy(points, calibration, mode = 'opening') {
     };
   }
 
-  // Sin calibración: mostrar grados de corrección y evaluación relativa de Paley
   const relOffset = widthPx > 1e-4 ? coraOffsetPx / widthPx : 0;
   const ruleText =
     !cora || alphaDeg < 1
@@ -186,7 +185,6 @@ function drawOsteotomyOverlay(ctx, engine, m, mode = 'opening') {
 
     drawSegment(ctx, engine, tA, tB, { color: '#38bdf8', width: 1.4, dashed: true });
 
-    // Marca de mira en CORA
     const sCora = engine.imageToScreen(cora.x, cora.y);
     ctx.save();
     ctx.strokeStyle = '#38bdf8';
@@ -223,11 +221,9 @@ function drawOsteotomyOverlay(ctx, engine, m, mode = 'opening') {
     ctx.fill();
     ctx.restore();
 
-    // Bordes del corte de osteotomía
     drawSegment(ctx, engine, hinge, r.wedgePtA, { color, width: lw });
     drawSegment(ctx, engine, hinge, r.wedgePtB, { color, width: lw });
 
-    // Línea de base de la cuña (apertura o resección)
     drawSegment(ctx, engine, r.wedgePtA, r.wedgePtB, {
       color: mode === 'opening' ? '#34d399' : '#fbbf24',
       width: lw + 0.6,
@@ -235,7 +231,7 @@ function drawOsteotomyOverlay(ctx, engine, m, mode = 'opening') {
     });
   }
 
-  // Línea central de planificación (Bisagra -> Cortical)
+  // Línea de planificación del corte (Bisagra -> Cortical)
   drawSegment(ctx, engine, hinge, cortex, { color: '#94a3b8', width: 1.1, dashed: true });
 
   // 4. Nodos editables
@@ -246,7 +242,7 @@ function drawOsteotomyOverlay(ctx, engine, m, mode = 'opening') {
   drawPoint(ctx, engine, hinge, '#ffffff', 'Bis.', 5.2);
   drawPoint(ctx, engine, cortex, color, 'Cort.');
 
-  // 5. Cuadro movible de resultado (sigla arriba / grados + mm abajo)
+  // 5. Cuadro movible de resultado
   const defaultTitle = mode === 'opening' ? 'CORA Apertura' : 'CORA Cierre';
   drawMeasurementBox(ctx, engine, m, cortex, {
     color,
@@ -255,39 +251,39 @@ function drawOsteotomyOverlay(ctx, engine, m, mode = 'opening') {
 }
 
 /**
- * Vista previa en vivo mientras el cirujano marca los 6 puntos:
- * tras el punto 4 ya proyecta el CORA y el ángulo α en pantalla.
+ * Vista previa en vivo numerada (1 al 6):
+ * tras el punto 4 proyecta automáticamente el CORA y el ángulo α en pantalla.
  */
 function drawOsteotomyDraft(ctx, engine, pts, hoverPt, previewColor) {
-  const labels = ['P1', 'P2', 'D1', 'D2', 'Bis.', 'Cort.'];
+  const labels = ['1·P1', '2·P2', '3·D1', '4·D2', '5·Bis', '6·Cort'];
 
   if (pts.length >= 2) {
-    drawSegment(ctx, engine, pts[0], pts[1], { color: previewColor, width: 1.8, dashed: true });
+    drawSegment(ctx, engine, pts[0], pts[1], { color: '#38bdf8', width: 1.9, dashed: true });
   } else if (pts.length === 1 && hoverPt) {
-    drawSegment(ctx, engine, pts[0], hoverPt, { color: previewColor, width: 1.4, dashed: true });
+    drawSegment(ctx, engine, pts[0], hoverPt, { color: '#38bdf8', width: 1.5, dashed: true });
   }
 
   if (pts.length >= 4) {
-    drawSegment(ctx, engine, pts[2], pts[3], { color: previewColor, width: 1.8, dashed: true });
+    drawSegment(ctx, engine, pts[2], pts[3], { color: '#f59e0b', width: 1.9, dashed: true });
 
-    // Previsualizar CORA y bisectriz en vivo a partir del 4to punto
     const core = computeCoraCore(pts[0], pts[1], pts[2], pts[3]);
     if (core.cora) {
-      drawSegment(ctx, engine, pts[0], core.cora, { color: previewColor, width: 1.2, dashed: true });
-      drawSegment(ctx, engine, pts[3], core.cora, { color: previewColor, width: 1.2, dashed: true });
+      drawSegment(ctx, engine, pts[0], core.cora, { color: '#38bdf8', width: 1.2, dashed: true });
+      drawSegment(ctx, engine, pts[3], core.cora, { color: '#f59e0b', width: 1.2, dashed: true });
       drawPoint(ctx, engine, core.cora, '#38bdf8', 'CORA', 5);
-      drawLabelPill(ctx, engine, core.cora, `CORA: ${core.alphaDeg.toFixed(1)}°`, '#38bdf8', -20);
+      drawLabelPill(ctx, engine, core.cora, `CORA auto: ${core.alphaDeg.toFixed(1)}°`, '#38bdf8', -20);
     }
   } else if (pts.length === 3 && hoverPt) {
-    drawSegment(ctx, engine, pts[2], hoverPt, { color: previewColor, width: 1.4, dashed: true });
+    drawSegment(ctx, engine, pts[2], hoverPt, { color: '#f59e0b', width: 1.5, dashed: true });
   }
 
   if (pts.length === 5 && hoverPt) {
-    drawSegment(ctx, engine, pts[4], hoverPt, { color: '#10b981', width: 2, dashed: true });
+    drawSegment(ctx, engine, pts[4], hoverPt, { color: '#10b981', width: 2.1, dashed: true });
   }
 
   pts.forEach((pt, idx) => {
-    drawPoint(ctx, engine, pt, idx === 4 ? '#ffffff' : previewColor, labels[idx] || `P${idx + 1}`);
+    const ptCol = idx < 2 ? '#38bdf8' : idx < 4 ? '#f59e0b' : idx === 4 ? '#ffffff' : previewColor;
+    drawPoint(ctx, engine, pt, ptCol, labels[idx] || `P${idx + 1}`);
   });
 }
 
@@ -299,33 +295,48 @@ export const coraTools = [
     id: 'surgery_cora_opening',
     name: 'CORA · Osteotomía de Apertura',
     shortName: 'CORA Apertura',
-    fullName: 'Localización de CORA y cálculo de cuña de apertura (Opening Wedge)',
+    fullName: 'Localización de CORA y cuña de apertura (Opening Wedge)',
     icon: '📐',
     isSurgical: true,
     pointsRequired: 6,
     requiresCalibration: false,
     pointLabels: ['P1', 'P2', 'D1', 'D2', 'Bis.', 'Cort.'],
     promptSteps: [
-      'Paso 1/6 (Eje Proximal): Marque el centro proximal del hueso/segmento proximal (P1).',
-      'Paso 2/6 (Eje Proximal): Marque el centro distal del eje proximal hacia la deformidad (P2).',
-      'Paso 3/6 (Eje Distal): Marque el centro proximal del eje distal cerca de la deformidad (D1).',
-      'Paso 4/6 (Eje Distal): Marque el centro distal del eje distal (D2) — calcula CORA.',
-      'Paso 5/6 (Bisagra): Marque la cortical intacta que actuará como BISAGRA de la osteotomía.',
-      'Paso 6/6 (Corte): Marque la cortical opuesta donde se ABRIRÁ la cuña.'
+      'Paso 1/6 — Segmento proximal (1): Marque el centro del canal medular en el extremo superior del hueso.',
+      'Paso 2/6 — Segmento proximal (2): Marque un segundo punto en el centro del mismo segmento proximal, antes de la angulación.',
+      'Paso 3/6 — Segmento distal (3): Marque el centro del canal medular del segmento inferior, por debajo de la angulación.',
+      'Paso 4/6 — Segmento distal (4): Marque un segundo punto más distal en el segmento inferior (el CORA se calcula solo).',
+      'Paso 5/6 — Bisagra cortical (5): Marque la cortical intacta (lado convexo) que permanecerá como bisagra.',
+      'Paso 6/6 — Cortical de apertura (6): Marque la cortical opuesta (lado cóncavo) donde se abrirá la cuña.'
     ],
     guideSvg: `
-      <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <line x1="78" y1="8" x2="88" y2="54" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
-        <line x1="88" y1="42" x2="108" y2="82" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
-        <circle cx="88" cy="45" r="4.5" stroke="#38bdf8" stroke-width="1.6"/>
-        <text x="96" y="42" fill="#38bdf8" font-size="8.5" font-weight="700">CORA</text>
-        <polygon points="108,46 66,38 66,54" fill="rgba(16,185,129,0.32)" stroke="#10b981" stroke-width="1.8"/>
-        <circle cx="108" cy="46" r="3.5" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
-        <text x="114" y="49" fill="#f8fafc" font-size="8.5">Bisagra</text>
-        <text x="20" y="50" fill="#34d399" font-size="8.5">Apertura (mm)</text>
+      <svg viewBox="0 0 200 104" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Silueta ósea angulada -->
+        <path d="M68 6 L72 48 L92 98 L112 94 L92 46 L88 6" stroke="#64748b" stroke-width="1.6" fill="rgba(148,163,184,0.06)"/>
+        <!-- Eje proximal (1 -> 2) -->
+        <line x1="78" y1="8" x2="82" y2="52" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <!-- Eje distal (3 -> 4) -->
+        <line x1="82" y1="44" x2="102" y2="96" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <!-- Cuña de apertura (5 -> 6) -->
+        <polygon points="73,50 96,42 100,56" fill="rgba(16,185,129,0.34)" stroke="#10b981" stroke-width="1.5"/>
+        <!-- CORA automático -->
+        <circle cx="82" cy="48" r="4" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="16" y="42" fill="#38bdf8" font-size="8" font-weight="700">CORA (auto)</text>
+        <!-- Puntos numerados 1 a 6 -->
+        <circle cx="78" cy="14" r="6" fill="#0ea5e9"/><text x="78" y="17" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">1</text>
+        <circle cx="80" cy="32" r="6" fill="#0ea5e9"/><text x="80" y="35" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">2</text>
+        <circle cx="90" cy="68" r="6" fill="#f59e0b"/><text x="90" y="71" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">3</text>
+        <circle cx="98" cy="88" r="6" fill="#f59e0b"/><text x="98" y="91" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">4</text>
+        <circle cx="67" cy="52" r="6" fill="#f8fafc" stroke="#10b981" stroke-width="1.2"/><text x="67" y="55" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">5</text>
+        <circle cx="102" cy="49" r="6" fill="#10b981"/><text x="102" y="52" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">6</text>
+        <!-- Leyenda lateral clara -->
+        <text x="118" y="20" fill="#7dd3fc" font-size="8">1–2: Eje proximal</text>
+        <text x="118" y="34" fill="#fcd34d" font-size="8">3–4: Eje distal</text>
+        <text x="118" y="51" fill="#f8fafc" font-size="8">5: Bisagra intacta</text>
+        <text x="118" y="65" fill="#34d399" font-size="8">6: Cortical apertura</text>
       </svg>
     `,
-    guideText: 'Traza ejes proximal y distal para hallar el CORA y la bisectriz de Paley (tBL), luego marca bisagra y cortical de apertura para calcular la altura exacta de la cuña (h = 2·W·sin(α/2)).',
+    guideText: 'Trace 2 puntos en el segmento proximal (1–2) y 2 en el distal (3–4); el CORA se proyecta automáticamente. Luego marque bisagra (5) y cortical de apertura (6). Al finalizar puede pulsar "Simular Osteotomía".',
     reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Hernigou P et al. JBJS Am. 1987;69(3):332–354.',
     calculate(points, calibration) {
       return calculateOsteotomy(points, calibration, 'opening');
@@ -348,26 +359,41 @@ export const coraTools = [
     requiresCalibration: false,
     pointLabels: ['P1', 'P2', 'D1', 'D2', 'Bis.', 'Cort.'],
     promptSteps: [
-      'Paso 1/6 (Eje Proximal): Marque el centro proximal del hueso/segmento proximal (P1).',
-      'Paso 2/6 (Eje Proximal): Marque el centro distal del eje proximal hacia la deformidad (P2).',
-      'Paso 3/6 (Eje Distal): Marque el centro proximal del eje distal cerca de la deformidad (D1).',
-      'Paso 4/6 (Eje Distal): Marque el centro distal del eje distal (D2) — calcula CORA.',
-      'Paso 5/6 (Bisagra): Marque la cortical intacta que actuará como BISAGRA del cierre.',
-      'Paso 6/6 (Resección): Marque la cortical convexa donde se RESECARÁ la cuña ósea.'
+      'Paso 1/6 — Segmento proximal (1): Marque el centro del canal medular en el extremo superior del hueso.',
+      'Paso 2/6 — Segmento proximal (2): Marque un segundo punto en el centro del mismo segmento proximal, antes de la angulación.',
+      'Paso 3/6 — Segmento distal (3): Marque el centro del canal medular del segmento inferior, por debajo de la angulación.',
+      'Paso 4/6 — Segmento distal (4): Marque un segundo punto más distal en el segmento inferior (el CORA se calcula solo).',
+      'Paso 5/6 — Bisagra cortical (5): Marque la cortical intacta (lado cóncavo) que actuará como bisagra del cierre.',
+      'Paso 6/6 — Cortical de resección (6): Marque la cortical convexa opuesta donde se resecará la cuña ósea.'
     ],
     guideSvg: `
-      <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <line x1="78" y1="8" x2="88" y2="54" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
-        <line x1="88" y1="42" x2="108" y2="82" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
-        <circle cx="88" cy="45" r="4.5" stroke="#38bdf8" stroke-width="1.6"/>
-        <text x="96" y="42" fill="#38bdf8" font-size="8.5" font-weight="700">CORA</text>
-        <polygon points="66,46 112,37 112,55" fill="rgba(245,158,11,0.34)" stroke="#f59e0b" stroke-width="1.8"/>
-        <circle cx="66" cy="46" r="3.5" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
-        <text x="26" y="49" fill="#f8fafc" font-size="8.5">Bisagra</text>
-        <text x="116" y="50" fill="#fbbf24" font-size="8.5">Cierre (mm)</text>
+      <svg viewBox="0 0 200 104" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Silueta ósea angulada -->
+        <path d="M68 6 L72 48 L92 98 L112 94 L92 46 L88 6" stroke="#64748b" stroke-width="1.6" fill="rgba(148,163,184,0.06)"/>
+        <!-- Eje proximal (1 -> 2) -->
+        <line x1="78" y1="8" x2="82" y2="52" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <!-- Eje distal (3 -> 4) -->
+        <line x1="82" y1="44" x2="102" y2="96" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <!-- Cuña de cierre (5 -> 6) -->
+        <polygon points="94,48 68,42 71,58" fill="rgba(245,158,11,0.36)" stroke="#f59e0b" stroke-width="1.5"/>
+        <!-- CORA automático -->
+        <circle cx="82" cy="48" r="4" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="12" y="34" fill="#38bdf8" font-size="8" font-weight="700">CORA (auto)</text>
+        <!-- Puntos numerados 1 a 6 -->
+        <circle cx="78" cy="14" r="6" fill="#0ea5e9"/><text x="78" y="17" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">1</text>
+        <circle cx="80" cy="32" r="6" fill="#0ea5e9"/><text x="80" y="35" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">2</text>
+        <circle cx="90" cy="68" r="6" fill="#f59e0b"/><text x="90" y="71" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">3</text>
+        <circle cx="98" cy="88" r="6" fill="#f59e0b"/><text x="98" y="91" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">4</text>
+        <circle cx="98" cy="49" r="6" fill="#f8fafc" stroke="#f59e0b" stroke-width="1.2"/><text x="98" y="52" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">5</text>
+        <circle cx="65" cy="50" r="6" fill="#f59e0b"/><text x="65" y="53" text-anchor="middle" fill="#031521" font-size="8" font-weight="800">6</text>
+        <!-- Leyenda lateral clara -->
+        <text x="116" y="20" fill="#7dd3fc" font-size="8">1–2: Eje proximal</text>
+        <text x="116" y="34" fill="#fcd34d" font-size="8">3–4: Eje distal</text>
+        <text x="116" y="51" fill="#f8fafc" font-size="8">5: Bisagra intacta</text>
+        <text x="116" y="65" fill="#fbbf24" font-size="8">6: Cortical cierre</text>
       </svg>
     `,
-    guideText: 'Calcula el CORA, la bisectriz transversa de Paley y la base exacta en milímetros de la cuña ósea a resecar para osteotomía de sustracción/cierre.',
+    guideText: 'Trace 2 puntos en el segmento proximal (1–2) y 2 en el distal (3–4); el CORA se calcula automáticamente. Luego marque bisagra (5) y cortical convexa de resección (6).',
     reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Coventry MB. JBJS Am. 1985;67(7):1136–1140.',
     calculate(points, calibration) {
       return calculateOsteotomy(points, calibration, 'closing');
