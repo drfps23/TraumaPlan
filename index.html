@@ -203,7 +203,7 @@
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">CORA y osteotomías de Paley, recorte de fragmentos y plantillas de osteosíntesis con vista Frente/Perfil, espejo y simulación de tornillos.</p>
+            <p class="pane-desc">CORA y simulación de osteotomías de Paley, recorte de fragmentos y plantillas de osteosíntesis con tornillos calibrables uno a uno.</p>
 
             <div id="surgical-tools-list" class="tools-list">
               <!-- Bloque 1: CORA y Osteotomías -->
@@ -232,6 +232,14 @@
                 </button>
                 <button type="button" data-surgery-cora-info="surgery_cora_closing" title="Ver protocolo de CORA Cierre" aria-label="Protocolo CORA Cierre" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
               </div>
+
+              <button type="button" id="btn-simulate-osteotomy" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                <span class="tool-icon">⚡</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Simular Osteotomía (CORA)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Corta y alinea el hueso automáticamente</span>
+                </span>
+              </button>
 
               <!-- Bloque 2: Recorte y Reducción de Fragmentos -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
@@ -265,6 +273,15 @@
                 <span class="soon-tag">mm</span>
               </button>
 
+              <button type="button" class="tool-btn" data-add-implant="plate_dvr">
+                <span class="tool-icon">🦴</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Volar Muñeca (DVR)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ángulo variable · Doble fila distal · AP/Lat</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
               <button type="button" class="tool-btn" data-add-implant="lcp_t">
                 <span class="tool-icon">🔩</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
@@ -287,7 +304,7 @@
                 <span class="tool-icon">🦴</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Húmero Prox. (PHILOS)</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cabeza anatómica 9 orif. · Frente/Perfil</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Abanico cefálico + Calcar D/E · Frente/Perfil</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -342,7 +359,7 @@
                 <span class="tool-icon">📍</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo de Tibia</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto en AP / Curva Herzog en Perfil + Bloq.</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto AP / Curva Herzog Perfil · Bloq. calibr.</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -351,7 +368,7 @@
                 <span class="tool-icon">📍</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Estándar</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1ª Gen (libre) o 2ª Gen (Bloqueos) · AP/Perfil</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">120° TM→tm + Transv. + Distales · 1ª/2ª Gen</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -360,7 +377,7 @@
                 <span class="tool-icon">📍</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Cefalomedular (3ª/4ª)</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos · AP/Perfil + Espejo</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos calibrables · AP/Lat</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -374,7 +391,7 @@
                 <span class="tool-icon">🔧</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Monolateral</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz · Frente/Perfil</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz calibrables · AP/Lat</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -426,13 +443,14 @@
         </div>
       </aside>
 
-      <!-- MINI-GUÍA FLOTANTE DE PUNTOS ANATÓMICOS -->
+      <!-- MINI-GUÍA FLOTANTE DE PUNTOS ANATÓMICOS (CON PASO ACTIVO EN VIVO) -->
       <div id="measurement-guide" class="measurement-guide hidden">
         <div class="guide-header">
           <strong id="guide-title">Guía de Medición</strong>
           <button id="close-guide-btn" class="icon-btn" aria-label="Ocultar guía">×</button>
         </div>
         <div id="guide-diagram" class="guide-diagram"></div>
+        <div id="guide-active-step" style="margin:6px 0;padding:6px 8px;border-radius:7px;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.45);color:#e0f2fe;font-size:11.5px;line-height:1.35;font-weight:600;"></div>
         <p id="guide-instruction" class="guide-instruction"></p>
       </div>
 
