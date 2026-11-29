@@ -1,7 +1,8 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
- * Conecta intro animada, aviso legal, selector anatómico, lienzo radiográfico,
- * calibración en mm, editor interactivo de puntos y módulos por región corporal.
+ * Conecta intro animada, emblema traumatológico, aviso legal, selector anatómico,
+ * lienzo con rotación/pan libre, calibración en mm, 32 colores automáticos,
+ * cuadros movibles, menú contextual (clic derecho) y módulos por región.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -10,13 +11,18 @@ import { CalibrationManager } from './core/calibration.js';
 import { PointEditor } from './core/pointEditor.js';
 import { playSplashIntro } from './core/splashIntro.js';
 import {
+  TRAUMA_LOGO_SVG,
+  getNextMeasurementColor,
+  MeasurementContextMenu
+} from './core/measurementStyle.js';
+import {
   angle3Points,
   angleBetweenLines,
   midpoint,
   drawPoint,
   drawSegment,
   drawExtendedAxis,
-  drawLabelPill
+  drawMeasurementBox
 } from './core/geometry.js';
 
 // Registro de módulos anatómicos dedicados (se irán añadiendo uno por uno)
@@ -65,13 +71,19 @@ const UNIVERSAL_TOOLS = [
     },
     draw(ctx, engine, m) {
       const [a, v, b] = m.points;
-      const color = '#38bdf8';
-      drawSegment(ctx, engine, a, v, { color, width: 2.2 });
-      drawSegment(ctx, engine, v, b, { color, width: 2.2 });
+      const color = m.color || '#38bdf8';
+      const lw = m.lineWidth || 2.2;
+
+      drawSegment(ctx, engine, a, v, { color, width: lw });
+      drawSegment(ctx, engine, v, b, { color, width: lw });
       drawPoint(ctx, engine, a, color, 'A');
-      drawPoint(ctx, engine, v, '#f59e0b', 'V');
+      drawPoint(ctx, engine, v, color, 'V');
       drawPoint(ctx, engine, b, color, 'B');
-      drawLabelPill(ctx, engine, v, `${m.result.displayValue}`, color, -20);
+
+      drawMeasurementBox(ctx, engine, m, v, {
+        color,
+        title: 'Ángulo Libre'
+      });
     }
   },
   {
@@ -109,13 +121,20 @@ const UNIVERSAL_TOOLS = [
     },
     draw(ctx, engine, m) {
       const [p1, p2, p3, p4] = m.points;
-      drawExtendedAxis(ctx, engine, p1, p2, 35, { color: '#38bdf8', width: 2, dashed: false });
-      drawExtendedAxis(ctx, engine, p3, p4, 35, { color: '#f59e0b', width: 2, dashed: false });
-      drawPoint(ctx, engine, p1, '#38bdf8', 'A1');
-      drawPoint(ctx, engine, p2, '#38bdf8', 'A2');
-      drawPoint(ctx, engine, p3, '#f59e0b', 'B1');
-      drawPoint(ctx, engine, p4, '#f59e0b', 'B2');
-      drawLabelPill(ctx, engine, midpoint(p2, p3), `Ejes: ${m.result.displayValue}`, '#38bdf8', -18);
+      const color = m.color || '#38bdf8';
+      const lw = m.lineWidth || 2.2;
+
+      drawExtendedAxis(ctx, engine, p1, p2, 35, { color, width: lw, dashed: false });
+      drawExtendedAxis(ctx, engine, p3, p4, 35, { color, width: lw, dashed: true });
+      drawPoint(ctx, engine, p1, color, 'A1');
+      drawPoint(ctx, engine, p2, color, 'A2');
+      drawPoint(ctx, engine, p3, color, 'B1');
+      drawPoint(ctx, engine, p4, color, 'B2');
+
+      drawMeasurementBox(ctx, engine, m, midpoint(p2, p3), {
+        color,
+        title: 'Ángulo 2 Ejes'
+      });
     }
   },
   {
@@ -151,11 +170,17 @@ const UNIVERSAL_TOOLS = [
     },
     draw(ctx, engine, m) {
       const [p1, p2] = m.points;
-      const color = '#10b981';
-      drawSegment(ctx, engine, p1, p2, { color, width: 2.2 });
+      const color = m.color || '#10b981';
+      const lw = m.lineWidth || 2.2;
+
+      drawSegment(ctx, engine, p1, p2, { color, width: lw });
       drawPoint(ctx, engine, p1, color, 'P1');
       drawPoint(ctx, engine, p2, color, 'P2');
-      drawLabelPill(ctx, engine, midpoint(p1, p2), m.result.displayValue, color, -16);
+
+      drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+        color,
+        title: 'Distancia'
+      });
     }
   }
 ];
@@ -168,8 +193,9 @@ const state = {
   activeTool: null,
   draftPoints: [],
   hoverPoint: null,
-  measurements: [], // { id, tool, points, result }
-  nextMeasurementId: 1
+  measurements: [], // { id, tool, points, result, color, lineWidth, fontSize, customName, labelPos }
+  nextMeasurementId: 1,
+  colorCounter: 0
 };
 
 /* ============================================================
@@ -209,6 +235,11 @@ const dom = {
   brightnessVal: document.getElementById('brightness-val'),
   contrastSlider: document.getElementById('contrast-slider'),
   contrastVal: document.getElementById('contrast-val'),
+  rotationSlider: document.getElementById('rotation-slider'),
+  rotationVal: document.getElementById('rotation-val'),
+  rotateLeftBtn: document.getElementById('rotate-left-btn'),
+  rotateResetBtn: document.getElementById('rotate-reset-btn'),
+  rotateRightBtn: document.getElementById('rotate-right-btn'),
   invertRxBtn: document.getElementById('invert-rx-btn'),
   resetViewBtn: document.getElementById('reset-view-btn'),
 
@@ -236,10 +267,24 @@ const dom = {
 };
 
 /* ============================================================
-   INSTANCIAS DEL MOTOR (CANVAS + CALIBRACIÓN + EDITOR DE PUNTOS)
+   INSTANCIAS DEL MOTOR
    ============================================================ */
 const calibration = new CalibrationManager();
 const pointEditor = new PointEditor();
+
+const contextMenu = new MeasurementContextMenu({
+  onChange: () => {
+    renderResultsPanel();
+    engine.render();
+  },
+  onDelete: (measurement) => {
+    state.measurements = state.measurements.filter((item) => item.id !== measurement.id);
+    pointEditor.clear();
+    renderResultsPanel();
+    setPrompt('Medición eliminada.');
+    engine.render();
+  }
+});
 
 const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onImageLoaded: (_img, fileName) => {
@@ -247,15 +292,21 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
     resetImageControlsUI();
     calibration.reset();
     pointEditor.clear();
+    contextMenu.close();
     deactivateCurrentTool();
     updateCalibrationBadge();
     state.measurements = [];
+    state.colorCounter = 0;
     renderResultsPanel();
     updateCanvasCursor();
-    setPrompt(`Radiografía "${fileName}" cargada localmente. Calibre o seleccione una medición.`);
+    setPrompt(`Radiografía "${fileName}" cargada localmente. Arrastre el fondo para moverla o elija una medición.`);
   },
   onZoomChange: (scale) => {
     dom.zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
+  },
+  onRotationChange: (deg) => {
+    if (dom.rotationSlider) dom.rotationSlider.value = Math.round(deg);
+    if (dom.rotationVal) dom.rotationVal.textContent = `${Math.round(deg)}°`;
   },
   onRenderOverlay: (ctx, eng) => {
     renderAllOverlays(ctx, eng);
@@ -268,8 +319,22 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   },
   onPointerUp: () => {
     handleCanvasPointerUp();
+  },
+  onContextMenu: ({ screenPt, clientX, clientY }) => {
+    handleCanvasContextMenu(screenPt, clientX, clientY);
   }
 });
+
+/* ============================================================
+   0. EMBLEMA TRAUMATOLÓGICO EN TODA LA INTERFAZ
+   ============================================================ */
+function injectBrandLogos() {
+  document.querySelectorAll('.brand-logo-slot').forEach((slot, idx) => {
+    slot.innerHTML = TRAUMA_LOGO_SVG
+      .replace(/tpBoneGrad/g, `tpBoneGrad_${idx}`)
+      .replace(/tpPlateGrad/g, `tpPlateGrad_${idx}`);
+  });
+}
 
 /* ============================================================
    1. AVISO LEGAL CON SCROLL OBLIGATORIO
@@ -332,6 +397,7 @@ function openRegionWorkspace(regionId) {
   deactivateCurrentTool();
   calibration.cancel();
   pointEditor.clear();
+  contextMenu.close();
 
   dom.selectorView.classList.add('hidden');
   dom.workspaceView.classList.remove('hidden');
@@ -351,7 +417,7 @@ function openRegionWorkspace(regionId) {
     engine.resize();
     if (engine.hasImage()) {
       engine.render();
-      setPrompt(`Módulo ${region.shortName} activo. Seleccione una medición o arrastre puntos existentes.`);
+      setPrompt(`Módulo ${region.shortName} activo. Seleccione una medición o arrastre puntos y cuadros.`);
     } else {
       setPrompt(`Módulo ${region.shortName} listo. Cargue una radiografía desde su dispositivo.`);
     }
@@ -362,6 +428,7 @@ function goHomeSelector() {
   deactivateCurrentTool();
   calibration.cancel();
   pointEditor.clear();
+  contextMenu.close();
 
   dom.workspaceView.classList.add('hidden');
   dom.selectorView.classList.remove('hidden');
@@ -409,10 +476,11 @@ function selectTool(tool) {
     return;
   }
 
-  // Si el usuario vuelve a pulsar la herramienta ya activa, la desactiva limpiamente
+  contextMenu.close();
+
   if (state.activeTool && state.activeTool.id === tool.id) {
     deactivateCurrentTool();
-    setPrompt('Modo edición activo: arrastre cualquier punto de sus mediciones para ajustarlo.');
+    setPrompt('Modo edición libre: mueva puntos, saque cuadros fuera de la Rx o arrastre el fondo para mover la imagen.');
     engine.render();
     return;
   }
@@ -476,14 +544,17 @@ function updateCanvasCursor() {
     dom.canvas.style.cursor = 'crosshair';
     return;
   }
-  dom.canvas.style.cursor = 'default';
+  dom.canvas.style.cursor = engine.hasImage() ? 'grab' : 'default';
 }
 
 /* ============================================================
-   4. INTERACCIÓN SOBRE EL LIENZO (CALIBRACIÓN + TRAZO + EDICIÓN)
+   4. INTERACCIÓN SOBRE EL LIENZO
    ============================================================ */
 function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
   const pointerType = originalEvent?.pointerType || 'mouse';
+  if (contextMenu.isOpen()) {
+    contextMenu.close();
+  }
 
   // Prioridad 1: Modo calibración activo
   if (calibration.isActive) {
@@ -501,8 +572,9 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     return;
   }
 
-  // Prioridad 2: Si NO hay herramienta de trazado activa, permitir arrastrar y ajustar puntos
+  // Prioridad 2: Modo edición libre (sin herramienta activa)
   if (!state.activeTool) {
+    // 2a. Intentar agarrar un cuadro de resultado, un punto o la calibración
     const startedDrag = pointEditor.tryStartDrag(
       screenPt,
       state.measurements,
@@ -511,14 +583,22 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       pointerType
     );
     if (startedDrag) {
-      setPrompt('Arrastre el punto para afinar la medición. Suelte para fijar la nueva posición.');
+      const msg =
+        pointEditor.draggingTarget?.type === 'label'
+          ? 'Arrastre el cuadro de resultado libremente (puede sacarlo fuera de la radiografía).'
+          : 'Arrastre el punto para afinar la medición. Suelte para fijar la nueva posición.';
+      setPrompt(msg);
       updateCanvasCursor();
       engine.render();
+      return;
     }
+
+    // 2b. Si hizo clic izquierdo en zona vacía -> mover (pan) la radiografía
+    engine.startPan(screenPt);
     return;
   }
 
-  // Prioridad 3: Herramienta de medición activa → registrar punto
+  // Prioridad 3: Herramienta de medición activa -> registrar punto
   const tool = state.activeTool;
   state.draftPoints.push({ x: imgPt.x, y: imgPt.y });
   const count = state.draftPoints.length;
@@ -530,32 +610,41 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     return;
   }
 
-  // Medición completada: guardar, recalcular y DESACTIVAR herramienta para evitar trazos accidentales
+  // Medición completada: asignar color único de la paleta de 32 tonos y desactivar herramienta
+  const assignedColor = getNextMeasurementColor(state.colorCounter++);
   const result = tool.calculate(state.draftPoints, calibration);
+
   state.measurements.push({
     id: state.nextMeasurementId++,
     tool,
     points: [...state.draftPoints],
-    result
+    result,
+    color: assignedColor,
+    lineWidth: 2.2,
+    fontSize: 12,
+    customName: '',
+    labelPos: null
   });
 
   deactivateCurrentTool();
   renderResultsPanel();
-  setPrompt(`${tool.name}: ${result.displayValue} — Arrastre cualquier punto para afinar o elija otra medición.`);
+  setPrompt(`${tool.name}: ${result.displayValue} — Arrastre el cuadro fuera de la Rx o haga clic derecho para editar color/grosor/nombre.`);
   engine.render();
 }
 
 function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
   const pointerType = originalEvent?.pointerType || 'mouse';
 
-  // 1. Arrastrando un punto existente → recalcular en vivo
+  // 1. Arrastrando un cuadro de resultado o un punto -> actualizar en vivo
   if (pointEditor.isDragging()) {
-    const res = pointEditor.updateDrag(imgPt, state.measurements, calibration);
+    const res = pointEditor.updateDrag(screenPt, imgPt, state.measurements, calibration, engine);
     if (res.updated) {
       if (res.recalibrated) {
         updateCalibrationBadge();
       }
-      renderResultsPanel();
+      if (!res.isLabelMove) {
+        renderResultsPanel();
+      }
       engine.render();
     }
     return;
@@ -576,7 +665,7 @@ function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
     return;
   }
 
-  // 4. Modo edición libre → resaltar punto cercano bajo el cursor
+  // 4. Modo edición libre -> resaltar cuadro o punto cercano bajo el cursor
   if (!state.activeTool) {
     const hoverChanged = pointEditor.updateHover(
       screenPt,
@@ -594,12 +683,27 @@ function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
 
 function handleCanvasPointerUp() {
   if (pointEditor.isDragging()) {
-    const moved = pointEditor.endDrag();
+    const { moved, type } = pointEditor.endDrag();
     updateCanvasCursor();
     if (moved) {
-      setPrompt('Medición ajustada correctamente. Puede mover otro punto o elegir una nueva herramienta.');
+      setPrompt(
+        type === 'label'
+          ? 'Cuadro de resultado reubicado. Clic derecho para editar nombre, color o grosor.'
+          : 'Medición ajustada correctamente. Clic derecho sobre ella para editar estilo.'
+      );
     }
     engine.render();
+  }
+}
+
+function handleCanvasContextMenu(screenPt, clientX, clientY) {
+  if (calibration.isActive || state.activeTool) return;
+
+  const targetMeasurement = pointEditor.findMeasurementAt(screenPt, state.measurements, engine);
+  if (targetMeasurement) {
+    contextMenu.open(targetMeasurement, clientX, clientY);
+  } else {
+    contextMenu.close();
   }
 }
 
@@ -617,37 +721,37 @@ function renderAllOverlays(ctx, eng) {
     }
   });
 
-  // 3. Puntos en borrador (trazo en progreso)
+  // 3. Puntos en borrador (trazo en progreso con el color que le corresponderá)
   if (state.activeTool && state.draftPoints.length > 0) {
     const pts = state.draftPoints;
     const labels = state.activeTool.pointLabels || [];
+    const previewColor = getNextMeasurementColor(state.colorCounter);
 
     if (state.activeTool.pointsRequired === 4) {
       if (pts.length >= 2) {
-        drawSegment(ctx, eng, pts[0], pts[1], { color: '#38bdf8', width: 1.8, dashed: true });
+        drawSegment(ctx, eng, pts[0], pts[1], { color: previewColor, width: 1.8, dashed: true });
       }
       if (pts.length === 1 && state.hoverPoint) {
-        drawSegment(ctx, eng, pts[0], state.hoverPoint, { color: '#38bdf8', width: 1.4, dashed: true });
+        drawSegment(ctx, eng, pts[0], state.hoverPoint, { color: previewColor, width: 1.4, dashed: true });
       }
       if (pts.length === 3 && state.hoverPoint) {
-        drawSegment(ctx, eng, pts[2], state.hoverPoint, { color: '#f59e0b', width: 1.4, dashed: true });
+        drawSegment(ctx, eng, pts[2], state.hoverPoint, { color: previewColor, width: 1.4, dashed: true });
       }
     } else {
       for (let i = 0; i < pts.length - 1; i++) {
-        drawSegment(ctx, eng, pts[i], pts[i + 1], { color: '#38bdf8', width: 1.8, dashed: true });
+        drawSegment(ctx, eng, pts[i], pts[i + 1], { color: previewColor, width: 1.8, dashed: true });
       }
       if (state.hoverPoint) {
-        drawSegment(ctx, eng, pts[pts.length - 1], state.hoverPoint, { color: '#38bdf8', width: 1.4, dashed: true });
+        drawSegment(ctx, eng, pts[pts.length - 1], state.hoverPoint, { color: previewColor, width: 1.4, dashed: true });
       }
     }
 
     pts.forEach((pt, idx) => {
-      const color = idx < 2 ? '#38bdf8' : '#f59e0b';
-      drawPoint(ctx, eng, pt, color, labels[idx] || `P${idx + 1}`);
+      drawPoint(ctx, eng, pt, previewColor, labels[idx] || `P${idx + 1}`);
     });
   }
 
-  // 4. Halo / mira del editor de puntos (hover o arrastre activo)
+  // 4. Halo / mira del editor de puntos y cuadros
   pointEditor.draw(ctx, eng);
 }
 
@@ -677,11 +781,20 @@ function renderResultsPanel() {
         ? 'status-severe'
         : '';
 
+    const displayName = m.customName || m.tool.name;
+    const dotColor = m.color || '#38bdf8';
+
     card.className = `result-card ${statusClass}`;
     card.innerHTML = `
       <div class="result-card-top">
-        <span class="result-name">${m.tool.name}</span>
-        <button type="button" class="result-delete-btn" title="Eliminar medición">×</button>
+        <span class="result-name" style="display:flex;align-items:center;gap:7px;">
+          <span style="width:10px;height:10px;border-radius:50%;background:${dotColor};display:inline-block;flex-shrink:0;"></span>
+          <span>${displayName}</span>
+        </span>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="result-edit-btn" title="Editar nombre, color y grosor" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">✎</button>
+          <button type="button" class="result-delete-btn" title="Eliminar medición">×</button>
+        </div>
       </div>
       <div class="result-value-row">
         <span class="result-measured">${m.result.displayValue}</span>
@@ -690,9 +803,16 @@ function renderResultsPanel() {
       <div class="result-deficit">${m.result.deficitText}</div>
     `;
 
+    card.querySelector('.result-edit-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      contextMenu.open(m, rect.left - 280, rect.top);
+    });
+
     card.querySelector('.result-delete-btn').addEventListener('click', () => {
       state.measurements = state.measurements.filter((item) => item.id !== m.id);
       pointEditor.clear();
+      contextMenu.close();
       renderResultsPanel();
       engine.render();
     });
@@ -743,6 +863,8 @@ function resetImageControlsUI() {
   dom.brightnessVal.textContent = '100%';
   dom.contrastSlider.value = 100;
   dom.contrastVal.textContent = '100%';
+  if (dom.rotationSlider) dom.rotationSlider.value = 0;
+  if (dom.rotationVal) dom.rotationVal.textContent = '0°';
   dom.invertRxBtn.textContent = 'Invertir';
 }
 
@@ -765,6 +887,8 @@ function bindUIEvents() {
       setPrompt('Cargue primero una radiografía local para calibrar la escala.');
       return;
     }
+
+    contextMenu.close();
 
     if (calibration.isActive) {
       calibration.cancel();
@@ -818,7 +942,7 @@ function bindUIEvents() {
     engine.render();
   });
 
-  // Ajustes de imagen radiográfica
+  // Ajustes de imagen radiográfica (brillo, contraste, rotación, inversión y centrar)
   dom.brightnessSlider.addEventListener('input', (e) => {
     dom.brightnessVal.textContent = `${e.target.value}%`;
     engine.setBrightness(e.target.value);
@@ -828,6 +952,24 @@ function bindUIEvents() {
     dom.contrastVal.textContent = `${e.target.value}%`;
     engine.setContrast(e.target.value);
   });
+
+  if (dom.rotationSlider) {
+    dom.rotationSlider.addEventListener('input', (e) => {
+      engine.setRotation(parseFloat(e.target.value));
+    });
+  }
+
+  if (dom.rotateLeftBtn) {
+    dom.rotateLeftBtn.addEventListener('click', () => engine.rotateBy(-90));
+  }
+
+  if (dom.rotateRightBtn) {
+    dom.rotateRightBtn.addEventListener('click', () => engine.rotateBy(90));
+  }
+
+  if (dom.rotateResetBtn) {
+    dom.rotateResetBtn.addEventListener('click', () => engine.setRotation(0));
+  }
 
   dom.invertRxBtn.addEventListener('click', () => {
     if (!engine.hasImage()) return;
@@ -861,6 +1003,7 @@ function bindUIEvents() {
     if (state.measurements.length > 0) {
       state.measurements.pop();
       pointEditor.clear();
+      contextMenu.close();
       renderResultsPanel();
       setPrompt('Última medición eliminada.');
       engine.render();
@@ -870,15 +1013,21 @@ function bindUIEvents() {
   dom.clearAllBtn.addEventListener('click', () => {
     deactivateCurrentTool();
     pointEditor.clear();
+    contextMenu.close();
     state.measurements = [];
+    state.colorCounter = 0;
     renderResultsPanel();
     setPrompt('Mediciones limpiadas. La calibración actual se conserva.');
     engine.render();
   });
 
-  // Tecla Escape cancela calibración o trazo activo
+  // Tecla Escape cancela modal, menú contextual, calibración o trazo activo
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (contextMenu.isOpen()) {
+        contextMenu.close();
+        return;
+      }
       if (dom.calibModal.classList.contains('active')) {
         closeCalibrationModal(true);
         return;
@@ -903,6 +1052,7 @@ function bindUIEvents() {
 /* ============================================================
    INICIALIZACIÓN
    ============================================================ */
+injectBrandLogos();
 initDisclaimer();
 renderAnatomySelector();
 bindUIEvents();
