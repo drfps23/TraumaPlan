@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TraumaPlan — Planificación Quirúrgica Traumatológica</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- MODAL DE AVISO LEGAL NO DIAGNÓSTICO (SCROLL OBLIGATORIO) -->
+  <div id="disclaimer-modal" class="modal-overlay active" role="dialog" aria-modal="true" aria-labelledby="disclaimer-title">
+    <div class="modal-card disclaimer-card">
+      <div class="modal-header">
+        <div class="brand-badge">TP</div>
+        <div>
+          <h2 id="disclaimer-title">Aviso Legal y Uso Clínico — TraumaPlan</h2>
+          <p class="modal-subtitle">Lea el documento completo hasta el final para habilitar la plataforma</p>
+        </div>
+      </div>
+
+      <div id="disclaimer-scroll-box" class="disclaimer-scroll-box">
+        <h4>1. Naturaleza de la Herramienta (Uso No Diagnóstico)</h4>
+        <p>
+          <strong>TraumaPlan</strong> es una herramienta de apoyo académico, geométrico y de planificación quirúrgica preoperatoria diseñada exclusivamente para profesionales de la salud, cirujanos ortopedistas, traumatólogos y residentes en formación. Esta aplicación <strong>no constituye un dispositivo médico certificado</strong> ni emite diagnósticos médicos, prescripciones ni indicaciones quirúrgicas automatizadas.
+        </p>
+
+        <h4>2. Responsabilidad Profesional</h4>
+        <p>
+          Todas las mediciones angulares, longitudes calibradas, cálculos de pérdida anatómica, localización de CORA, simulaciones de osteotomías, reducciones de fragmentos y plantillas genéricas de osteosíntesis son aproximaciones bidimensionales sujetas a la calidad, proyección y magnificación de la radiografía cargada. La decisión quirúrgica definitiva, la selección del implante real y la verificación intraoperatoria son responsabilidad exclusiva del médico tratante.
+        </p>
+
+        <h4>3. Privacidad y Almacenamiento 100% Local</h4>
+        <p>
+          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Al cerrar o recargar la sesión, las imágenes cargadas en memoria se descartan automáticamente, salvo que el usuario guarde manualmente un archivo de proyecto en su propio equipo.
+        </p>
+
+        <h4>4. Plantillas de Implantes y Propiedad Intelectual</h4>
+        <p>
+          Las representaciones de placas, tornillos y clavos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
+        </p>
+
+        <h4>5. Aceptación de Términos</h4>
+        <p>
+          Al pulsar "Aceptar y Continuar", usted declara ser un profesional o estudiante del área médica, comprende las limitaciones inherentes a la planificación radiográfica 2D y asume total responsabilidad por la interpretación y uso clínico de los resultados obtenidos.
+        </p>
+      </div>
+
+      <div class="disclaimer-footer">
+        <span id="scroll-hint" class="scroll-hint">Desplácese hasta el final del texto para aceptar ↓</span>
+        <button id="accept-disclaimer-btn" class="btn btn-primary" disabled>
+          Aceptar y Continuar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE CALIBRACIÓN EN MILÍMETROS -->
+  <div id="calibration-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="calib-title">
+    <div class="modal-card calib-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="calib-title">Calibrar Escala Radiográfica (mm)</h3>
+          <p class="modal-subtitle">Indique la medida real del objeto de referencia trazado</p>
+        </div>
+        <button id="close-calib-modal" class="icon-btn" aria-label="Cerrar">×</button>
+      </div>
+
+      <div class="calib-body">
+        <div class="calib-presets">
+          <button type="button" class="chip-btn" data-mm="25">Esfera estándar (25 mm)</button>
+          <button type="button" class="chip-btn" data-mm="30">Esfera 30 mm</button>
+          <button type="button" class="chip-btn" data-mm="100">Regla (100 mm)</button>
+        </div>
+
+        <label class="input-group" for="calib-mm-input">
+          <span>Longitud real de la línea trazada (mm):</span>
+          <input type="number" id="calib-mm-input" min="1" max="1000" step="0.1" value="25" />
+        </label>
+
+        <p id="calib-pixel-info" class="calib-info">Distancia medida en pantalla: 0 px</p>
+      </div>
+
+      <div class="modal-actions">
+        <button id="cancel-calib-btn" class="btn btn-ghost">Cancelar</button>
+        <button id="confirm-calib-btn" class="btn btn-primary">Aplicar Calibración</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARRA SUPERIOR DE NAVEGACIÓN -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="go-home-btn" title="Volver al selector anatómico">
+        <span class="brand-badge">TP</span>
+        <span class="brand-name">TraumaPlan</span>
+      </div>
+      <span class="privacy-pill" title="Las radiografías se procesan únicamente en tu dispositivo">
+        ● Local & Privado
+      </span>
+      <span id="active-module-pill" class="module-pill hidden">Módulo activo</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="change-region-btn" class="btn btn-secondary hidden">
+        Cambiar Región
+      </button>
+      <label class="btn btn-primary file-upload-btn hidden" id="topbar-upload-label">
+        Cargar Rx
+        <input type="file" id="rx-file-input" accept="image/*" hidden />
+      </label>
+    </div>
+  </header>
+
+  <!-- VISTA 1: SELECTOR ANATÓMICO POR MÓDULOS -->
+  <main id="module-selector-view" class="selector-view">
+    <div class="selector-header">
+      <h1>Seleccione la Región Anatómica</h1>
+      <p>
+        Cada módulo carga sus ángulos radiográficos específicos, valores normales de referencia, cálculo automático de pérdida anatómica y herramientas de planificación quirúrgica.
+      </p>
+    </div>
+
+    <div id="anatomy-grid" class="anatomy-grid">
+      <!-- Tarjetas generadas dinámicamente desde js/data/anatomyIcons.js -->
+    </div>
+  </main>
+
+  <!-- VISTA 2: ESPACIO DE TRABAJO RADIOGRÁFICO -->
+  <main id="workspace-view" class="workspace-view hidden">
+
+    <!-- PANEL IZQUIERDO: HERRAMIENTAS DEL MÓDULO -->
+    <aside class="panel panel-left">
+      <div class="panel-section">
+        <h3 class="panel-title">1. Calibración</h3>
+        <button id="start-calib-btn" class="tool-btn">
+          <span class="tool-icon">📏</span>
+          <span class="tool-label">Calibrar Escala (mm)</span>
+        </button>
+        <div id="calib-status-badge" class="status-badge status-warn">
+          Sin calibrar (solo ángulos)
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h3 class="panel-title">2. Mediciones Anatómicas</h3>
+        <div id="module-tools-list" class="tools-list">
+          <!-- Botones cargados según el módulo anatómico activo -->
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h3 class="panel-title">3. Planificación Quirúrgica</h3>
+        <div id="surgical-tools-list" class="tools-list">
+          <button class="tool-btn tool-upcoming" data-tool="cora" disabled>
+            <span class="tool-icon">📐</span>
+            <span class="tool-label">CORA / Osteotomía</span>
+            <span class="soon-tag">Pronto</span>
+          </button>
+          <button class="tool-btn tool-upcoming" data-tool="fragment" disabled>
+            <span class="tool-icon">✂️</span>
+            <span class="tool-label">Recortar Fragmento</span>
+            <span class="soon-tag">Pronto</span>
+          </button>
+          <button class="tool-btn tool-upcoming" data-tool="implant" disabled>
+            <span class="tool-icon">🔩</span>
+            <span class="tool-label">Osteosíntesis</span>
+            <span class="soon-tag">Pronto</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h3 class="panel-title">4. Imagen Radiográfica</h3>
+        <div class="slider-control">
+          <label for="brightness-slider">Brillo <span id="brightness-val">100%</span></label>
+          <input type="range" id="brightness-slider" min="40" max="200" value="100" />
+        </div>
+        <div class="slider-control">
+          <label for="contrast-slider">Contraste <span id="contrast-val">100%</span></label>
+          <input type="range" id="contrast-slider" min="40" max="220" value="100" />
+        </div>
+        <div class="image-btn-row">
+          <button id="invert-rx-btn" class="btn btn-ghost btn-sm">Invertir</button>
+          <button id="reset-view-btn" class="btn btn-ghost btn-sm">Centrar</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTRO: LIENZO RADIOGRÁFICO -->
+    <section class="canvas-stage" id="canvas-stage">
+      <!-- Estado vacío antes de cargar radiografía -->
+      <div id="empty-canvas-state" class="empty-canvas-state">
+        <div id="empty-module-icon" class="empty-module-icon"></div>
+        <h2 id="empty-module-title">Módulo Seleccionado</h2>
+        <p>Cargue una radiografía desde su dispositivo (JPG, PNG o WEBP) o arrástrela aquí para iniciar las mediciones.</p>
+        <button id="center-upload-btn" class="btn btn-primary btn-lg">
+          Seleccionar Radiografía Local
+        </button>
+      </div>
+
+      <canvas id="trauma-canvas"></canvas>
+
+      <!-- Mini-guía flotante de puntos anatómicos -->
+      <div id="measurement-guide" class="measurement-guide hidden">
+        <div class="guide-header">
+          <strong id="guide-title">Guía de Medición</strong>
+          <button id="close-guide-btn" class="icon-btn" aria-label="Ocultar guía">×</button>
+        </div>
+        <div id="guide-diagram" class="guide-diagram"></div>
+        <p id="guide-instruction" class="guide-instruction"></p>
+      </div>
+
+      <!-- Barra inferior de estado y controles rápidos -->
+      <div class="canvas-statusbar">
+        <span id="tool-prompt-text">Seleccione una radiografía para comenzar.</span>
+        <div class="statusbar-right">
+          <span id="zoom-indicator">100%</span>
+          <button id="zoom-out-btn" class="icon-btn-sm" title="Alejar">−</button>
+          <button id="zoom-in-btn" class="icon-btn-sm" title="Acercar">+</button>
+          <button id="undo-btn" class="btn btn-ghost btn-xs" title="Deshacer último paso">Deshacer</button>
+          <button id="clear-all-btn" class="btn btn-danger-ghost btn-xs" title="Limpiar trazos">Limpiar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL DERECHO: RESULTADOS Y PÉRDIDA ANATÓMICA -->
+    <aside class="panel panel-right">
+      <div class="panel-section results-header-section">
+        <h3 class="panel-title">Análisis y Pérdida Anatómica</h3>
+        <p class="panel-hint">Comparativa automática frente a rangos fisiológicos normales.</p>
+      </div>
+
+      <div id="results-list" class="results-list">
+        <div class="results-empty">
+          Aún no hay mediciones trazadas en esta radiografía.
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
