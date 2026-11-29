@@ -2,8 +2,8 @@
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
  * Conecta los 7 módulos anatómicos completos, fichas clínicas con técnica y bibliografía,
  * guía paso a paso en vivo, motores quirúrgicos (CORA/Osteotomía, Simulación Visual de
- * Osteotomía, Recorte de Fragmentos y Osteosíntesis con tornillos calibrables),
- * visor a pantalla completa, carrusel izquierdo, 32 colores y menú contextual.
+ * Osteotomía, Recorte guiado de Fragmentos y Osteosíntesis escalable con tornillos calibrables),
+ * Perfiles locales (IndexedDB + JSON), Configuraciones y Exportación PNG.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -12,6 +12,8 @@ import { CanvasEngine } from './core/canvasEngine.js';
 import { CalibrationManager } from './core/calibration.js';
 import { PointEditor } from './core/pointEditor.js';
 import { DockMenuManager } from './core/dockMenu.js';
+import { SettingsManager } from './core/settingsManager.js';
+import { ProfilesManager, extractImageDataUrl } from './core/profilesManager.js';
 import { playSplashIntro } from './core/splashIntro.js';
 import {
   TRAUMA_LOGO_SVG,
@@ -39,7 +41,7 @@ import { ankleModule } from './modules/ankle.js';
 
 // Motores de Planificación Quirúrgica
 import { coraTools } from './surgery/coraEngine.js';
-import { FragmentManager } from './surgery/fragmentEngine.js';
+import { FragmentManager, FRAGMENT_CUT_TOOL } from './surgery/fragmentEngine.js';
 import { ImplantManager } from './surgery/implantEngine.js';
 import {
   findLatestCoraMeasurement,
@@ -227,6 +229,41 @@ const UNIVERSAL_TOOLS = [
   }
 ];
 
+function findToolById(toolId) {
+  if (!toolId) return null;
+  const uniqueMods = [
+    shoulderModule,
+    elbowModule,
+    wristModule,
+    hipModule,
+    kneeModule,
+    diaphysisModule,
+    ankleModule
+  ];
+  for (const mod of uniqueMods) {
+    const found = mod.tools?.find((t) => t.id === toolId);
+    if (found) return found;
+  }
+  const univ = UNIVERSAL_TOOLS.find((t) => t.id === toolId);
+  if (univ) return univ;
+  const cora = coraTools.find((t) => t.id === toolId);
+  if (cora) return cora;
+  return null;
+}
+
+function dataUrlToFile(dataUrl, fileName = 'radiografia.jpg') {
+  const parts = String(dataUrl).split(',');
+  const mimeMatch = parts[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(parts[1] || '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], fileName, { type: mime });
+}
+
 /* ============================================================
    ESTADO GLOBAL DE LA APLICACIÓN
    ============================================================ */
@@ -237,7 +274,16 @@ const state = {
   hoverPoint: null,
   measurements: [], // { id, tool, points, result, color, lineWidth, fontSize, customName, labelPos }
   nextMeasurementId: 1,
-  colorCounter: 0
+  colorCounter: 0,
+  currentImageFileName: '',
+  currentImageDataUrl: null,
+  imageFilters: {
+    brightness: 100,
+    contrast: 100,
+    rotation: 0,
+    inverted: false
+  },
+  pendingProfileRestore: null
 };
 
 /* ============================================================
@@ -259,8 +305,12 @@ const dom = {
 
   goHomeBtn: document.getElementById('go-home-btn'),
   activeModulePill: document.getElementById('active-module-pill'),
+  activeProfilePill: document.getElementById('active-profile-pill'),
+  openProfilesBtn: document.getElementById('open-profiles-btn'),
+  openSettingsBtn: document.getElementById('open-settings-btn'),
   changeRegionBtn: document.getElementById('change-region-btn'),
   rxFileInput: document.getElementById('rx-file-input'),
+  exportPngBtn: document.getElementById('export-png-btn'),
   selectorView: document.getElementById('module-selector-view'),
   anatomyGrid: document.getElementById('anatomy-grid'),
   workspaceView: document.getElementById('workspace-view'),
@@ -285,6 +335,7 @@ const dom = {
   surgeryCoraInfoBtns: document.querySelectorAll('[data-surgery-cora-info]'),
   simulateOsteotomyBtn: document.getElementById('btn-simulate-osteotomy'),
   cutFragmentBtn: document.getElementById('btn-cut-fragment'),
+  cutFragmentInfoBtn: document.getElementById('btn-cut-fragment-info'),
   addImplantBtns: document.querySelectorAll('[data-add-implant]'),
   surgeryStatusBadge: document.getElementById('surgery-status-badge'),
   clearSurgeryBtn: document.getElementById('btn-clear-surgery'),
@@ -318,9 +369,35 @@ const calibration = new CalibrationManager();
 const pointEditor = new PointEditor();
 const dockMenu = new DockMenuManager();
 
+const settingsManager = new SettingsManager({
+  onChange: (s) => {
+    applySettingsToApp(s);
+    setPrompt('Configuraciones guardadas localmente.');
+    engine.render();
+  },
+  onShowDisclaimer: () => {
+    dom.disclaimerScrollBox.scrollTop = 0;
+    dom.acceptDisclaimerBtn.disabled = false;
+    dom.scrollHint.textContent = 'Aviso legal informativo — pulse Aceptar para continuar';
+    dom.scrollHint.classList.add('ready');
+    dom.disclaimerModal.classList.add('active');
+  }
+});
+
+const profilesManager = new ProfilesManager({
+  getCurrentState: () => buildCurrentCaseSnapshot(),
+  onLoadProfile: (record) => loadProfileIntoWorkspace(record),
+  onActiveProfileChange: (profile) => updateActiveProfilePill(profile),
+  onStatus: (msg) => setPrompt(msg)
+});
+
 const clinicalGuideModal = new ClinicalGuideModal({
   onStartTool: (tool) => {
-    selectTool(tool);
+    if (tool.id === FRAGMENT_CUT_TOOL.id) {
+      startFragmentCuttingWorkflow();
+    } else {
+      selectTool(tool);
+    }
   }
 });
 
@@ -347,6 +424,11 @@ const fragmentManager = new FragmentManager(dom.canvasStage, {
   onStatus: (msg) => {
     setPrompt(msg);
   },
+  onStepChange: (stepIdx) => {
+    if (!dom.measurementGuide.classList.contains('hidden')) {
+      updateGuideActiveStep(FRAGMENT_CUT_TOOL, stepIdx);
+    }
+  },
   onCutFinished: () => {
     if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
     updateSurgeryStatusBadge();
@@ -368,6 +450,19 @@ const implantManager = new ImplantManager(dom.canvasStage, {
 const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onImageLoaded: (_img, fileName) => {
     dom.emptyCanvasState.classList.add('hidden');
+    state.currentImageFileName = fileName || 'radiografia.jpg';
+
+    // Si venimos de cargar un Perfil guardado, restaurar todo su estado completo
+    if (state.pendingProfileRestore) {
+      const record = state.pendingProfileRestore;
+      state.pendingProfileRestore = null;
+      applyRestoredProfileState(record);
+      return;
+    }
+
+    // Carga manual de una nueva radiografía local
+    profilesManager.clearActiveProfile();
+    state.currentImageDataUrl = null;
     resetImageControlsUI();
     calibration.reset();
     pointEditor.clear();
@@ -389,6 +484,7 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
     dom.zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
   },
   onRotationChange: (deg) => {
+    state.imageFilters.rotation = Math.round(deg);
     if (dom.rotationSlider) dom.rotationSlider.value = Math.round(deg);
     if (dom.rotationVal) dom.rotationVal.textContent = `${Math.round(deg)}°`;
   },
@@ -410,7 +506,7 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
 });
 
 /* ============================================================
-   0. EMBLEMA TRAUMATOLÓGICO EN TODA LA INTERFAZ
+   0. EMBLEMA, CONFIGURACIONES Y PERFILES
    ============================================================ */
 function injectBrandLogos() {
   document.querySelectorAll('.brand-logo-slot').forEach((slot) => {
@@ -418,10 +514,200 @@ function injectBrandLogos() {
   });
 }
 
+function applySettingsToApp(s) {
+  implantManager.setOptions({
+    defaultOpacity: s.implantOpacity,
+    showScrewLabels: s.showScrewLabels
+  });
+  if (dom.calibMmInput && !dom.calibModal.classList.contains('active')) {
+    dom.calibMmInput.value = s.defaultCalibMm;
+  }
+}
+
+function updateActiveProfilePill(profile) {
+  if (!dom.activeProfilePill) return;
+  if (profile && profile.name) {
+    dom.activeProfilePill.textContent = `📁 ${profile.name}`;
+    dom.activeProfilePill.title = `Caso abierto: ${profile.name}`;
+    dom.activeProfilePill.classList.remove('hidden');
+  } else {
+    dom.activeProfilePill.textContent = '';
+    dom.activeProfilePill.classList.add('hidden');
+  }
+}
+
+function serializeCalibrationData() {
+  if (!calibration.isCalibrated()) return null;
+  const ref = calibration.referenceLine || {};
+  const p1 = ref.p1 || ref.start || ref.points?.[0] || calibration.points?.[0] || null;
+  const p2 = ref.p2 || ref.end || ref.points?.[1] || calibration.points?.[1] || null;
+  return {
+    p1: p1 ? { x: p1.x, y: p1.y } : null,
+    p2: p2 ? { x: p2.x, y: p2.y } : null,
+    realMm: ref.realMm || 25,
+    pixelsPerMm: calibration.pixelsPerMm
+  };
+}
+
+function restoreCalibrationData(calibData) {
+  calibration.reset();
+  if (!calibData || !calibData.realMm) return;
+
+  if (calibData.p1 && calibData.p2) {
+    calibration.start();
+    calibration.handlePointerDown({ x: calibData.p1.x, y: calibData.p1.y });
+    calibration.handlePointerDown({ x: calibData.p2.x, y: calibData.p2.y });
+    calibration.applyCalibration(calibData.realMm);
+  } else if (calibData.pixelsPerMm) {
+    calibration.pixelsPerMm = calibData.pixelsPerMm;
+    calibration.referenceLine = { realMm: calibData.realMm };
+  }
+}
+
+function buildCurrentCaseSnapshot() {
+  if (!state.currentRegionId || !engine.hasImage()) {
+    return { hasImage: false, regionId: state.currentRegionId };
+  }
+
+  const region = getRegionById(state.currentRegionId);
+  const imgEl = engine.image || engine.img;
+  if (!state.currentImageDataUrl && imgEl) {
+    state.currentImageDataUrl = extractImageDataUrl(imgEl);
+  }
+
+  return {
+    hasImage: true,
+    regionId: region.id,
+    regionName: region.name,
+    regionShortName: region.shortName,
+    imageFileName: state.currentImageFileName || 'radiografia.jpg',
+    imageElement: imgEl,
+    imageDataUrl: state.currentImageDataUrl,
+    imageFilters: { ...state.imageFilters },
+    calibrationData: serializeCalibrationData(),
+    measurements: state.measurements.map((m) => ({
+      id: m.id,
+      toolId: m.tool.id,
+      points: m.points.map((p) => ({ x: p.x, y: p.y })),
+      color: m.color,
+      lineWidth: m.lineWidth,
+      fontSize: m.fontSize,
+      customName: m.customName || '',
+      labelPos: m.labelPos ? { x: m.labelPos.x, y: m.labelPos.y } : null
+    })),
+    fragments: fragmentManager.exportData(),
+    implants: implantManager.exportData()
+  };
+}
+
+function loadProfileIntoWorkspace(record) {
+  if (!record || !record.regionId || !record.imageDataUrl) {
+    setPrompt('No se pudo cargar el perfil seleccionado.');
+    return;
+  }
+
+  openRegionWorkspace(record.regionId);
+  state.pendingProfileRestore = record;
+  state.currentImageDataUrl = record.imageDataUrl;
+
+  try {
+    const file = dataUrlToFile(record.imageDataUrl, record.imageFileName || 'radiografia.jpg');
+    engine.loadFile(file);
+  } catch {
+    state.pendingProfileRestore = null;
+    setPrompt('Error al decodificar la radiografía guardada en este perfil.');
+  }
+}
+
+function applyRestoredProfileState(record) {
+  resetImageControlsUI();
+  pointEditor.clear();
+  contextMenu.close();
+  clinicalGuideModal.close();
+  dockMenu.close();
+  deactivateCurrentTool();
+
+  // 1. Restaurar ajustes visuales de la radiografía
+  const f = record.imageFilters || {};
+  const b = typeof f.brightness === 'number' ? f.brightness : 100;
+  const c = typeof f.contrast === 'number' ? f.contrast : 100;
+  const rot = typeof f.rotation === 'number' ? f.rotation : 0;
+  const inv = Boolean(f.inverted);
+
+  state.imageFilters = { brightness: b, contrast: c, rotation: rot, inverted: inv };
+  dom.brightnessSlider.value = b;
+  dom.brightnessVal.textContent = `${b}%`;
+  engine.setBrightness(b);
+
+  dom.contrastSlider.value = c;
+  dom.contrastVal.textContent = `${c}%`;
+  engine.setContrast(c);
+
+  if (dom.rotationSlider) dom.rotationSlider.value = rot;
+  if (dom.rotationVal) dom.rotationVal.textContent = `${rot}°`;
+  engine.setRotation(rot);
+
+  if (inv) {
+    const isInv = engine.toggleInvert();
+    dom.invertRxBtn.textContent = isInv ? 'Normal' : 'Invertir';
+  }
+
+  // 2. Restaurar calibración en milímetros
+  restoreCalibrationData(record.calibrationData);
+  updateCalibrationBadge();
+  implantManager.refreshCalibration(calibration);
+
+  // 3. Restaurar mediciones anatómicas y CORA
+  state.measurements = [];
+  let maxMId = 0;
+  const s = settingsManager.get();
+
+  (record.measurements || []).forEach((saved) => {
+    const tool = findToolById(saved.toolId);
+    if (!tool || !Array.isArray(saved.points) || saved.points.length < tool.pointsRequired) return;
+    if (tool.requiresCalibration && !calibration.isCalibrated()) return;
+
+    const pts = saved.points.map((p) => ({ x: p.x, y: p.y }));
+    const result = tool.calculate(pts, calibration);
+    const mid = saved.id || state.nextMeasurementId++;
+    if (mid > maxMId) maxMId = mid;
+
+    state.measurements.push({
+      id: mid,
+      tool,
+      points: pts,
+      result,
+      color: saved.color || getNextMeasurementColor(state.colorCounter++),
+      lineWidth: saved.lineWidth || s.defaultLineWidth,
+      fontSize: saved.fontSize || s.defaultFontSize,
+      customName: saved.customName || '',
+      labelPos: saved.labelPos ? { x: saved.labelPos.x, y: saved.labelPos.y } : null
+    });
+  });
+
+  state.nextMeasurementId = Math.max(state.nextMeasurementId, maxMId + 1);
+  state.colorCounter = state.measurements.length;
+
+  // 4. Restaurar fragmentos/osteotomías e implantes con tornillos calibrados
+  fragmentManager.importData(record.fragments || []);
+  implantManager.importData(record.implants || []);
+
+  renderResultsPanel();
+  updateSurgeryStatusBadge();
+  updateCanvasCursor();
+  engine.render();
+
+  setPrompt(`Caso "${record.name}" cargado (${state.measurements.length} med. · ${fragmentManager.fragments.length} frag. · ${implantManager.getCount()} imp.).`);
+}
+
 /* ============================================================
-   1. AVISO LEGAL CON SCROLL OBLIGATORIO
+   1. AVISO LEGAL CON SCROLL OBLIGATORIO (RECORDABLE EN CONFIG)
    ============================================================ */
 function initDisclaimer() {
+  if (settingsManager.hasAcceptedDisclaimer()) {
+    dom.disclaimerModal.classList.remove('active');
+  }
+
   const box = dom.disclaimerScrollBox;
   const checkScroll = () => {
     const reachedBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 12;
@@ -436,6 +722,7 @@ function initDisclaimer() {
   requestAnimationFrame(checkScroll);
 
   dom.acceptDisclaimerBtn.addEventListener('click', () => {
+    settingsManager.markDisclaimerAccepted();
     dom.disclaimerModal.classList.remove('active');
   });
 }
@@ -482,6 +769,7 @@ function openRegionWorkspace(regionId) {
   deactivateCurrentTool();
   calibration.cancel();
   fragmentManager.cancelCutting();
+  if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
   pointEditor.clear();
   contextMenu.close();
   clinicalGuideModal.close();
@@ -505,7 +793,7 @@ function openRegionWorkspace(regionId) {
       engine.render();
       setPrompt(`Módulo ${region.shortName} activo. Abra "Medir" o "Cirugía" a la izquierda.`);
     } else {
-      setPrompt(`Módulo ${region.shortName} listo. Cargue una radiografía desde su dispositivo.`);
+      setPrompt(`Módulo ${region.shortName} listo. Cargue una radiografía o abra un caso en "Perfiles".`);
     }
   });
 }
@@ -514,6 +802,7 @@ function goHomeSelector() {
   deactivateCurrentTool();
   calibration.cancel();
   fragmentManager.cancelCutting();
+  if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
   pointEditor.clear();
   contextMenu.close();
   clinicalGuideModal.close();
@@ -622,10 +911,44 @@ function selectTool(tool) {
 
   highlightActiveToolButton(tool.id);
   dockMenu.close();
-  showGuide(tool);
+  if (settingsManager.get().autoShowGuide) {
+    showGuide(tool);
+  }
   updateCanvasCursor();
   setPrompt(tool.promptSteps?.[0] || `Marque ${tool.pointsRequired} puntos para ${tool.name}.`);
   engine.render();
+}
+
+function startFragmentCuttingWorkflow() {
+  if (!engine.hasImage()) {
+    dockMenu.close();
+    setPrompt('Cargue primero una radiografía local para recortar un fragmento.');
+    return;
+  }
+
+  contextMenu.close();
+  clinicalGuideModal.close();
+
+  if (fragmentManager.isCutting) {
+    fragmentManager.cancelCutting();
+    if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
+    hideGuide();
+    setPrompt('Recorte de fragmento cancelado.');
+    return;
+  }
+
+  deactivateCurrentTool();
+  calibration.cancel();
+  dom.startCalibBtn.classList.remove('active');
+  implantManager.deselect();
+  pointEditor.clear();
+  dockMenu.close();
+
+  if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.add('active');
+  if (settingsManager.get().autoShowGuide) {
+    showGuide(FRAGMENT_CUT_TOOL);
+  }
+  fragmentManager.startCutting();
 }
 
 function deactivateCurrentTool() {
@@ -648,7 +971,7 @@ function highlightActiveToolButton(toolId) {
 
 function updateGuideActiveStep(tool, stepIndex) {
   if (!dom.guideActiveStep || !tool) return;
-  const total = tool.pointsRequired || 0;
+  const total = tool.promptSteps?.length || tool.pointsRequired || 0;
   const idx = Math.min(Math.max(0, stepIndex), Math.max(0, total - 1));
   const stepText =
     tool.promptSteps?.[idx] ||
@@ -712,6 +1035,48 @@ function runOsteotomySimulation(targetMeasurement = null) {
   const res = simulateOsteotomyFromCora(coraM, engine, fragmentManager);
   if (!res.ok) {
     setPrompt(res.message);
+  }
+}
+
+function exportCurrentPlanningPng() {
+  if (!engine.hasImage()) {
+    setPrompt('Cargue una radiografía para exportar la planificación en PNG.');
+    return;
+  }
+
+  // Limpiar selecciones y tiradores visuales antes de capturar la imagen
+  const prevFragId = fragmentManager.selectedId;
+  const prevImpId = implantManager.selectedId;
+  pointEditor.clear();
+  fragmentManager.deselect();
+  implantManager.deselect();
+  contextMenu.close();
+  engine.render();
+
+  const region = state.currentRegionId ? getRegionById(state.currentRegionId) : null;
+  const activeProf = profilesManager.getActiveProfile();
+  const calibText = calibration.isCalibrated()
+    ? `Calibrado (${calibration.referenceLine?.realMm || 25} mm)`
+    : 'Sin calibrar';
+
+  const ok = settingsManager.exportPlanningPng(dom.canvas, {
+    regionName: region?.name || '',
+    caseName: activeProf?.name || '',
+    calibrationText: calibText
+  });
+
+  // Restaurar selección si existía
+  if (prevFragId !== null) {
+    fragmentManager.selectedId = prevFragId;
+    fragmentManager._syncToolbar();
+  } else if (prevImpId !== null) {
+    implantManager.selectedId = prevImpId;
+    implantManager._syncToolbar();
+  }
+  engine.render();
+
+  if (ok) {
+    setPrompt('Planificación exportada como imagen PNG en su dispositivo.');
   }
 }
 
@@ -793,7 +1158,6 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
 
   // Prioridad 3: Modo edición libre (puntos, cuadros, implantes, fragmentos o pan)
   if (!state.activeTool) {
-    // 3a. Puntos y cuadros de mediciones
     const startedPointDrag = pointEditor.tryStartDrag(
       screenPt,
       state.measurements,
@@ -814,7 +1178,6 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // 3b. Plantillas de osteosíntesis y puntas de tornillos calibrables
     const startedImplantDrag = implantManager.tryStartDrag(
       screenPt,
       imgPt,
@@ -829,7 +1192,6 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // 3c. Fragmentos óseos recortados y simulaciones de osteotomía
     const startedFragDrag = fragmentManager.tryStartDrag(
       screenPt,
       imgPt,
@@ -842,7 +1204,6 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // 3d. Arrastrar zona libre -> pan de la radiografía
     engine.startPan(screenPt);
     return;
   }
@@ -860,7 +1221,8 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     return;
   }
 
-  // Medición completada
+  // Medición completada (aplica grosor y fuente de Configuraciones)
+  const s = settingsManager.get();
   const assignedColor = getNextMeasurementColor(state.colorCounter++);
   const result = tool.calculate(state.draftPoints, calibration);
   const isCora = tool.id === 'surgery_cora_opening' || tool.id === 'surgery_cora_closing';
@@ -871,8 +1233,8 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     points: [...state.draftPoints],
     result,
     color: assignedColor,
-    lineWidth: 2.2,
-    fontSize: 12,
+    lineWidth: s.defaultLineWidth,
+    fontSize: s.defaultFontSize,
     customName: '',
     labelPos: null
   });
@@ -996,23 +1358,17 @@ function handleCanvasContextMenu(screenPt, clientX, clientY) {
    5. RENDERIZADO DE CAPAS EN EL CANVAS
    ============================================================ */
 function renderAllOverlays(ctx, eng) {
-  // 1. Fragmentos óseos recortados y simulaciones de osteotomía
   fragmentManager.draw(ctx, eng, calibration);
-
-  // 2. Línea de calibración
   calibration.draw(ctx, eng);
 
-  // 3. Mediciones anatómicas y CORA/Osteotomías
   state.measurements.forEach((m) => {
     if (typeof m.tool.draw === 'function') {
       m.tool.draw(ctx, eng, m);
     }
   });
 
-  // 4. Plantillas paramétricas de osteosíntesis y tornillos calibrables
   implantManager.draw(ctx, eng, calibration);
 
-  // 5. Trazo en borrador de herramienta activa
   if (state.activeTool && state.draftPoints.length > 0) {
     const pts = state.draftPoints;
     const labels = state.activeTool.pointLabels || [];
@@ -1046,7 +1402,6 @@ function renderAllOverlays(ctx, eng) {
     }
   }
 
-  // 6. Mira del editor de puntos y cuadros
   pointEditor.draw(ctx, eng);
 }
 
@@ -1154,6 +1509,7 @@ function renderResultsPanel() {
    7. FLUJO DEL MODAL DE CALIBRACIÓN
    ============================================================ */
 function openCalibrationModal(pixelDistance) {
+  dom.calibMmInput.value = settingsManager.get().defaultCalibMm || 25;
   dom.calibPixelInfo.textContent = `Distancia medida en la imagen: ${pixelDistance.toFixed(1)} px`;
   dom.calibModal.classList.add('active');
   dom.calibMmInput.focus();
@@ -1191,6 +1547,7 @@ function setPrompt(text) {
 }
 
 function resetImageControlsUI() {
+  state.imageFilters = { brightness: 100, contrast: 100, rotation: 0, inverted: false };
   dom.brightnessSlider.value = 100;
   dom.brightnessVal.textContent = '100%';
   dom.contrastSlider.value = 100;
@@ -1203,6 +1560,27 @@ function resetImageControlsUI() {
 function bindUIEvents() {
   dom.goHomeBtn.addEventListener('click', goHomeSelector);
   dom.changeRegionBtn.addEventListener('click', goHomeSelector);
+
+  // Perfiles y Configuraciones globales
+  if (dom.openProfilesBtn) {
+    dom.openProfilesBtn.addEventListener('click', () => {
+      dockMenu.close();
+      contextMenu.close();
+      profilesManager.open();
+    });
+  }
+
+  if (dom.openSettingsBtn) {
+    dom.openSettingsBtn.addEventListener('click', () => {
+      dockMenu.close();
+      contextMenu.close();
+      settingsManager.open();
+    });
+  }
+
+  if (dom.exportPngBtn) {
+    dom.exportPngBtn.addEventListener('click', exportCurrentPlanningPng);
+  }
 
   dom.centerUploadBtn.addEventListener('click', () => dom.rxFileInput.click());
   dom.rxFileInput.addEventListener('change', (e) => {
@@ -1302,34 +1680,15 @@ function bindUIEvents() {
     });
   }
 
-  // Planificación Quirúrgica: Recortar Fragmento
+  // Planificación Quirúrgica: Recortar Fragmento + Ficha ⓘ
   if (dom.cutFragmentBtn) {
-    dom.cutFragmentBtn.addEventListener('click', () => {
-      if (!engine.hasImage()) {
-        dockMenu.close();
-        setPrompt('Cargue primero una radiografía local para recortar un fragmento.');
-        return;
-      }
+    dom.cutFragmentBtn.addEventListener('click', startFragmentCuttingWorkflow);
+  }
 
-      contextMenu.close();
-      clinicalGuideModal.close();
-
-      if (fragmentManager.isCutting) {
-        fragmentManager.cancelCutting();
-        dom.cutFragmentBtn.classList.remove('active');
-        setPrompt('Recorte de fragmento cancelado.');
-        return;
-      }
-
-      deactivateCurrentTool();
-      calibration.cancel();
-      dom.startCalibBtn.classList.remove('active');
-      implantManager.deselect();
-      pointEditor.clear();
-      dockMenu.close();
-
-      dom.cutFragmentBtn.classList.add('active');
-      fragmentManager.startCutting();
+  if (dom.cutFragmentInfoBtn) {
+    dom.cutFragmentInfoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clinicalGuideModal.open(FRAGMENT_CUT_TOOL);
     });
   }
 
@@ -1362,6 +1721,7 @@ function bindUIEvents() {
       fragmentManager.clearAll();
       implantManager.clearAll();
       if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
+      hideGuide();
       updateSurgeryStatusBadge();
       updateCanvasCursor();
       setPrompt('Fragmentos e implantes eliminados. Las mediciones y la calibración se conservan.');
@@ -1371,18 +1731,24 @@ function bindUIEvents() {
 
   // Ajustes de imagen
   dom.brightnessSlider.addEventListener('input', (e) => {
-    dom.brightnessVal.textContent = `${e.target.value}%`;
-    engine.setBrightness(e.target.value);
+    const val = parseFloat(e.target.value);
+    state.imageFilters.brightness = val;
+    dom.brightnessVal.textContent = `${val}%`;
+    engine.setBrightness(val);
   });
 
   dom.contrastSlider.addEventListener('input', (e) => {
-    dom.contrastVal.textContent = `${e.target.value}%`;
-    engine.setContrast(e.target.value);
+    const val = parseFloat(e.target.value);
+    state.imageFilters.contrast = val;
+    dom.contrastVal.textContent = `${val}%`;
+    engine.setContrast(val);
   });
 
   if (dom.rotationSlider) {
     dom.rotationSlider.addEventListener('input', (e) => {
-      engine.setRotation(parseFloat(e.target.value));
+      const val = parseFloat(e.target.value);
+      state.imageFilters.rotation = val;
+      engine.setRotation(val);
     });
   }
 
@@ -1401,6 +1767,7 @@ function bindUIEvents() {
   dom.invertRxBtn.addEventListener('click', () => {
     if (!engine.hasImage()) return;
     const isInv = engine.toggleInvert();
+    state.imageFilters.inverted = isInv;
     dom.invertRxBtn.textContent = isInv ? 'Normal' : 'Invertir';
   });
 
@@ -1457,6 +1824,14 @@ function bindUIEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (settingsManager.isOpen()) {
+        settingsManager.close();
+        return;
+      }
+      if (profilesManager.isOpen()) {
+        profilesManager.close();
+        return;
+      }
       if (clinicalGuideModal.isOpen()) {
         clinicalGuideModal.close();
         return;
@@ -1472,6 +1847,7 @@ function bindUIEvents() {
       if (fragmentManager.isCutting) {
         fragmentManager.cancelCutting();
         if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
+        hideGuide();
         setPrompt('Recorte de fragmento cancelado.');
         return;
       }
@@ -1500,6 +1876,7 @@ function bindUIEvents() {
    INICIALIZACIÓN
    ============================================================ */
 injectBrandLogos();
+applySettingsToApp(settingsManager.get());
 initDisclaimer();
 renderAnatomySelector();
 bindUIEvents();
