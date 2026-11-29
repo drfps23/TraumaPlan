@@ -1,8 +1,10 @@
 /**
  * TraumaPlan — Motor del Lienzo Radiográfico (CanvasEngine)
- * Carga 100% local en memoria, zoom/pan suave, brillo/contraste/inversión
- * y transformación exacta entre coordenadas de pantalla y píxeles de la radiografía.
+ * Carga 100% local, zoom/pan libre, rotación sincronizada (90° y ajuste fino),
+ * brillo/contraste/inversión y evento dedicado para menú contextual (clic derecho).
  */
+
+const DEG_TO_RAD = Math.PI / 180;
 
 export class CanvasEngine {
   constructor(canvasEl, stageEl, callbacks = {}) {
@@ -13,22 +15,25 @@ export class CanvasEngine {
     this.callbacks = {
       onImageLoaded: callbacks.onImageLoaded || (() => {}),
       onZoomChange: callbacks.onZoomChange || (() => {}),
+      onRotationChange: callbacks.onRotationChange || (() => {}),
       onRenderOverlay: callbacks.onRenderOverlay || (() => {}),
       onPointerDown: callbacks.onPointerDown || (() => {}),
       onPointerMove: callbacks.onPointerMove || (() => {}),
-      onPointerUp: callbacks.onPointerUp || (() => {})
+      onPointerUp: callbacks.onPointerUp || (() => {}),
+      onContextMenu: callbacks.onContextMenu || (() => {})
     };
 
     // Imagen cargada localmente
     this.image = null;
     this.imageName = '';
 
-    // Transformación de vista
+    // Transformación de vista (centrada en el punto medio de la imagen)
     this.scale = 1;
-    this.minScale = 0.1;
-    this.maxScale = 12;
-    this.offsetX = 0;
-    this.offsetY = 0;
+    this.minScale = 0.08;
+    this.maxScale = 14;
+    this.centerX = 0;
+    this.centerY = 0;
+    this.rotationDeg = 0;
 
     // Ajustes radiográficos
     this.brightness = 100;
@@ -62,8 +67,10 @@ export class CanvasEngine {
         this.brightness = 100;
         this.contrast = 100;
         this.inverted = false;
+        this.rotationDeg = 0;
         this.resize();
         this.fitToScreen();
+        this.callbacks.onRotationChange(this.rotationDeg);
         this.callbacks.onImageLoaded(img, file.name);
         this.render();
       };
@@ -76,20 +83,30 @@ export class CanvasEngine {
     return Boolean(this.image);
   }
 
-  /* ==================== DIMENSIONES Y AJUSTE ==================== */
+  /* ==================== DIMENSIONES, AJUSTE Y ROTACIÓN ==================== */
 
   resize() {
     if (!this.stage || !this.canvas) return;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
 
+    const prevW = this.width;
+    const prevH = this.height;
     const dpr = window.devicePixelRatio || 1;
+
     this.width = rect.width;
     this.height = rect.height;
 
     this.canvas.width = Math.round(rect.width * dpr);
     this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Mantener centrada la vista si el panel cambia de tamaño
+    if (this.image && prevW && prevH) {
+      this.centerX += (this.width - prevW) / 2;
+      this.centerY += (this.height - prevH) / 2;
+    }
+
     this.render();
   }
 
@@ -99,9 +116,15 @@ export class CanvasEngine {
     const availW = Math.max(50, this.width - pad * 2);
     const availH = Math.max(50, this.height - pad * 2);
 
-    this.scale = Math.min(availW / this.image.width, availH / this.image.height);
-    this.offsetX = (this.width - this.image.width * this.scale) / 2;
-    this.offsetY = (this.height - this.image.height * this.scale) / 2;
+    const rad = this.rotationDeg * DEG_TO_RAD;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const rotW = this.image.width * cos + this.image.height * sin;
+    const rotH = this.image.width * sin + this.image.height * cos;
+
+    this.scale = Math.min(availW / rotW, availH / rotH);
+    this.centerX = this.width / 2;
+    this.centerY = this.height / 2;
 
     this.callbacks.onZoomChange(this.scale);
     this.render();
@@ -109,16 +132,30 @@ export class CanvasEngine {
 
   zoomAt(factor, screenX = this.width / 2, screenY = this.height / 2) {
     if (!this.image) return;
-    const imgPt = this.screenToImage(screenX, screenY);
     const nextScale = Math.min(this.maxScale, Math.max(this.minScale, this.scale * factor));
     if (nextScale === this.scale) return;
 
+    const ratio = nextScale / this.scale;
+    this.centerX = screenX - (screenX - this.centerX) * ratio;
+    this.centerY = screenY - (screenY - this.centerY) * ratio;
     this.scale = nextScale;
-    this.offsetX = screenX - imgPt.x * this.scale;
-    this.offsetY = screenY - imgPt.y * this.scale;
 
     this.callbacks.onZoomChange(this.scale);
     this.render();
+  }
+
+  setRotation(deg) {
+    if (!this.image) return;
+    let normalized = ((Number(deg) + 180) % 360 + 360) % 360 - 180;
+    if (normalized === -180) normalized = 180;
+    this.rotationDeg = normalized;
+    this.callbacks.onRotationChange(this.rotationDeg);
+    this.render();
+  }
+
+  rotateBy(deltaDeg) {
+    if (!this.image) return;
+    this.setRotation(this.rotationDeg + deltaDeg);
   }
 
   setBrightness(val) {
@@ -137,19 +174,52 @@ export class CanvasEngine {
     return this.inverted;
   }
 
-  /* ==================== COORDENADAS EXACTAS ==================== */
+  /**
+   * Permite a app.js iniciar un desplazamiento fluido de la radiografía
+   * cuando el usuario arrastra con clic izquierdo en una zona libre.
+   */
+  startPan(screenPt) {
+    this.isPanning = true;
+    this.lastPanX = screenPt.x;
+    this.lastPanY = screenPt.y;
+    this.canvas.style.cursor = 'grabbing';
+  }
+
+  /* ==================== COORDENADAS EXACTAS (CON ROTACIÓN) ==================== */
 
   screenToImage(sx, sy) {
+    if (!this.image) return { x: sx, y: sy };
+    const rx = (sx - this.centerX) / this.scale;
+    const ry = (sy - this.centerY) / this.scale;
+
+    const rad = this.rotationDeg * DEG_TO_RAD;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+
+    const dx = rx * cos + ry * sin;
+    const dy = -rx * sin + ry * cos;
+
     return {
-      x: (sx - this.offsetX) / this.scale,
-      y: (sy - this.offsetY) / this.scale
+      x: dx + this.image.width / 2,
+      y: dy + this.image.height / 2
     };
   }
 
   imageToScreen(ix, iy) {
+    if (!this.image) return { x: ix, y: iy };
+    const dx = ix - this.image.width / 2;
+    const dy = iy - this.image.height / 2;
+
+    const rad = this.rotationDeg * DEG_TO_RAD;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+
+    const rx = dx * cos - dy * sin;
+    const ry = dx * sin + dy * cos;
+
     return {
-      x: ix * this.scale + this.offsetX,
-      y: iy * this.scale + this.offsetY
+      x: this.centerX + rx * this.scale,
+      y: this.centerY + ry * this.scale
     };
   }
 
@@ -173,16 +243,20 @@ export class CanvasEngine {
       ctx.save();
       const inv = this.inverted ? 'invert(100%)' : 'invert(0%)';
       ctx.filter = `brightness(${this.brightness}%) contrast(${this.contrast}%) ${inv}`;
+
+      ctx.translate(this.centerX, this.centerY);
+      ctx.rotate(this.rotationDeg * DEG_TO_RAD);
+      ctx.scale(this.scale, this.scale);
       ctx.drawImage(
         this.image,
-        this.offsetX,
-        this.offsetY,
-        this.image.width * this.scale,
-        this.image.height * this.scale
+        -this.image.width / 2,
+        -this.image.height / 2,
+        this.image.width,
+        this.image.height
       );
       ctx.restore();
 
-      // Capa de mediciones, calibración, CORA e implantes
+      // Capa de calibración, mediciones, cuadros movibles y editor de puntos
       ctx.save();
       this.callbacks.onRenderOverlay(ctx, this);
       ctx.restore();
@@ -192,7 +266,6 @@ export class CanvasEngine {
   /* ==================== EVENTOS DE RATÓN, TÁCTIL Y DRAG ==================== */
 
   _bindEvents() {
-    // Observador de tamaño automático (escritorio, móvil y cambio de vista)
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(() => this.resize());
       ro.observe(this.canvas);
@@ -200,7 +273,7 @@ export class CanvasEngine {
       window.addEventListener('resize', () => this.resize());
     }
 
-    // Tecla Espacio para desplazar radiografía con clic izquierdo
+    // Tecla Espacio para mover la imagen en cualquier momento
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
         this.spacePressed = true;
@@ -212,12 +285,24 @@ export class CanvasEngine {
       if (e.code === 'Space') {
         this.spacePressed = false;
         this.isPanning = false;
-        this.canvas.style.cursor = 'crosshair';
+        this.canvas.style.cursor = 'default';
       }
     });
 
-    // Evitar menú contextual en el lienzo para permitir pan con clic derecho
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Clic derecho dedicado al menú contextual de mediciones
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!this.image) return;
+      const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
+      const imgPt = this.screenToImage(screenPt.x, screenPt.y);
+      this.callbacks.onContextMenu({
+        screenPt,
+        imgPt,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        originalEvent: e
+      });
+    });
 
     // Zoom con rueda del ratón centrado en el cursor
     this.canvas.addEventListener(
@@ -232,14 +317,18 @@ export class CanvasEngine {
       { passive: false }
     );
 
-    // Punteros unificados (ratón y pantalla táctil)
+    // Punteros unificados (ratón y táctil)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.image) return;
+
+      // Clic derecho se maneja exclusivamente en contextmenu
+      if (e.button === 2) return;
+
       this.canvas.setPointerCapture(e.pointerId);
       const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
       this.activePointers.set(e.pointerId, screenPt);
 
-      // Dos dedos en pantalla táctil: iniciar pinch-zoom y pan
+      // Dos dedos en táctil: iniciar pinch-zoom y desplazamiento
       if (this.activePointers.size === 2) {
         this.isPanning = true;
         const pts = Array.from(this.activePointers.values());
@@ -251,12 +340,9 @@ export class CanvasEngine {
         return;
       }
 
-      // Clic derecho, rueda central o Barra Espaciadora = Pan
-      if (e.button === 1 || e.button === 2 || this.spacePressed) {
-        this.isPanning = true;
-        this.lastPanX = screenPt.x;
-        this.lastPanY = screenPt.y;
-        this.canvas.style.cursor = 'grabbing';
+      // Botón central (rueda) o Barra Espaciadora = Pan directo
+      if (e.button === 1 || this.spacePressed) {
+        this.startPan(screenPt);
         return;
       }
 
@@ -282,8 +368,8 @@ export class CanvasEngine {
         };
 
         if (this.lastPinchDist && this.lastPinchCenter) {
-          this.offsetX += center.x - this.lastPinchCenter.x;
-          this.offsetY += center.y - this.lastPinchCenter.y;
+          this.centerX += center.x - this.lastPinchCenter.x;
+          this.centerY += center.y - this.lastPinchCenter.y;
           this.zoomAt(dist / this.lastPinchDist, center.x, center.y);
         }
 
@@ -293,8 +379,8 @@ export class CanvasEngine {
       }
 
       if (this.isPanning) {
-        this.offsetX += screenPt.x - this.lastPanX;
-        this.offsetY += screenPt.y - this.lastPanY;
+        this.centerX += screenPt.x - this.lastPanX;
+        this.centerY += screenPt.y - this.lastPanY;
         this.lastPanX = screenPt.x;
         this.lastPanY = screenPt.y;
         this.render();
@@ -314,7 +400,7 @@ export class CanvasEngine {
 
       if (this.isPanning) {
         this.isPanning = false;
-        this.canvas.style.cursor = this.spacePressed ? 'grab' : 'crosshair';
+        this.canvas.style.cursor = this.spacePressed ? 'grab' : 'default';
         return;
       }
 
