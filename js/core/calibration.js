@@ -1,16 +1,14 @@
 /**
  * TraumaPlan — Motor de Calibración Radiográfica y Unidades (mm / cm)
- * Permite calibrar la escala mediante esfera radiopaca, regla o implante conocido,
- * editar en vivo los extremos de la línea de referencia y alternar instantáneamente
- * todas las lecturas de longitud entre milímetros (mm) y centímetros (cm).
+ * La línea de referencia solo es visible durante el trazado inicial; una vez aplicada
+ * la calibración, desaparece de la radiografía manteniendo la escala real activa
+ * y el cambio instantáneo entre milímetros (mm) y centímetros (cm).
  */
 
 import {
   distance,
-  midpoint,
   drawPoint,
-  drawSegment,
-  drawLabelPill
+  drawSegment
 } from './geometry.js';
 
 export class CalibrationManager {
@@ -18,8 +16,8 @@ export class CalibrationManager {
     this.isActive = false;
     this.draftPoints = [];
     this.hoverPoint = null;
-    this.pendingLine = null; // { p1, p2, pixelDistance }
-    this.referenceLine = null; // { p1, p2, realMm, pixelDistance }
+    this.pendingLine = null; // { p1, p2, pixelDistance } solo mientras está abierto el modal
+    this.referenceLine = null; // { realMm, pixelDistance } sin p1/p2 para no dejar trazos ni puntos fantasma
     this.pixelsPerMm = null;
     this.unit = 'mm'; // 'mm' | 'cm'
   }
@@ -142,24 +140,19 @@ export class CalibrationManager {
   }
 
   /**
-   * Aplica la calibración recibiendo el valor real en milímetros
-   * (o en centímetros si el parámetro unitInput es 'cm').
+   * Aplica la calibración y oculta inmediatamente la línea auxiliar del lienzo.
    */
   applyCalibration(value, unitInput = 'mm') {
     const numeric = Number(value);
     if (!Number.isFinite(numeric) || numeric <= 0) return null;
 
     const realMm = unitInput === 'cm' ? numeric * 10 : numeric;
-    const src = this.pendingLine || this.referenceLine;
-    if (!src || !src.p1 || !src.p2) return null;
-
-    const pixelDistance = distance(src.p1, src.p2);
+    const src = this.pendingLine;
+    const pixelDistance = src ? distance(src.p1, src.p2) : this.referenceLine?.pixelDistance || 0;
     if (pixelDistance < 2) return null;
 
     this.pixelsPerMm = pixelDistance / realMm;
     this.referenceLine = {
-      p1: { x: src.p1.x, y: src.p1.y },
-      p2: { x: src.p2.x, y: src.p2.y },
       realMm,
       pixelDistance
     };
@@ -176,37 +169,26 @@ export class CalibrationManager {
     };
   }
 
-  /**
-   * Recalcula la escala cuando el usuario arrastra C1 o C2 con el editor de puntos.
-   */
-  recalculate() {
-    if (!this.referenceLine || !this.referenceLine.p1 || !this.referenceLine.p2) {
-      return false;
-    }
-    const d = distance(this.referenceLine.p1, this.referenceLine.p2);
-    if (d < 2 || !this.referenceLine.realMm) return false;
+  /* ============================================================
+     SERIALIZACIÓN PARA HISTORIAL DESHACER, PERFILES Y .TRAUMA
+     ============================================================ */
 
-    this.referenceLine.pixelDistance = d;
-    this.pixelsPerMm = d / this.referenceLine.realMm;
-    return true;
+  exportState() {
+    if (!this.isCalibrated()) return null;
+    return {
+      realMm: this.referenceLine.realMm,
+      pixelDistance: this.referenceLine.pixelDistance || 0,
+      pixelsPerMm: this.pixelsPerMm
+    };
   }
 
-  recalibrateFromReference() {
-    return this.recalculate();
-  }
-
-  updateFromReferenceLine() {
-    return this.recalculate();
-  }
-
-  updateReferencePoint(index, imgPt) {
-    if (!this.referenceLine) return false;
-    if (index === 0) {
-      this.referenceLine.p1 = { x: imgPt.x, y: imgPt.y };
-    } else if (index === 1) {
-      this.referenceLine.p2 = { x: imgPt.x, y: imgPt.y };
-    }
-    return this.recalculate();
+  importState(data) {
+    this.reset();
+    if (!data || !data.pixelsPerMm || data.pixelsPerMm <= 0) return;
+    const realMm = Number(data.realMm) || 25;
+    const pixelDistance = Number(data.pixelDistance) || data.pixelsPerMm * realMm;
+    this.pixelsPerMm = Number(data.pixelsPerMm);
+    this.referenceLine = { realMm, pixelDistance };
   }
 
   /* ============================================================
@@ -240,34 +222,21 @@ export class CalibrationManager {
   }
 
   /* ============================================================
-     RENDERIZADO EN EL LIENZO
+     RENDERIZADO EN EL LIENZO (SOLO DURANTE EL TRAZADO ACTIVO)
      ============================================================ */
 
   draw(ctx, engine) {
-    // 1. Línea de calibración aplicada
-    if (this.referenceLine && this.referenceLine.p1 && this.referenceLine.p2) {
-      const { p1, p2, realMm } = this.referenceLine;
-      const color = '#10b981';
-
-      drawSegment(ctx, engine, p1, p2, { color, width: 2.1, dashed: true });
-      drawPoint(ctx, engine, p1, color, 'C1');
-      drawPoint(ctx, engine, p2, color, 'C2');
-
-      const mid = midpoint(p1, p2);
-      const label = `Escala: ${this.formatMm(realMm, 1, 2)}`;
-      drawLabelPill(ctx, engine, mid, label, color, -16);
-    }
-
-    // 2. Línea pendiente mientras está abierto el modal
+    // 1. Línea temporal únicamente mientras el modal de calibración está abierto
     if (this.pendingLine && this.pendingLine.p1 && this.pendingLine.p2) {
       const { p1, p2 } = this.pendingLine;
       const color = '#f59e0b';
       drawSegment(ctx, engine, p1, p2, { color, width: 2.2, dashed: true });
       drawPoint(ctx, engine, p1, color, 'C1');
       drawPoint(ctx, engine, p2, color, 'C2');
+      return;
     }
 
-    // 3. Borrador en vivo mientras el usuario traza
+    // 2. Borrador en vivo mientras el usuario marca los 2 extremos
     if (this.isActive && this.draftPoints.length > 0) {
       const p1 = this.draftPoints[0];
       const color = '#38bdf8';
