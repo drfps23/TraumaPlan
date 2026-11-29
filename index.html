@@ -3,12 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#090d14" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="TraumaPlan" />
   <title>TraumaPlan — Planificación Quirúrgica Traumatológica</title>
-  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -152,7 +147,7 @@
   <!-- VISTA 2: VISOR RADIOGRÁFICO A PANTALLA COMPLETA -->
   <main id="workspace-view" class="workspace-view hidden">
 
-    <!-- FRANJA CLÍNICA SUPERIOR: PRE-OP / POST-OP, COMPARAR, mm/cm Y CANDADO DE CAPAS -->
+    <!-- FRANJA CLÍNICA SUPERIOR: PRE-OP / POST-OP, COMPARAR, mm/cm, PEDIDO Y CANDADO -->
     <div id="clinical-phase-bar" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 10px;background:#0c1320;border-bottom:1px solid #1e2c42;z-index:20;">
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
         <div style="display:inline-flex;background:#070b12;border:1px solid #253349;border-radius:8px;padding:2px;gap:2px;">
@@ -174,6 +169,9 @@
       </div>
 
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <button type="button" id="open-order-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;background:rgba(16,185,129,0.12);" title="Generar lista automática de placas, clavos y tornillos para casa comercial / WhatsApp">
+          📋 Pedido
+        </button>
         <button type="button" id="toggle-lock-btn" class="btn btn-ghost btn-xs" style="color:#cbd5e1;" title="Bloquear mediciones para mover implantes o fragmentos sin desplazar ángulos por accidente">
           🔓 Mediciones
         </button>
@@ -292,11 +290,49 @@
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">CORA y simulación de osteotomías, reducción de fragmentos (libre o guiada al implante) y plantillas escalables con tornillos calibrables.</p>
+            <p class="pane-desc">Anotaciones quirúrgicas, diámetro de canal, CORA/osteotomías, reducción de fragmentos y plantillas escalables con tornillos calibrables.</p>
 
             <div id="surgical-tools-list" class="tools-list">
-              <!-- Bloque 1: CORA y Osteotomías -->
+              <!-- Bloque 0: Anotaciones y Canal Medular -->
               <div style="margin:2px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Anotaciones y Canal Medular
+              </div>
+
+              <button type="button" class="tool-btn" data-surgery-annot="surg_canal_diameter">
+                <span class="tool-icon">↔</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Diámetro de Canal (Istmo)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cortical a cortical interna · Ref. calibre clavo</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-surgery-annot="surg_osteotomy_line">
+                <span class="tool-icon">✂</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Línea de Corte / Osteotomía</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Plano libre de corte · Longitud e inclinación</span>
+                </span>
+              </button>
+
+              <button type="button" class="tool-btn" data-surgery-annot="surg_arrow">
+                <span class="tool-icon">➔</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Flecha Quirúrgica + Texto</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Señalar fragmento, entrada o zona de riesgo</span>
+                </span>
+              </button>
+
+              <button type="button" class="tool-btn" data-surgery-annot="surg_text_note">
+                <span class="tool-icon">🏷️</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Nota / Etiqueta Libre</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Texto movible y editable sobre la radiografía</span>
+                </span>
+              </button>
+
+              <!-- Bloque 1: CORA y Osteotomías -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
                 CORA y Osteotomías (Paley)
               </div>
 
@@ -530,6 +566,14 @@
                   <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz calibrables · AP/Lat</span>
                 </span>
                 <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" id="btn-surgery-order-list" class="tool-btn" style="margin-top:8px;border-color:rgba(16,185,129,0.55);background:rgba(16,185,129,0.14);">
+                <span class="tool-icon">📋</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Pedido Casa Comercial / Quirófano</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Conteo de placas, clavos y tornillos para WhatsApp</span>
+                </span>
               </button>
 
               <div id="surgery-status-badge" class="status-badge status-ok hidden" style="margin-top:8px;">
