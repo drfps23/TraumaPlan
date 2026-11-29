@@ -1,11 +1,12 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
- * Visor a pantalla completa, carrusel lateral izquierdo, emblema traumatológico,
- * sistema de siglas explicadas (botón ⓘ + subtítulo clínico), 32 colores automáticos,
- * cuadros movibles, menú contextual (clic derecho) y módulos independientes por región.
+ * Conecta los 7 módulos anatómicos completos, fichas clínicas con técnica y bibliografía,
+ * visor a pantalla completa, carrusel izquierdo, 32 colores automáticos, cuadros movibles
+ * y menú contextual de clic derecho.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
+import { getClinicalGuide, ClinicalGuideModal } from './data/clinicalGuides.js';
 import { CanvasEngine } from './core/canvasEngine.js';
 import { CalibrationManager } from './core/calibration.js';
 import { PointEditor } from './core/pointEditor.js';
@@ -26,48 +27,24 @@ import {
   drawMeasurementBox
 } from './core/geometry.js';
 
-// Registro de módulos anatómicos dedicados
+// Registro completo de los 7 módulos anatómicos dedicados
+import { shoulderModule } from './modules/shoulder.js';
+import { elbowModule } from './modules/elbow.js';
 import { wristModule } from './modules/wrist.js';
+import { hipModule } from './modules/hip.js';
 import { kneeModule } from './modules/knee.js';
+import { diaphysisModule } from './modules/diaphysis.js';
+import { ankleModule } from './modules/ankle.js';
 
 const MODULE_REGISTRY = {
+  shoulder: shoulderModule,
+  elbow: elbowModule,
   wrist: wristModule,
-  knee: kneeModule
+  hip: hipModule,
+  knee: kneeModule,
+  diaphysis: diaphysisModule,
+  ankle: ankleModule
 };
-
-/* ============================================================
-   GLOSARIO CLÍNICO DE APOYO (DESGLOSA SIGLAS EN ESPAÑOL)
-   ============================================================ */
-const CLINICAL_SUBTITLES = {
-  // Muñeca
-  radial_inclination: 'Inclinación articular del radio en AP',
-  volar_tilt: 'Inclinación palmar / dorsal del radio en perfil',
-  radial_height: 'Longitud del radio respecto al cúbito distal',
-  ulnar_variance: 'Nivel relativo entre radio y cúbito distal',
-  articular_step: 'Incongruencia o escalón intraarticular',
-  scapholunate_angle: 'Alineación escafoides–semilunar (DISI / VISI)',
-
-  // Rodilla (Paley)
-  knee_mldfa: 'Ángulo femoral distal lateral mecánico (AP)',
-  knee_mmpta: 'Ángulo tibial proximal medial mecánico (AP)',
-  knee_hka: 'Ángulo mecánico global cadera–rodilla–tobillo',
-  knee_mad: 'Desviación del eje mecánico (línea de Mikulicz)',
-  knee_jlca: 'Convergencia de la línea articular femorotibial',
-  knee_tibial_slope: 'Pendiente posterior del platillo tibial (Lat)',
-  knee_pdfa: 'Ángulo femoral distal posterior en perfil (Lat)',
-  knee_insall_salvati: 'Cociente tendón rotuliano / altura rotuliana',
-
-  // Universales
-  free_angle_3pt: 'Medición angular libre con vértice central',
-  free_two_axes: 'Ángulo formado por la intersección de dos ejes',
-  free_ruler_mm: 'Distancia lineal calibrada en milímetros'
-};
-
-function getToolDisplayMeta(tool) {
-  const shortTitle = tool.shortName || tool.name;
-  const fullSubtitle = tool.fullName || CLINICAL_SUBTITLES[tool.id] || '';
-  return { shortTitle, fullSubtitle };
-}
 
 /* ============================================================
    HERRAMIENTAS UNIVERSALES (DISPONIBLES EN TODOS LOS MÓDULOS)
@@ -309,6 +286,12 @@ const calibration = new CalibrationManager();
 const pointEditor = new PointEditor();
 const dockMenu = new DockMenuManager();
 
+const clinicalGuideModal = new ClinicalGuideModal({
+  onStartTool: (tool) => {
+    selectTool(tool);
+  }
+});
+
 const contextMenu = new MeasurementContextMenu({
   onChange: () => {
     renderResultsPanel();
@@ -330,6 +313,7 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
     calibration.reset();
     pointEditor.clear();
     contextMenu.close();
+    clinicalGuideModal.close();
     dockMenu.close();
     deactivateCurrentTool();
     updateCalibrationBadge();
@@ -395,13 +379,16 @@ function initDisclaimer() {
 }
 
 /* ============================================================
-   2. SELECTOR ANATÓMICO (TARJETAS CON SVG)
+   2. SELECTOR ANATÓMICO (7 MÓDULOS ACTIVOS)
    ============================================================ */
 function renderAnatomySelector() {
   dom.anatomyGrid.innerHTML = '';
 
   ANATOMY_REGIONS.forEach((region) => {
-    const hasDedicated = Boolean(MODULE_REGISTRY[region.id]);
+    const mod = MODULE_REGISTRY[region.id];
+    const hasDedicated = Boolean(mod);
+    const countLabel = hasDedicated ? `${mod.tools.length} mediciones` : 'Herram. Base';
+
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'anatomy-card';
@@ -412,7 +399,7 @@ function renderAnatomySelector() {
         <div class="anatomy-card-header">
           <span class="anatomy-card-title">${region.name}</span>
           <span class="anatomy-card-badge ${hasDedicated ? '' : 'upcoming'}">
-            ${hasDedicated ? 'Módulo Activo' : 'Herram. Base'}
+            ${hasDedicated ? countLabel : 'Herram. Base'}
           </span>
         </div>
         <p class="anatomy-card-desc">${region.description}</p>
@@ -434,6 +421,7 @@ function openRegionWorkspace(regionId) {
   calibration.cancel();
   pointEditor.clear();
   contextMenu.close();
+  clinicalGuideModal.close();
   dockMenu.close();
 
   dom.selectorView.classList.add('hidden');
@@ -452,7 +440,7 @@ function openRegionWorkspace(regionId) {
     engine.resize();
     if (engine.hasImage()) {
       engine.render();
-      setPrompt(`Módulo ${region.shortName} activo. Abra "Medir" a la izquierda o mueva puntos existentes.`);
+      setPrompt(`Módulo ${region.shortName} activo. Abra "Medir" a la izquierda o toque ⓘ para ver técnica y bibliografía.`);
     } else {
       setPrompt(`Módulo ${region.shortName} listo. Cargue una radiografía desde su dispositivo.`);
     }
@@ -464,6 +452,7 @@ function goHomeSelector() {
   calibration.cancel();
   pointEditor.clear();
   contextMenu.close();
+  clinicalGuideModal.close();
   dockMenu.close();
 
   dom.workspaceView.classList.add('hidden');
@@ -472,14 +461,16 @@ function goHomeSelector() {
 }
 
 /* ============================================================
-   3. HERRAMIENTAS DEL MÓDULO (SIGLA + SUBTÍTULO + BOTÓN ⓘ)
+   3. HERRAMIENTAS DEL MÓDULO (SIGLA + SUBTÍTULO + FICHA ⓘ)
    ============================================================ */
 function renderModuleTools(regionId) {
   dom.moduleToolsList.innerHTML = '';
   const dedicated = MODULE_REGISTRY[regionId]?.tools || [];
 
   const appendToolRow = (tool) => {
-    const { shortTitle, fullSubtitle } = getToolDisplayMeta(tool);
+    const guide = getClinicalGuide(tool);
+    const shortTitle = guide.shortTitle;
+    const fullSubtitle = guide.fullName !== shortTitle ? guide.fullName : '';
 
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:stretch;gap:5px;';
@@ -502,15 +493,14 @@ function renderModuleTools(regionId) {
 
     const infoBtn = document.createElement('button');
     infoBtn.type = 'button';
-    infoBtn.title = `¿Qué es ${shortTitle}? Ver esquema y rango normal`;
-    infoBtn.setAttribute('aria-label', `Información sobre ${shortTitle}`);
+    infoBtn.title = `Protocolo, técnica paso a paso y bibliografía de ${shortTitle}`;
+    infoBtn.setAttribute('aria-label', `Ver ficha técnica de ${shortTitle}`);
     infoBtn.textContent = 'ⓘ';
     infoBtn.style.cssText =
       'width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;';
     infoBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      showGuide(tool);
-      setPrompt(`Guía rápida: ${shortTitle}${fullSubtitle ? ` — ${fullSubtitle}` : ''}.`);
+      clinicalGuideModal.open(tool);
     });
 
     row.appendChild(btn);
@@ -538,6 +528,7 @@ function selectTool(tool) {
   }
 
   contextMenu.close();
+  clinicalGuideModal.close();
 
   if (state.activeTool && state.activeTool.id === tool.id) {
     deactivateCurrentTool();
@@ -585,13 +576,25 @@ function highlightActiveToolButton(toolId) {
 }
 
 function showGuide(tool) {
-  const { shortTitle, fullSubtitle } = getToolDisplayMeta(tool);
-  dom.guideTitle.textContent = shortTitle;
-  dom.guideDiagram.innerHTML = tool.guideSvg || '';
+  const g = getClinicalGuide(tool);
+  dom.guideTitle.textContent = g.shortTitle;
+  dom.guideDiagram.innerHTML = g.guideSvg || '';
   dom.guideInstruction.innerHTML = `
-    ${fullSubtitle ? `<strong style="color:#e2e8f0;display:block;margin-bottom:4px;">${fullSubtitle}</strong>` : ''}
-    <span>${tool.guideText || ''}</span>
+    ${g.fullName && g.fullName !== g.shortTitle ? `<strong style="color:#e2e8f0;display:block;margin-bottom:3px;">${g.fullName}</strong>` : ''}
+    <span style="display:block;">${tool.guideText || g.normalRange}</span>
+    <button type="button" id="open-full-guide-inline" style="margin-top:6px;width:100%;padding:4px 7px;border-radius:5px;border:1px solid #2b4160;background:#111c2d;color:#38bdf8;font-size:10.5px;font-weight:700;cursor:pointer;">
+      Ver técnica y bibliografía ⓘ
+    </button>
   `;
+
+  const openFullBtn = dom.guideInstruction.querySelector('#open-full-guide-inline');
+  if (openFullBtn) {
+    openFullBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clinicalGuideModal.open(tool);
+    });
+  }
+
   dom.measurementGuide.classList.remove('hidden');
 }
 
@@ -813,7 +816,7 @@ function renderAllOverlays(ctx, eng) {
 }
 
 /* ============================================================
-   6. PANEL DE RESULTADOS (SIGLA + SIGNIFICADO COMPLETO)
+   6. PANEL DE RESULTADOS (SIGLA + PROTOCOLO ⓘ + EDICIÓN ✎)
    ============================================================ */
 function renderResultsPanel() {
   dockMenu.setResultsCount(state.measurements.length);
@@ -840,8 +843,9 @@ function renderResultsPanel() {
         ? 'status-severe'
         : '';
 
-    const { shortTitle, fullSubtitle } = getToolDisplayMeta(m.tool);
-    const displayName = m.customName || shortTitle;
+    const guide = getClinicalGuide(m.tool);
+    const displayName = m.customName || guide.shortTitle;
+    const subtitle = guide.fullName !== guide.shortTitle ? guide.fullName : '';
     const dotColor = m.color || '#38bdf8';
 
     card.className = `result-card ${statusClass}`;
@@ -851,11 +855,12 @@ function renderResultsPanel() {
           <span style="width:10px;height:10px;margin-top:4px;border-radius:50%;background:${dotColor};display:inline-block;flex-shrink:0;"></span>
           <span style="display:flex;flex-direction:column;">
             <span>${displayName}</span>
-            ${fullSubtitle ? `<span style="font-size:10.5px;color:#94a3b8;font-weight:400;">${fullSubtitle}</span>` : ''}
+            ${subtitle ? `<span style="font-size:10.5px;color:#94a3b8;font-weight:400;">${subtitle}</span>` : ''}
           </span>
         </span>
-        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-          <button type="button" class="result-edit-btn" title="Editar nombre, color y grosor" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:4px;">✎</button>
+        <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
+          <button type="button" class="result-info-btn" title="Ver protocolo clínico y bibliografía" style="background:transparent;border:none;color:#38bdf8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">ⓘ</button>
+          <button type="button" class="result-edit-btn" title="Editar nombre, color y grosor" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">✎</button>
           <button type="button" class="result-delete-btn" title="Eliminar medición">×</button>
         </div>
       </div>
@@ -865,6 +870,11 @@ function renderResultsPanel() {
       </div>
       <div class="result-deficit">${m.result.deficitText}</div>
     `;
+
+    card.querySelector('.result-info-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      clinicalGuideModal.open(m.tool);
+    });
 
     card.querySelector('.result-edit-btn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -955,6 +965,7 @@ function bindUIEvents() {
     }
 
     contextMenu.close();
+    clinicalGuideModal.close();
 
     if (calibration.isActive) {
       calibration.cancel();
@@ -1088,6 +1099,10 @@ function bindUIEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (clinicalGuideModal.isOpen()) {
+        clinicalGuideModal.close();
+        return;
+      }
       if (contextMenu.isOpen()) {
         contextMenu.close();
         return;
