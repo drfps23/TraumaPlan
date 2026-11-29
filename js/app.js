@@ -1,8 +1,8 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
- * Visor a pantalla completa, carrusel lateral izquierdo desplegable,
- * emblema traumatológico, 32 colores automáticos, cuadros movibles,
- * menú contextual (clic derecho) y módulos independientes por región.
+ * Visor a pantalla completa, carrusel lateral izquierdo, emblema traumatológico,
+ * sistema de siglas explicadas (botón ⓘ + subtítulo clínico), 32 colores automáticos,
+ * cuadros movibles, menú contextual (clic derecho) y módulos independientes por región.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -26,12 +26,48 @@ import {
   drawMeasurementBox
 } from './core/geometry.js';
 
-// Registro de módulos anatómicos dedicados (se irán añadiendo uno por uno)
+// Registro de módulos anatómicos dedicados
 import { wristModule } from './modules/wrist.js';
+import { kneeModule } from './modules/knee.js';
 
 const MODULE_REGISTRY = {
-  wrist: wristModule
+  wrist: wristModule,
+  knee: kneeModule
 };
+
+/* ============================================================
+   GLOSARIO CLÍNICO DE APOYO (DESGLOSA SIGLAS EN ESPAÑOL)
+   ============================================================ */
+const CLINICAL_SUBTITLES = {
+  // Muñeca
+  radial_inclination: 'Inclinación articular del radio en AP',
+  volar_tilt: 'Inclinación palmar / dorsal del radio en perfil',
+  radial_height: 'Longitud del radio respecto al cúbito distal',
+  ulnar_variance: 'Nivel relativo entre radio y cúbito distal',
+  articular_step: 'Incongruencia o escalón intraarticular',
+  scapholunate_angle: 'Alineación escafoides–semilunar (DISI / VISI)',
+
+  // Rodilla (Paley)
+  knee_mldfa: 'Ángulo femoral distal lateral mecánico (AP)',
+  knee_mmpta: 'Ángulo tibial proximal medial mecánico (AP)',
+  knee_hka: 'Ángulo mecánico global cadera–rodilla–tobillo',
+  knee_mad: 'Desviación del eje mecánico (línea de Mikulicz)',
+  knee_jlca: 'Convergencia de la línea articular femorotibial',
+  knee_tibial_slope: 'Pendiente posterior del platillo tibial (Lat)',
+  knee_pdfa: 'Ángulo femoral distal posterior en perfil (Lat)',
+  knee_insall_salvati: 'Cociente tendón rotuliano / altura rotuliana',
+
+  // Universales
+  free_angle_3pt: 'Medición angular libre con vértice central',
+  free_two_axes: 'Ángulo formado por la intersección de dos ejes',
+  free_ruler_mm: 'Distancia lineal calibrada en milímetros'
+};
+
+function getToolDisplayMeta(tool) {
+  const shortTitle = tool.shortName || tool.name;
+  const fullSubtitle = tool.fullName || CLINICAL_SUBTITLES[tool.id] || '';
+  return { shortTitle, fullSubtitle };
+}
 
 /* ============================================================
    HERRAMIENTAS UNIVERSALES (DISPONIBLES EN TODOS LOS MÓDULOS)
@@ -40,6 +76,8 @@ const UNIVERSAL_TOOLS = [
   {
     id: 'free_angle_3pt',
     name: 'Ángulo Libre (3 pts)',
+    shortName: 'Ángulo Libre',
+    fullName: 'Medición angular libre con vértice central (3 pts)',
     icon: '∠',
     pointsRequired: 3,
     requiresCalibration: false,
@@ -90,6 +128,8 @@ const UNIVERSAL_TOOLS = [
   {
     id: 'free_two_axes',
     name: 'Ángulo entre 2 Ejes (4 pts)',
+    shortName: '2 Ejes',
+    fullName: 'Ángulo entre dos ejes óseos separados (4 pts)',
     icon: '✕',
     pointsRequired: 4,
     requiresCalibration: false,
@@ -141,6 +181,8 @@ const UNIVERSAL_TOOLS = [
   {
     id: 'free_ruler_mm',
     name: 'Regla Lineal (mm)',
+    shortName: 'Regla (mm)',
+    fullName: 'Distancia lineal calibrada en milímetros',
     icon: '📐',
     pointsRequired: 2,
     requiresCalibration: true,
@@ -203,13 +245,11 @@ const state = {
    REFERENCIAS DEL DOM
    ============================================================ */
 const dom = {
-  // Disclaimer
   disclaimerModal: document.getElementById('disclaimer-modal'),
   disclaimerScrollBox: document.getElementById('disclaimer-scroll-box'),
   scrollHint: document.getElementById('scroll-hint'),
   acceptDisclaimerBtn: document.getElementById('accept-disclaimer-btn'),
 
-  // Calibración modal
   calibModal: document.getElementById('calibration-modal'),
   closeCalibModal: document.getElementById('close-calib-modal'),
   cancelCalibBtn: document.getElementById('cancel-calib-btn'),
@@ -218,7 +258,6 @@ const dom = {
   calibPixelInfo: document.getElementById('calib-pixel-info'),
   calibPresetBtns: document.querySelectorAll('.chip-btn'),
 
-  // Topbar y vistas
   goHomeBtn: document.getElementById('go-home-btn'),
   activeModulePill: document.getElementById('active-module-pill'),
   changeRegionBtn: document.getElementById('change-region-btn'),
@@ -227,7 +266,6 @@ const dom = {
   anatomyGrid: document.getElementById('anatomy-grid'),
   workspaceView: document.getElementById('workspace-view'),
 
-  // Controles dentro del carrusel desplegable
   startCalibBtn: document.getElementById('start-calib-btn'),
   calibStatusBadge: document.getElementById('calib-status-badge'),
   moduleToolsList: document.getElementById('module-tools-list'),
@@ -243,7 +281,6 @@ const dom = {
   invertRxBtn: document.getElementById('invert-rx-btn'),
   resetViewBtn: document.getElementById('reset-view-btn'),
 
-  // Lienzo y guía
   canvasStage: document.getElementById('canvas-stage'),
   canvas: document.getElementById('trauma-canvas'),
   emptyCanvasState: document.getElementById('empty-canvas-state'),
@@ -256,7 +293,6 @@ const dom = {
   guideDiagram: document.getElementById('guide-diagram'),
   guideInstruction: document.getElementById('guide-instruction'),
 
-  // Barra inferior y resultados
   toolPromptText: document.getElementById('tool-prompt-text'),
   zoomIndicator: document.getElementById('zoom-indicator'),
   zoomOutBtn: document.getElementById('zoom-out-btn'),
@@ -436,36 +472,62 @@ function goHomeSelector() {
 }
 
 /* ============================================================
-   3. HERRAMIENTAS DEL MÓDULO ACTIVO
+   3. HERRAMIENTAS DEL MÓDULO (SIGLA + SUBTÍTULO + BOTÓN ⓘ)
    ============================================================ */
 function renderModuleTools(regionId) {
   dom.moduleToolsList.innerHTML = '';
   const dedicated = MODULE_REGISTRY[regionId]?.tools || [];
 
-  const appendBtn = (tool) => {
+  const appendToolRow = (tool) => {
+    const { shortTitle, fullSubtitle } = getToolDisplayMeta(tool);
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:stretch;gap:5px;';
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-btn';
     btn.dataset.toolId = tool.id;
+    btn.style.flex = '1';
+    btn.style.minWidth = '0';
     btn.innerHTML = `
       <span class="tool-icon">${tool.icon || '📐'}</span>
-      <span class="tool-label">${tool.name}</span>
+      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">${shortTitle}</span>
+        ${fullSubtitle ? `<span style="font-size:10.5px;color:#94a3b8;font-weight:400;white-space:normal;">${fullSubtitle}</span>` : ''}
+      </span>
       ${tool.requiresCalibration ? '<span class="soon-tag">mm</span>' : ''}
     `;
     btn.addEventListener('click', () => selectTool(tool));
-    dom.moduleToolsList.appendChild(btn);
+
+    const infoBtn = document.createElement('button');
+    infoBtn.type = 'button';
+    infoBtn.title = `¿Qué es ${shortTitle}? Ver esquema y rango normal`;
+    infoBtn.setAttribute('aria-label', `Información sobre ${shortTitle}`);
+    infoBtn.textContent = 'ⓘ';
+    infoBtn.style.cssText =
+      'width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;';
+    infoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showGuide(tool);
+      setPrompt(`Guía rápida: ${shortTitle}${fullSubtitle ? ` — ${fullSubtitle}` : ''}.`);
+    });
+
+    row.appendChild(btn);
+    row.appendChild(infoBtn);
+    dom.moduleToolsList.appendChild(row);
   };
 
-  dedicated.forEach(appendBtn);
+  dedicated.forEach(appendToolRow);
 
   if (dedicated.length > 0) {
     const sep = document.createElement('div');
-    sep.style.cssText = 'margin: 8px 0 4px; font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;';
-    sep.textContent = 'Generales';
+    sep.style.cssText = 'margin: 9px 0 4px; font-size: 10.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700;';
+    sep.textContent = 'Herramientas Generales';
     dom.moduleToolsList.appendChild(sep);
   }
 
-  UNIVERSAL_TOOLS.forEach(appendBtn);
+  UNIVERSAL_TOOLS.forEach(appendToolRow);
 }
 
 function selectTool(tool) {
@@ -487,7 +549,7 @@ function selectTool(tool) {
 
   if (tool.requiresCalibration && !calibration.isCalibrated()) {
     dockMenu.open('calibration');
-    setPrompt(`"${tool.name}" requiere calibración. Pulse "Calibrar Escala (mm)" primero.`);
+    setPrompt(`"${tool.shortName || tool.name}" requiere calibración. Pulse "Calibrar Escala (mm)" primero.`);
     return;
   }
 
@@ -500,7 +562,7 @@ function selectTool(tool) {
   state.hoverPoint = null;
 
   highlightActiveToolButton(tool.id);
-  dockMenu.close(); // Cerrar carrusel para dejar la radiografía a pantalla completa
+  dockMenu.close();
   showGuide(tool);
   updateCanvasCursor();
   setPrompt(tool.promptSteps?.[0] || `Marque ${tool.pointsRequired} puntos para ${tool.name}.`);
@@ -523,9 +585,13 @@ function highlightActiveToolButton(toolId) {
 }
 
 function showGuide(tool) {
-  dom.guideTitle.textContent = tool.name;
+  const { shortTitle, fullSubtitle } = getToolDisplayMeta(tool);
+  dom.guideTitle.textContent = shortTitle;
   dom.guideDiagram.innerHTML = tool.guideSvg || '';
-  dom.guideInstruction.textContent = tool.guideText || '';
+  dom.guideInstruction.innerHTML = `
+    ${fullSubtitle ? `<strong style="color:#e2e8f0;display:block;margin-bottom:4px;">${fullSubtitle}</strong>` : ''}
+    <span>${tool.guideText || ''}</span>
+  `;
   dom.measurementGuide.classList.remove('hidden');
 }
 
@@ -592,7 +658,6 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // Clic/arrastre en zona libre -> mover la radiografía
     engine.startPan(screenPt);
     return;
   }
@@ -609,7 +674,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     return;
   }
 
-  // Medición completada: asignar color único de los 32 tonos y desactivar herramienta
+  // Medición completada
   const assignedColor = getNextMeasurementColor(state.colorCounter++);
   const result = tool.calculate(state.draftPoints, calibration);
 
@@ -627,7 +692,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
 
   deactivateCurrentTool();
   renderResultsPanel();
-  setPrompt(`${tool.name}: ${result.displayValue} — Arrastre puntos/cuadro o abra "Datos" para ver el análisis.`);
+  setPrompt(`${tool.shortName || tool.name}: ${result.displayValue} — Arrastre puntos/cuadro o abra "Datos".`);
   engine.render();
 }
 
@@ -683,7 +748,7 @@ function handleCanvasPointerUp() {
     if (moved) {
       setPrompt(
         type === 'label'
-          ? 'Cuadro reubicado. Clic derecho o menú "Datos" → ✎ para cambiar nombre, color o grosor.'
+          ? 'Cuadro reubicado. Clic derecho o "Datos" → ✎ para cambiar nombre, color o grosor.'
           : 'Medición afinada correctamente.'
       );
     }
@@ -748,7 +813,7 @@ function renderAllOverlays(ctx, eng) {
 }
 
 /* ============================================================
-   6. PANEL DE RESULTADOS (EN EL CARRUSEL "DATOS")
+   6. PANEL DE RESULTADOS (SIGLA + SIGNIFICADO COMPLETO)
    ============================================================ */
 function renderResultsPanel() {
   dockMenu.setResultsCount(state.measurements.length);
@@ -775,17 +840,21 @@ function renderResultsPanel() {
         ? 'status-severe'
         : '';
 
-    const displayName = m.customName || m.tool.name;
+    const { shortTitle, fullSubtitle } = getToolDisplayMeta(m.tool);
+    const displayName = m.customName || shortTitle;
     const dotColor = m.color || '#38bdf8';
 
     card.className = `result-card ${statusClass}`;
     card.innerHTML = `
       <div class="result-card-top">
-        <span class="result-name" style="display:flex;align-items:center;gap:7px;">
-          <span style="width:10px;height:10px;border-radius:50%;background:${dotColor};display:inline-block;flex-shrink:0;"></span>
-          <span>${displayName}</span>
+        <span class="result-name" style="display:flex;align-items:flex-start;gap:7px;">
+          <span style="width:10px;height:10px;margin-top:4px;border-radius:50%;background:${dotColor};display:inline-block;flex-shrink:0;"></span>
+          <span style="display:flex;flex-direction:column;">
+            <span>${displayName}</span>
+            ${fullSubtitle ? `<span style="font-size:10.5px;color:#94a3b8;font-weight:400;">${fullSubtitle}</span>` : ''}
+          </span>
         </span>
-        <div style="display:flex;align-items:center;gap:4px;">
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
           <button type="button" class="result-edit-btn" title="Editar nombre, color y grosor" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:4px;">✎</button>
           <button type="button" class="result-delete-btn" title="Eliminar medición">×</button>
         </div>
@@ -878,7 +947,6 @@ function bindUIEvents() {
     }
   });
 
-  // Calibración
   dom.startCalibBtn.addEventListener('click', () => {
     if (!engine.hasImage()) {
       dockMenu.close();
@@ -899,7 +967,7 @@ function bindUIEvents() {
 
     deactivateCurrentTool();
     pointEditor.clear();
-    dockMenu.close(); // Cerrar carrusel para calibrar a pantalla completa
+    dockMenu.close();
 
     calibration.start();
     dom.startCalibBtn.classList.add('active');
@@ -941,7 +1009,6 @@ function bindUIEvents() {
     engine.render();
   });
 
-  // Ajustes de imagen radiográfica
   dom.brightnessSlider.addEventListener('input', (e) => {
     dom.brightnessVal.textContent = `${e.target.value}%`;
     engine.setBrightness(e.target.value);
@@ -979,7 +1046,6 @@ function bindUIEvents() {
   dom.resetViewBtn.addEventListener('click', () => engine.fitToScreen());
   dom.closeGuideBtn.addEventListener('click', hideGuide);
 
-  // Controles de barra inferior
   dom.zoomInBtn.addEventListener('click', () => engine.zoomAt(1.2));
   dom.zoomOutBtn.addEventListener('click', () => engine.zoomAt(1 / 1.2));
 
@@ -1020,7 +1086,6 @@ function bindUIEvents() {
     engine.render();
   });
 
-  // Tecla Escape cancela modal, menú contextual, calibración o trazo activo
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (contextMenu.isOpen()) {
