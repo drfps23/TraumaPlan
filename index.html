@@ -32,12 +32,12 @@
 
         <h4>3. Privacidad y Almacenamiento 100% Local</h4>
         <p>
-          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Los perfiles guardados permanecen exclusivamente en el almacenamiento local de su dispositivo y pueden eliminarse en cualquier momento.
+          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Los perfiles guardados y archivos .trauma permanecen exclusivamente en su dispositivo y pueden eliminarse en cualquier momento.
         </p>
 
         <h4>4. Plantillas de Implantes y Propiedad Intelectual</h4>
         <p>
-          Las representaciones de placas, tornillos, clavos y fijadores externos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
+          Las representaciones de placas, tornillos, clavos, bandas de tensión y fijadores externos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
         </p>
 
         <h4>5. Aceptación de Términos</h4>
@@ -55,12 +55,12 @@
     </div>
   </div>
 
-  <!-- MODAL DE CALIBRACIÓN EN MILÍMETROS -->
+  <!-- MODAL DE CALIBRACIÓN EN MILÍMETROS / CENTÍMETROS -->
   <div id="calibration-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="calib-title">
     <div class="modal-card calib-card">
       <div class="modal-header">
         <div>
-          <h3 id="calib-title">Calibrar Escala Radiográfica (mm)</h3>
+          <h3 id="calib-title">Calibrar Escala Radiográfica (mm / cm)</h3>
           <p class="modal-subtitle">Indique la medida real del objeto de referencia trazado</p>
         </div>
         <button id="close-calib-modal" class="icon-btn" aria-label="Cerrar">×</button>
@@ -70,12 +70,18 @@
         <div class="calib-presets">
           <button type="button" class="chip-btn" data-mm="25">Esfera estándar (25 mm)</button>
           <button type="button" class="chip-btn" data-mm="30">Esfera 30 mm</button>
-          <button type="button" class="chip-btn" data-mm="100">Regla (100 mm)</button>
+          <button type="button" class="chip-btn" data-mm="100">Regla (100 mm / 10 cm)</button>
         </div>
 
         <label class="input-group" for="calib-mm-input">
-          <span>Longitud real de la línea trazada (mm):</span>
-          <input type="number" id="calib-mm-input" min="1" max="1000" step="0.1" value="25" />
+          <span>Longitud real de la línea trazada:</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="number" id="calib-mm-input" min="0.1" max="1000" step="0.1" value="25" style="flex:1;" />
+            <select id="calib-modal-unit" aria-label="Unidad de entrada" style="width:82px;background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:8px 6px;font-size:13px;font-weight:700;">
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+            </select>
+          </div>
         </label>
 
         <p id="calib-pixel-info" class="calib-info">Distancia medida en pantalla: 0 px</p>
@@ -88,6 +94,9 @@
     </div>
   </div>
 
+  <!-- INPUT OCULTO GLOBAL PARA ABRIR ARCHIVOS EDITABLES .TRAUMA / .JSON -->
+  <input type="file" id="load-trauma-input" accept=".trauma,.json,application/json" hidden />
+
   <!-- BARRA SUPERIOR COMPACTA -->
   <header class="topbar">
     <div class="topbar-left" style="min-width:0;">
@@ -96,10 +105,16 @@
         <span class="brand-name">TraumaPlan</span>
       </div>
       <span id="active-module-pill" class="module-pill hidden">Módulo activo</span>
-      <span id="active-profile-pill" class="module-pill hidden" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.45);color:#6ee7b7;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Perfil clínico abierto"></span>
+      <span id="active-profile-pill" class="module-pill hidden" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.45);color:#6ee7b7;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Perfil clínico abierto"></span>
     </div>
 
-    <div class="topbar-actions" style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+    <div class="topbar-actions" style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+      <button type="button" id="open-patient-btn" class="btn btn-ghost btn-xs" title="Datos del paciente (Nombre, Edad, Cédula, Sexo y Planteamiento)">
+        👤 Paciente
+      </button>
+      <button type="button" id="open-report-btn" class="btn btn-ghost btn-xs" title="Generar Informe Clínico imprimible / PDF">
+        📄 Informe
+      </button>
       <button type="button" id="open-profiles-btn" class="btn btn-ghost btn-xs" title="Perfiles y casos clínicos locales">
         📁 Perfiles
       </button>
@@ -119,6 +134,11 @@
       <p>
         Cada módulo carga sus ángulos radiográficos específicos, valores normales de referencia, cálculo automático de pérdida anatómica y herramientas de planificación quirúrgica.
       </p>
+      <div style="margin-top:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="home-load-trauma-btn" class="btn btn-secondary btn-sm">
+          📂 Cargar Planificación Editable (.trauma)
+        </button>
+      </div>
     </div>
 
     <div id="anatomy-grid" class="anatomy-grid">
@@ -129,13 +149,47 @@
   <!-- VISTA 2: VISOR RADIOGRÁFICO A PANTALLA COMPLETA -->
   <main id="workspace-view" class="workspace-view hidden">
 
+    <!-- FRANJA CLÍNICA SUPERIOR: PRE-OP / POST-OP, COMPARAR, mm/cm Y .TRAUMA -->
+    <div id="clinical-phase-bar" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 10px;background:#0c1320;border-bottom:1px solid #1e2c42;z-index:20;">
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <div style="display:inline-flex;background:#070b12;border:1px solid #253349;border-radius:8px;padding:2px;gap:2px;">
+          <button type="button" id="phase-preop-btn" class="btn btn-primary btn-xs" style="border-radius:6px;" title="Fase Prequirúrgica (planificación inicial)">
+            Pre-Op <span id="phase-preop-dot" style="display:none;color:#031521;">●</span>
+          </button>
+          <button type="button" id="phase-postop-btn" class="btn btn-ghost btn-xs" style="border-radius:6px;" title="Fase Posquirúrgica (control postoperatorio)">
+            Post-Op <span id="phase-postop-dot" style="display:none;color:#34d399;">●</span>
+          </button>
+        </div>
+
+        <button type="button" id="open-compare-btn" class="btn btn-secondary btn-xs" title="Comparar mediciones Prequirúrgicas vs. Posquirúrgicas">
+          ⚖️ Comparar
+        </button>
+
+        <button type="button" id="toggle-unit-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(56,189,248,0.45);color:#7dd3fc;font-weight:700;" title="Cambiar todas las longitudes entre milímetros (mm) y centímetros (cm)">
+          Unidad: mm ⇄ cm
+        </button>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <button type="button" id="phase-patient-chip" class="btn btn-ghost btn-xs" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;" title="Editar ficha del paciente">
+          👤 Sin paciente
+        </button>
+        <button type="button" id="save-trauma-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Guardar archivo editable .trauma (Pre-Op, Post-Op, paciente e implantes)">
+          💾 .trauma
+        </button>
+        <button type="button" id="load-trauma-btn" class="btn btn-ghost btn-xs" title="Cargar planificación editable (.trauma / .json)">
+          📂 Abrir .trauma
+        </button>
+      </div>
+    </div>
+
     <!-- LIENZO PRINCIPAL A PANTALLA COMPLETA -->
     <section class="canvas-stage" id="canvas-stage">
       <!-- Estado vacío antes de cargar radiografía -->
       <div id="empty-canvas-state" class="empty-canvas-state">
         <div id="empty-module-icon" class="empty-module-icon"></div>
         <h2 id="empty-module-title">Módulo Seleccionado</h2>
-        <p>Cargue una radiografía desde su dispositivo (JPG, PNG o WEBP) o abra un caso guardado en "Perfiles".</p>
+        <p id="empty-phase-hint">Cargue la radiografía Prequirúrgica desde su dispositivo (JPG, PNG o WEBP) o abra un archivo editable .trauma.</p>
         <button id="center-upload-btn" class="btn btn-primary btn-lg">
           Seleccionar Radiografía Local
         </button>
@@ -150,7 +204,7 @@
           <span class="dock-btn-label">Medir</span>
         </button>
 
-        <button type="button" class="dock-btn" data-dock-tab="calibration" title="Calibración en milímetros">
+        <button type="button" class="dock-btn" data-dock-tab="calibration" title="Calibración en milímetros / centímetros">
           <span class="dock-btn-icon">📏</span>
           <span class="dock-btn-label">Escala</span>
           <span id="dock-calib-dot" class="dock-calib-dot" title="Estado de calibración"></span>
@@ -196,21 +250,27 @@
             </div>
           </div>
 
-          <!-- PANE 2: CALIBRACIÓN -->
+          <!-- PANE 2: CALIBRACIÓN Y UNIDAD (mm / cm) -->
           <div class="dock-pane hidden" data-dock-pane="calibration">
-            <p class="pane-desc">Calibre con una esfera radiopaca (25 mm), regla o implante conocido para habilitar mediciones en milímetros reales.</p>
+            <p class="pane-desc">Calibre con una esfera radiopaca (25 mm), regla o implante conocido. Puede alternar todas las lecturas entre mm y cm en cualquier momento.</p>
             <button id="start-calib-btn" class="tool-btn">
               <span class="tool-icon">📏</span>
-              <span class="tool-label">Calibrar Escala (mm)</span>
+              <span class="tool-label">Calibrar Escala (mm / cm)</span>
             </button>
-            <div id="calib-status-badge" class="status-badge status-warn">
+
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <button type="button" id="calib-unit-mm-btn" class="btn btn-primary btn-xs" style="flex:1;">Milímetros (mm)</button>
+              <button type="button" id="calib-unit-cm-btn" class="btn btn-ghost btn-xs" style="flex:1;">Centímetros (cm)</button>
+            </div>
+
+            <div id="calib-status-badge" class="status-badge status-warn" style="margin-top:8px;">
               Sin calibrar (solo ángulos)
             </div>
           </div>
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">CORA y simulación de osteotomías de Paley, recorte guiado de fragmentos y plantillas de osteosíntesis escalables con tornillos calibrables.</p>
+            <p class="pane-desc">CORA y simulación de osteotomías, reducción de fragmentos (libre o guiada al implante) y plantillas escalables con tornillos calibrables.</p>
 
             <div id="surgical-tools-list" class="tools-list">
               <!-- Bloque 1: CORA y Osteotomías -->
@@ -248,9 +308,9 @@
                 </span>
               </button>
 
-              <!-- Bloque 2: Recorte y Reducción de Fragmentos -->
+              <!-- Bloque 2: Reducción de Fractura -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                Reducción de Fragmentos
+                Reducción de la Fractura
               </div>
 
               <div style="display:flex;align-items:stretch;gap:5px;">
@@ -269,9 +329,17 @@
                 <button type="button" id="btn-cut-fragment-info" title="Cómo recortar y reducir un fragmento óseo paso a paso" aria-label="Guía de Recortar Fragmento" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
               </div>
 
-              <!-- Bloque 3: Placas Bloqueadas (Frente / Perfil + Doble Placa) -->
+              <button type="button" id="btn-reduce-to-implant" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                <span class="tool-icon">🎯</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Reducir al Implante</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Alinea el fragmento contra la placa o clavo</span>
+                </span>
+              </button>
+
+              <!-- Bloque 3: Placas Bloqueadas y Especiales -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                Placas Bloqueadas (Frente / Perfil)
+                Placas Bloqueadas y Especiales
               </div>
 
               <button type="button" class="tool-btn" data-add-implant="lcp_straight">
@@ -279,6 +347,33 @@
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
                   <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="plate_clavicle">
+                <span class="tool-icon">🦴</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Anatómica Clavícula</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Curva en S · Der./Izq. · Superior / AP</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="plate_hook">
+                <span class="tool-icon">🪝</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Gancho Clavicular</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Gancho subacromial · Der./Izq. · AP/Sup</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="plate_dhs">
+                <span class="tool-icon">📐</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Sistema DHS (135°)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Tornillo deslizante 130–140° + Placa 4.5</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -328,10 +423,19 @@
                 <span class="soon-tag">mm</span>
               </button>
 
-              <!-- Bloque 4: Tornillos -->
+              <!-- Bloque 4: Banda de Tensión (Obenque) y Tornillos -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                Tornillos (Cortical y Esponjoso)
+                Obenque y Tornillos
               </div>
+
+              <button type="button" class="tool-btn" data-add-implant="tension_band">
+                <span class="tool-icon">∞</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Banda de Tensión (Obenque)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Patela / Olécranon · Agujas K o Tornillos + 8</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
 
               <button type="button" class="tool-btn" data-add-implant="screw_cortical">
                 <span class="tool-icon">🪛</span>
