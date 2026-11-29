@@ -1,13 +1,20 @@
 /**
- * TraumaPlan — Motor Quirúrgico 3: Plantillas Paramétricas de Osteosíntesis
- * Esquemas geométricos genéricos escalables a milímetros reales (calibrados):
- * - Placa Bloqueada Recta (LCP)
- * - Placa Periarticular en T (LCP-T)
- * - Tornillo Cortical / Esponjoso
- * - Clavo Endomedular Bloqueado (IMN)
+ * TraumaPlan — Motor Quirúrgico 3: Gestor Interactivo de Osteosíntesis (Frente y Perfil)
+ * Conecta el catálogo paramétrico (placas LCP/T/L/PHILOS/LISS, tornillos corticales y
+ * esponjosos parcial/completa, clavos tibia/fémur/cefalomedular y fijador externo),
+ * vista Frente/Perfil, simulación de tornillos/bloqueos, espejo y duplicado.
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
+import {
+  PLATE_SYSTEMS,
+  SCREW_DIAMETERS,
+  NAIL_DIAMETERS,
+  FIXATOR_PIN_DIAMETERS,
+  createImplantDefaults,
+  getImplantDimensionsMm,
+  drawImplantGeometry
+} from './implantCatalog.js';
 
 const IMPLANT_STYLES = `
   .tp-imp-bar {
@@ -81,6 +88,16 @@ const IMPLANT_STYLES = `
     color: #fde68a;
   }
 
+  .tp-imp-btn.view-btn {
+    background: rgba(14, 165, 233, 0.2);
+    border-color: #38bdf8;
+    color: #bae6fd;
+  }
+
+  .tp-imp-btn.view-btn:hover {
+    background: rgba(14, 165, 233, 0.34);
+  }
+
   .tp-imp-btn.danger {
     background: rgba(239, 68, 68, 0.14);
     border-color: rgba(239, 68, 68, 0.45);
@@ -111,42 +128,30 @@ const IMPLANT_STYLES = `
   }
 `;
 
-/* ============================================================
-   CATÁLOGO PARAMÉTRICO DE SISTEMAS
-   ============================================================ */
-const PLATE_SYSTEMS = [
-  { system: 2.4, widthMm: 7.5, pitchMm: 8.5, holeR: 1.5, marginMm: 5.5 },
-  { system: 2.7, widthMm: 8.5, pitchMm: 9.5, holeR: 1.7, marginMm: 6.0 },
-  { system: 3.5, widthMm: 11.0, pitchMm: 13.0, holeR: 2.2, marginMm: 8.0 },
-  { system: 4.5, widthMm: 14.0, pitchMm: 17.0, holeR: 2.8, marginMm: 10.0 }
-];
+const PLATE_TYPES = new Set([
+  'lcp_straight',
+  'lcp_t',
+  'lcp_l',
+  'plate_philos',
+  'plate_liss'
+]);
 
-const SCREW_DIAMETERS = [2.4, 2.7, 3.5, 4.5, 6.5, 7.3];
-const NAIL_DIAMETERS = [8, 9, 10, 11, 12, 13, 14];
+const NAIL_TYPES = new Set([
+  'nail_tibia',
+  'nail_femur_std',
+  'nail_cephalomedullary'
+]);
 
-function getPlateSpec(system) {
-  return PLATE_SYSTEMS.find((s) => s.system === system) || PLATE_SYSTEMS[2];
+function normalizeLegacyType(type) {
+  if (type === 'screw') return 'screw_cortical';
+  if (type === 'im_nail') return 'nail_tibia';
+  return type;
 }
 
 function normalizeDeg180(deg) {
   let d = ((deg + 180) % 360 + 360) % 360 - 180;
   if (Math.abs(d) < 0.05) d = 0;
   return d;
-}
-
-function drawRoundedRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
 }
 
 export class ImplantManager {
@@ -185,7 +190,7 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     ESCALA Y DIMENSIONES REALES EN MILÍMETROS
+     ESCALA Y GEOMETRÍA EN MILÍMETROS
      ============================================================ */
 
   _getPxPerMm(engine, calibration) {
@@ -199,28 +204,16 @@ export class ImplantManager {
     return 3.5;
   }
 
-  _getImplantDimsMm(imp) {
-    if (imp.type === 'lcp_straight') {
-      const spec = getPlateSpec(imp.system);
-      const lengthMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-      return { widthMm: spec.widthMm, lengthMm, spec };
+  _getEffectiveBoundsMm(imp) {
+    const dims = getImplantDimensionsMm(imp);
+    if (imp.type.startsWith('screw_') && imp.viewMode === 'profile') {
+      const d = Math.max(8, imp.diameterMm * 2.4);
+      return { widthMm: d, lengthMm: d, dims };
     }
-
-    if (imp.type === 'lcp_t') {
-      const spec = getPlateSpec(imp.system);
-      const headWidthMm = spec.widthMm * 2.45;
-      const headHeightMm = spec.widthMm * 1.15;
-      const shaftLenMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-      const lengthMm = headHeightMm + shaftLenMm;
-      return { widthMm: headWidthMm, shaftWidthMm: spec.widthMm, headHeightMm, lengthMm, spec };
+    if (PLATE_TYPES.has(imp.type) && imp.viewMode === 'profile' && imp.showScrews) {
+      return { widthMm: Math.max(dims.widthMm, 34), lengthMm: dims.lengthMm, dims };
     }
-
-    if (imp.type === 'screw') {
-      return { widthMm: imp.diameterMm * 1.9, lengthMm: imp.lengthMm };
-    }
-
-    // Clavo endomedular (im_nail)
-    return { widthMm: imp.diameterMm * 1.5, lengthMm: imp.lengthMm };
+    return { widthMm: dims.widthMm, lengthMm: dims.lengthMm, dims };
   }
 
   _getCenterImgPos(engine) {
@@ -237,11 +230,10 @@ export class ImplantManager {
 
   _getRotateHandleImgPt(imp, engine, calibration) {
     const pxPerMm = this._getPxPerMm(engine, calibration);
-    const dims = this._getImplantDimsMm(imp);
+    const { lengthMm } = this._getEffectiveBoundsMm(imp);
     const scale = Math.max(0.15, engine.scale || 1);
-    const offsetPx = (dims.lengthMm / 2) * pxPerMm + 28 / scale;
+    const offsetPx = (lengthMm / 2) * pxPerMm + 28 / scale;
 
-    // Arriba del eje local (0, -offsetPx) rotado al mundo de la imagen
     const dx = Math.sin(imp.rotation) * offsetPx;
     const dy = -Math.cos(imp.rotation) * offsetPx;
     return {
@@ -267,34 +259,22 @@ export class ImplantManager {
      CREACIÓN Y GESTIÓN DE PLANTILLAS
      ============================================================ */
 
-  addImplant(type, engine, calibration) {
+  addImplant(rawType, engine, calibration) {
     this.lastEngine = engine;
     this.lastCalibration = calibration;
 
+    const type = normalizeLegacyType(rawType);
+    const defaults = createImplantDefaults(type);
     const center = this._getCenterImgPos(engine);
-    // Desplazamiento escalonado leve si ya existen varios implantes
     const jitter = (this.implants.length % 5) * 12;
 
-    let imp = {
+    const imp = {
       id: this.nextId++,
-      type,
+      ...defaults,
+      showScrews: NAIL_TYPES.has(type) && type !== 'nail_femur_std' ? true : false,
       x: center.x + jitter,
-      y: center.y + jitter,
-      rotation: 0,
-      flipped: 1,
-      opacity: 0.78,
-      color: '#38bdf8'
+      y: center.y + jitter
     };
-
-    if (type === 'lcp_straight') {
-      imp = { ...imp, system: 3.5, holes: 8, color: '#38bdf8' };
-    } else if (type === 'lcp_t') {
-      imp = { ...imp, system: 3.5, holes: 5, color: '#22d3ee' };
-    } else if (type === 'screw') {
-      imp = { ...imp, diameterMm: 3.5, lengthMm: 36, rotation: Math.PI / 2, color: '#fbbf24' };
-    } else if (type === 'im_nail') {
-      imp = { ...imp, diameterMm: 10, lengthMm: 320, color: '#a855f7' };
-    }
 
     this.implants.push(imp);
     this.selectedId = imp.id;
@@ -304,7 +284,7 @@ export class ImplantManager {
       calibration && calibration.isCalibrated()
         ? 'a escala real (mm)'
         : '(escala aproximada — calibre la Rx para mm exactos)';
-    this.onStatus(`Plantilla insertada ${calibNote}. Arrástrela o use la barra superior para ajustar medidas.`);
+    this.onStatus(`Plantilla insertada ${calibNote}. Use "Vista: Frente/Perfil", "Espejo" o "Tornillos" arriba.`);
     this.onChange();
     return imp;
   }
@@ -325,7 +305,7 @@ export class ImplantManager {
     this.implants.push(copy);
     this.selectedId = copy.id;
     this._syncToolbar();
-    this.onStatus('Plantilla duplicada.');
+    this.onStatus('Plantilla duplicada (ideal para doble placa o múltiples tornillos).');
     this.onChange();
     return copy;
   }
@@ -389,14 +369,14 @@ export class ImplantManager {
   _hitTestImplantBody(imp, imgPt, engine, calibration, pointerType) {
     const pxPerMm = this._getPxPerMm(engine, calibration);
     const localMm = this._imgToLocalMm(imp, imgPt, pxPerMm);
-    const dims = this._getImplantDimsMm(imp);
+    const { widthMm, lengthMm } = this._getEffectiveBoundsMm(imp);
 
     const scale = Math.max(0.15, engine.scale || 1);
     const extraScreenPx = pointerType === 'touch' ? 18 : 9;
     const padMm = extraScreenPx / (pxPerMm * scale);
 
-    const halfW = dims.widthMm / 2 + padMm;
-    const halfL = dims.lengthMm / 2 + padMm;
+    const halfW = widthMm / 2 + padMm;
+    const halfL = lengthMm / 2 + padMm;
 
     return Math.abs(localMm.x) <= halfW && Math.abs(localMm.y) <= halfL;
   }
@@ -409,7 +389,6 @@ export class ImplantManager {
     const hitTol = pointerType === 'touch' ? 24 : 15;
     const selected = this.getSelected();
 
-    // 1. Verificar tirador de rotación del implante seleccionado
     if (selected) {
       const rotImg = this._getRotateHandleImgPt(selected, engine, calibration);
       const rotScr = engine.imageToScreen(rotImg.x, rotImg.y);
@@ -427,7 +406,6 @@ export class ImplantManager {
       }
     }
 
-    // 2. Verificar clic sobre el cuerpo de cualquier implante (de arriba hacia abajo)
     for (let i = this.implants.length - 1; i >= 0; i--) {
       const imp = this.implants[i];
       if (this._hitTestImplantBody(imp, imgPt, engine, calibration, pointerType)) {
@@ -441,12 +419,11 @@ export class ImplantManager {
           moved: false
         };
         this._syncToolbar();
-        this.onStatus('Moviendo plantilla. Suelte para posicionar o ajuste medidas arriba.');
+        this.onStatus('Moviendo plantilla. Suelte para posicionar o ajuste vista/medidas arriba.');
         return true;
       }
     }
 
-    // 3. Tocó fuera -> deseleccionar
     if (this.selectedId !== null) {
       this.deselect();
       this.onChange();
@@ -526,24 +503,53 @@ export class ImplantManager {
      BARRA FLOTANTE PARAMÉTRICA DEL IMPLANTE SELECCIONADO
      ============================================================ */
 
+  _getViewLabel(imp) {
+    if (imp.type.startsWith('screw_')) {
+      return imp.viewMode === 'profile' ? 'Axial' : 'Lateral';
+    }
+    if (NAIL_TYPES.has(imp.type)) {
+      return imp.viewMode === 'profile' ? 'Perfil' : 'AP';
+    }
+    return imp.viewMode === 'profile' ? 'Perfil' : 'Frente';
+  }
+
   _formatSpecText(imp) {
-    const dims = this._getImplantDimsMm(imp);
+    const dims = getImplantDimensionsMm(imp);
     const deg = normalizeDeg180(imp.rotation * DEG);
+    const viewTag = this._getViewLabel(imp);
     const calibTag =
       this.lastCalibration && this.lastCalibration.isCalibrated()
         ? ''
-        : '<span class="uncalib">(sin calibrar)</span>';
+        : '<span class="uncalib">(sin mm)</span>';
 
-    if (imp.type === 'lcp_straight') {
-      return `LCP <strong>${imp.system} mm</strong> · <strong>${imp.holes} orif.</strong> (${Math.round(dims.lengthMm)} mm) · ${deg.toFixed(0)}°${calibTag}`;
+    switch (imp.type) {
+      case 'lcp_straight':
+        return `LCP <strong>${imp.system} mm</strong> · <strong>${imp.holes} orif.</strong> (${Math.round(dims.lengthMm)} mm) · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
+      case 'lcp_t':
+        return `LCP-T <strong>${imp.system} mm</strong> · <strong>4+${imp.holes} orif.</strong> (${Math.round(dims.lengthMm)} mm) · ${viewTag}${calibTag}`;
+      case 'lcp_l':
+        return `LCP-L <strong>${imp.system} mm</strong> · <strong>3+${imp.holes} orif.</strong> (${Math.round(dims.lengthMm)} mm) · ${viewTag}${calibTag}`;
+      case 'plate_philos':
+        return `PHILOS <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${Math.round(dims.lengthMm)} mm) · ${viewTag}${calibTag}`;
+      case 'plate_liss':
+        return `LISS/Cond. <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${Math.round(dims.lengthMm)} mm) · ${viewTag}${calibTag}`;
+      case 'screw_cortical':
+        return `Cortical <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
+      case 'screw_cancellous_partial':
+        return `Esponj. Parcial <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${viewTag}${calibTag}`;
+      case 'screw_cancellous_full':
+        return `Esponj. Compl. <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${viewTag}${calibTag}`;
+      case 'nail_tibia':
+        return `Clavo Tibia <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${viewTag}${calibTag}`;
+      case 'nail_femur_std':
+        return `Clavo Fémur <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${imp.showScrews ? 'Bloq.' : '1ª Gen'} · ${viewTag}${calibTag}`;
+      case 'nail_cephalomedullary':
+        return `Cefalomed. <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · <strong>${imp.cephalicCount || 1} cef.</strong> · ${viewTag}${calibTag}`;
+      case 'ext_fixator':
+        return `Fijador Ext. <strong>${imp.pinCount} pines Ø${imp.pinDiameterMm}</strong> · ${imp.lengthMm} mm · ${viewTag}${calibTag}`;
+      default:
+        return `Implante · ${viewTag}${calibTag}`;
     }
-    if (imp.type === 'lcp_t') {
-      return `LCP-T <strong>${imp.system} mm</strong> · <strong>4+${imp.holes} orif.</strong> (${Math.round(dims.lengthMm)} mm) · ${deg.toFixed(0)}°${calibTag}`;
-    }
-    if (imp.type === 'screw') {
-      return `Tornillo <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${deg.toFixed(0)}°${calibTag}`;
-    }
-    return `Clavo IM <strong>Ø${imp.diameterMm} × ${imp.lengthMm} mm</strong> · ${deg.toFixed(0)}°${calibTag}`;
   }
 
   _updateStatText(imp) {
@@ -561,59 +567,107 @@ export class ImplantManager {
       return;
     }
 
-    const isPlate = imp.type === 'lcp_straight' || imp.type === 'lcp_t';
+    const isPlate = PLATE_TYPES.has(imp.type);
+    const isScrew = imp.type.startsWith('screw_');
+    const isNail = NAIL_TYPES.has(imp.type);
+    const isFixator = imp.type === 'ext_fixator';
     const isTranslucent = imp.opacity < 0.7;
-    const sizeLabel = isPlate ? 'Orif.' : 'Long.';
+
+    const viewBtnText = `Vista: ${this._getViewLabel(imp)}`;
+    const primarySizeLabel = isPlate ? 'Orif.' : 'Long.';
+
+    const showScrewsToggle =
+      (isPlate && imp.viewMode === 'profile') || isNail;
+    const screwsBtnLabel = isPlate ? 'Tornillos' : 'Bloqueos';
 
     this.toolbarEl.classList.remove('hidden');
     this.toolbarEl.innerHTML = `
       <span class="tp-imp-stat" id="tp-imp-stat-val">${this._formatSpecText(imp)}</span>
-      <button type="button" class="tp-imp-btn" id="tp-imp-minus" title="Reducir ${sizeLabel}">− ${sizeLabel}</button>
-      <button type="button" class="tp-imp-btn" id="tp-imp-plus" title="Aumentar ${sizeLabel}">+ ${sizeLabel}</button>
+      <button type="button" class="tp-imp-btn view-btn" id="tp-imp-view" title="Cambiar entre vista de frente (AP) y vista de perfil (lateral/canto)">${viewBtnText}</button>
+      <button type="button" class="tp-imp-btn" id="tp-imp-minus" title="Reducir ${primarySizeLabel}">− ${primarySizeLabel}</button>
+      <button type="button" class="tp-imp-btn" id="tp-imp-plus" title="Aumentar ${primarySizeLabel}">+ ${primarySizeLabel}</button>
+      ${isFixator ? '<button type="button" class="tp-imp-btn" id="tp-imp-pins-m" title="Quitar pin de Schanz">− Pin</button><button type="button" class="tp-imp-btn" id="tp-imp-pins-p" title="Agregar pin de Schanz">+ Pin</button>' : ''}
       <button type="button" class="tp-imp-btn" id="tp-imp-sys" title="Cambiar calibre / diámetro">Ø Calibre</button>
+      ${imp.type === 'nail_cephalomedullary' ? `<button type="button" class="tp-imp-btn active" id="tp-imp-ceph" title="Alternar 1 o 2 tornillos cefálicos">${imp.cephalicCount === 2 ? '2 Cefál.' : '1 Cefál.'}</button>` : ''}
+      ${showScrewsToggle ? `<button type="button" class="tp-imp-btn ${imp.showScrews ? 'active' : ''}" id="tp-imp-screws" title="Simular colocación de tornillos / bloqueos">${screwsBtnLabel}</button>` : ''}
       <button type="button" class="tp-imp-btn" id="tp-imp-rot-l" title="Rotar 1° antihorario">↶ 1°</button>
       <button type="button" class="tp-imp-btn" id="tp-imp-rot-r" title="Rotar 1° horario">1° ↷</button>
-      ${imp.type === 'lcp_t' || imp.type === 'im_nail' ? '<button type="button" class="tp-imp-btn" id="tp-imp-flip" title="Voltear izquierda/derecha">Espejo</button>' : ''}
+      ${!isScrew ? '<button type="button" class="tp-imp-btn" id="tp-imp-flip" title="Voltear izquierda/derecha (espejo)">Espejo</button>' : ''}
       <button type="button" class="tp-imp-btn ${isTranslucent ? 'active' : ''}" id="tp-imp-alpha" title="Alternar translucidez">Transp.</button>
-      <button type="button" class="tp-imp-btn" id="tp-imp-dup" title="Duplicar implante">Duplicar</button>
+      <button type="button" class="tp-imp-btn" id="tp-imp-dup" title="Duplicar plantilla (doble placa o varios tornillos)">Duplicar</button>
       <button type="button" class="tp-imp-btn danger" id="tp-imp-del" title="Eliminar plantilla">Eliminar</button>
     `;
 
+    // Cambiar vista Frente / Perfil
+    this.toolbarEl.querySelector('#tp-imp-view')?.addEventListener('click', () => {
+      imp.viewMode = imp.viewMode === 'front' ? 'profile' : 'front';
+      // Al pasar una placa a Perfil por primera vez, activar simulación de tornillos automáticamente
+      if (isPlate && imp.viewMode === 'profile' && imp.showScrews === false) {
+        imp.showScrews = true;
+      }
+      this._syncToolbar();
+      this.onStatus(`Vista cambiada a ${this._getViewLabel(imp)}.`);
+      this.onChange();
+    });
+
+    // Reducir orificios o longitud
     this.toolbarEl.querySelector('#tp-imp-minus')?.addEventListener('click', () => {
       if (imp.type === 'lcp_straight') {
         imp.holes = Math.max(4, imp.holes - 1);
-      } else if (imp.type === 'lcp_t') {
+      } else if (isPlate) {
         imp.holes = Math.max(3, imp.holes - 1);
-      } else if (imp.type === 'screw') {
+      } else if (isScrew) {
         imp.lengthMm = Math.max(12, imp.lengthMm - 2);
+      } else if (isFixator) {
+        imp.lengthMm = Math.max(120, imp.lengthMm - 20);
       } else {
-        imp.lengthMm = Math.max(180, imp.lengthMm - 10);
+        imp.lengthMm = Math.max(170, imp.lengthMm - 10);
       }
       this._updateStatText(imp);
       this.onChange();
     });
 
+    // Aumentar orificios o longitud
     this.toolbarEl.querySelector('#tp-imp-plus')?.addEventListener('click', () => {
       if (imp.type === 'lcp_straight') {
-        imp.holes = Math.min(14, imp.holes + 1);
-      } else if (imp.type === 'lcp_t') {
-        imp.holes = Math.min(9, imp.holes + 1);
-      } else if (imp.type === 'screw') {
+        imp.holes = Math.min(16, imp.holes + 1);
+      } else if (isPlate) {
+        imp.holes = Math.min(12, imp.holes + 1);
+      } else if (isScrew) {
         imp.lengthMm = Math.min(130, imp.lengthMm + 2);
+      } else if (isFixator) {
+        imp.lengthMm = Math.min(420, imp.lengthMm + 20);
       } else {
-        imp.lengthMm = Math.min(440, imp.lengthMm + 10);
+        imp.lengthMm = Math.min(460, imp.lengthMm + 10);
       }
       this._updateStatText(imp);
       this.onChange();
     });
 
+    // Pines de Schanz del fijador externo
+    this.toolbarEl.querySelector('#tp-imp-pins-m')?.addEventListener('click', () => {
+      imp.pinCount = Math.max(2, (imp.pinCount || 4) - 1);
+      this._updateStatText(imp);
+      this.onChange();
+    });
+
+    this.toolbarEl.querySelector('#tp-imp-pins-p')?.addEventListener('click', () => {
+      imp.pinCount = Math.min(8, (imp.pinCount || 4) + 1);
+      this._updateStatText(imp);
+      this.onChange();
+    });
+
+    // Calibre / sistema
     this.toolbarEl.querySelector('#tp-imp-sys')?.addEventListener('click', () => {
       if (isPlate) {
         const idx = PLATE_SYSTEMS.findIndex((s) => s.system === imp.system);
         imp.system = PLATE_SYSTEMS[(idx + 1) % PLATE_SYSTEMS.length].system;
-      } else if (imp.type === 'screw') {
+      } else if (isScrew) {
         const idx = SCREW_DIAMETERS.indexOf(imp.diameterMm);
         imp.diameterMm = SCREW_DIAMETERS[(idx + 1) % SCREW_DIAMETERS.length];
+      } else if (isFixator) {
+        const idx = FIXATOR_PIN_DIAMETERS.indexOf(imp.pinDiameterMm);
+        imp.pinDiameterMm = FIXATOR_PIN_DIAMETERS[(idx + 1) % FIXATOR_PIN_DIAMETERS.length];
       } else {
         const idx = NAIL_DIAMETERS.indexOf(imp.diameterMm);
         imp.diameterMm = NAIL_DIAMETERS[(idx + 1) % NAIL_DIAMETERS.length];
@@ -622,6 +676,21 @@ export class ImplantManager {
       this.onChange();
     });
 
+    // 1 o 2 tornillos cefálicos (clavo cefalomedular)
+    this.toolbarEl.querySelector('#tp-imp-ceph')?.addEventListener('click', () => {
+      imp.cephalicCount = imp.cephalicCount === 2 ? 1 : 2;
+      this._syncToolbar();
+      this.onChange();
+    });
+
+    // Simular tornillos / pernos de bloqueo
+    this.toolbarEl.querySelector('#tp-imp-screws')?.addEventListener('click', () => {
+      imp.showScrews = !imp.showScrews;
+      this._syncToolbar();
+      this.onChange();
+    });
+
+    // Rotación fina ±1°
     this.toolbarEl.querySelector('#tp-imp-rot-l')?.addEventListener('click', () => {
       imp.rotation -= 1 * RAD;
       this._updateStatText(imp);
@@ -634,17 +703,20 @@ export class ImplantManager {
       this.onChange();
     });
 
+    // Espejo izquierda/derecha
     this.toolbarEl.querySelector('#tp-imp-flip')?.addEventListener('click', () => {
       imp.flipped = imp.flipped === 1 ? -1 : 1;
       this.onChange();
     });
 
+    // Translucidez
     this.toolbarEl.querySelector('#tp-imp-alpha')?.addEventListener('click', () => {
       imp.opacity = imp.opacity < 0.7 ? 0.82 : 0.45;
       this._syncToolbar();
       this.onChange();
     });
 
+    // Duplicar y eliminar
     this.toolbarEl.querySelector('#tp-imp-dup')?.addEventListener('click', () => {
       this.duplicateSelected();
     });
@@ -655,7 +727,109 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     DIBUJO VECTORIAL PARAMÉTRICO (EN MILÍMETROS REALES)
+     SIMULACIÓN DE TORNILLOS DE PLACA (PERFIL) Y BLOQUEOS DE CLAVO
+     ============================================================ */
+
+  _drawTransverseBolt(ctx, x1, y1, x2, y2, diameterMm, strokeMm) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)';
+    ctx.lineWidth = Math.max(diameterMm * 0.72, strokeMm * 2.2);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = strokeMm * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawSimulatedScrews(ctx, imp, dims, strokeMm) {
+    if (!imp.showScrews) return;
+
+    // 1. Tornillos atravesando una placa vista de PERFIL (hacia cortical opuesta)
+    if (PLATE_TYPES.has(imp.type) && imp.viewMode === 'profile') {
+      const { lengthMm: L, spec } = dims;
+      const halfL = L / 2;
+      const halfT = spec.thicknessMm / 2;
+      const hasFlare = imp.type !== 'lcp_straight';
+      const headZone = hasFlare ? (dims.headHeightMm || 28) : 0;
+      const screwLen = spec.system <= 2.7 ? 20 : spec.system === 3.5 ? 28 : 40;
+      const screwD = spec.system;
+
+      // Tornillos diafisarios (saltando un orificio central para simular zona de foco)
+      const startY = -halfL + (hasFlare ? headZone + spec.marginMm : spec.marginMm);
+      const midIdx = Math.floor(imp.holes / 2);
+
+      for (let i = 0; i < imp.holes; i++) {
+        if (imp.holes >= 6 && i === midIdx) continue;
+        const y = startY + i * spec.pitchMm;
+        if (y > halfL - 2) break;
+        this._drawTransverseBolt(ctx, halfT + 1.2, y, -screwLen, y, screwD, strokeMm);
+      }
+
+      // Tornillos metafisarios divergentes/convergentes en cabeza periarticular
+      if (hasFlare) {
+        const count = imp.type === 'plate_philos' || imp.type === 'plate_liss' ? 3 : 2;
+        const metaLen = screwLen * 1.28;
+        for (let i = 0; i < count; i++) {
+          const y = -halfL + 6 + i * (headZone / (count + 0.4));
+          const dy = (i - (count - 1) / 2) * 5.5;
+          this._drawTransverseBolt(ctx, halfT + 2.4, y, -metaLen, y + dy, screwD, strokeMm);
+        }
+      }
+      return;
+    }
+
+    // 2. Pernos de bloqueo transversales en clavos endomedulares
+    if (NAIL_TYPES.has(imp.type)) {
+      const d = imp.diameterMm;
+      const L = dims.lengthMm;
+      const halfL = L / 2;
+      const boltHalfLen = Math.max(d * 2.1, 20);
+      const boltD = Math.max(3.5, d * 0.42);
+      const isProfile = imp.viewMode === 'profile';
+
+      // En clavos estándar (tibia / fémur 2ª gen): bloqueos proximales + distales
+      if (imp.type === 'nail_tibia' || imp.type === 'nail_femur_std') {
+        const proxYs = [-halfL + Math.min(34, L * 0.11), -halfL + Math.min(54, L * 0.17)];
+        const distYs = [halfL - Math.min(44, L * 0.14), halfL - Math.min(24, L * 0.08)];
+
+        [...proxYs, ...distYs].forEach((by) => {
+          if (!isProfile) {
+            this._drawTransverseBolt(ctx, -boltHalfLen, by, boltHalfLen, by, boltD, strokeMm);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, by, boltD * 0.55, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+            ctx.fill();
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = strokeMm;
+            ctx.stroke();
+          }
+        });
+      } else if (imp.type === 'nail_cephalomedullary') {
+        // Bloqueo distal del clavo cefalomedular
+        const distY = halfL - Math.min(34, L * 0.14);
+        if (!isProfile) {
+          this._drawTransverseBolt(ctx, -boltHalfLen, distY, boltHalfLen, distY, boltD, strokeMm);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, distY, boltD * 0.55, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  /* ============================================================
+     RENDERIZADO PRINCIPAL SOBRE EL LIENZO
      ============================================================ */
 
   _getImageToScreenMatrix(engine) {
@@ -672,225 +846,6 @@ export class ImplantManager {
     };
   }
 
-  _drawStraightLcp(ctx, imp, dims, strokeMm) {
-    const { widthMm: w, lengthMm: L, spec } = dims;
-    const halfW = w / 2;
-    const halfL = L / 2;
-
-    // Contorno principal de la placa bloqueada
-    drawRoundedRectPath(ctx, -halfW, -halfL, w, L, halfW * 0.85);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
-    ctx.fill();
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = strokeMm * 1.5;
-    ctx.stroke();
-
-    // Línea central sutil
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
-    ctx.lineWidth = strokeMm * 0.7;
-    ctx.beginPath();
-    ctx.moveTo(0, -halfL + spec.marginMm * 0.5);
-    ctx.lineTo(0, halfL - spec.marginMm * 0.5);
-    ctx.stroke();
-
-    // Orificios combinados LCP
-    const startY = -halfL + spec.marginMm;
-    for (let i = 0; i < imp.holes; i++) {
-      const y = startY + i * spec.pitchMm;
-
-      // Porción ovalada (compresión dinámica) + anillo bloqueado roscado
-      ctx.beginPath();
-      ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.38, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
-      ctx.fill();
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = strokeMm;
-      ctx.stroke();
-
-      // Marca interna de bloqueo
-      ctx.beginPath();
-      ctx.arc(0, y - spec.holeR * 0.35, spec.holeR * 0.52, 0, Math.PI * 2);
-      ctx.strokeStyle = imp.color;
-      ctx.lineWidth = strokeMm * 0.7;
-      ctx.stroke();
-    }
-  }
-
-  _drawTPlate(ctx, imp, dims, strokeMm) {
-    const { widthMm: headW, shaftWidthMm: shaftW, headHeightMm: headH, lengthMm: L, spec } = dims;
-    const halfL = L / 2;
-    const halfHeadW = headW / 2;
-    const halfShaftW = shaftW / 2;
-    const neckY = -halfL + headH;
-
-    // Silueta anatómica en T (ligera asimetría oblicua en cabeza para adaptarse al radio/tibia)
-    ctx.beginPath();
-    ctx.moveTo(-halfHeadW + 2, -halfL);
-    ctx.lineTo(halfHeadW - 2, -halfL + headH * 0.16);
-    ctx.quadraticCurveTo(halfHeadW, -halfL + headH * 0.25, halfHeadW, neckY - 1.5);
-    ctx.quadraticCurveTo(halfHeadW, neckY + 1.5, halfShaftW + 1.5, neckY + 2);
-    ctx.lineTo(halfShaftW, halfL - halfShaftW * 0.8);
-    ctx.quadraticCurveTo(halfShaftW, halfL, 0, halfL);
-    ctx.quadraticCurveTo(-halfShaftW, halfL, -halfShaftW, halfL - halfShaftW * 0.8);
-    ctx.lineTo(-halfShaftW, neckY + 2);
-    ctx.quadraticCurveTo(-halfHeadW, neckY + 1.5, -halfHeadW, neckY - 1.5);
-    ctx.lineTo(-halfHeadW, -halfL + 2);
-    ctx.quadraticCurveTo(-halfHeadW, -halfL, -halfHeadW + 2, -halfL);
-    ctx.closePath();
-
-    ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
-    ctx.fill();
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = strokeMm * 1.5;
-    ctx.stroke();
-
-    // 4 orificios bloqueados en la cabeza distal en T
-    const headHoleCount = 4;
-    const usableW = headW - spec.holeR * 3.2;
-    for (let i = 0; i < headHoleCount; i++) {
-      const frac = headHoleCount === 1 ? 0.5 : i / (headHoleCount - 1);
-      const hx = -usableW / 2 + frac * usableW;
-      const hy = -halfL + headH * (0.48 + frac * 0.12);
-
-      ctx.beginPath();
-      ctx.arc(hx, hy, spec.holeR * 0.92, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
-      ctx.fill();
-      ctx.strokeStyle = '#cffafe';
-      ctx.lineWidth = strokeMm;
-      ctx.stroke();
-    }
-
-    // Orificios del vástago
-    const startY = neckY + spec.marginMm;
-    for (let i = 0; i < imp.holes; i++) {
-      const y = startY + i * spec.pitchMm;
-      ctx.beginPath();
-      ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
-      ctx.fill();
-      ctx.strokeStyle = '#cffafe';
-      ctx.lineWidth = strokeMm;
-      ctx.stroke();
-    }
-  }
-
-  _drawScrew(ctx, imp, dims, strokeMm) {
-    const d = imp.diameterMm;
-    const L = dims.lengthMm;
-    const halfL = L / 2;
-    const headR = d * 0.92;
-    const headH = Math.min(d * 0.95, L * 0.18);
-    const coreR = d * 0.36;
-    const outerR = d * 0.5;
-    const tipH = Math.min(d * 0.9, L * 0.16);
-
-    // Cabeza del tornillo (arriba en -halfL)
-    drawRoundedRectPath(ctx, -headR, -halfL, headR * 2, headH, headH * 0.45);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.36)';
-    ctx.fill();
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = strokeMm * 1.4;
-    ctx.stroke();
-
-    // Cuerpo y punta cónica
-    const shaftTop = -halfL + headH;
-    const tipStart = halfL - tipH;
-    ctx.beginPath();
-    ctx.moveTo(-coreR, shaftTop);
-    ctx.lineTo(coreR, shaftTop);
-    ctx.lineTo(coreR, tipStart);
-    ctx.lineTo(0, halfL);
-    ctx.lineTo(-coreR, tipStart);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
-    ctx.fill();
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = strokeMm * 1.3;
-    ctx.stroke();
-
-    // Rosca esquemática (rosca parcial distal en tornillos ≥6.5 mm, completa en corticales)
-    const threadPitch = Math.max(1.25, d * 0.44);
-    const threadStartY = d >= 6.5 ? Math.max(shaftTop + 2, halfL - Math.min(32, L * 0.42)) : shaftTop + threadPitch * 0.7;
-
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = strokeMm * 0.95;
-    for (let y = threadStartY; y < tipStart; y += threadPitch) {
-      ctx.beginPath();
-      ctx.moveTo(-outerR, y - threadPitch * 0.18);
-      ctx.lineTo(outerR, y + threadPitch * 0.18);
-      ctx.stroke();
-    }
-  }
-
-  _drawIntramedullaryNail(ctx, imp, dims, strokeMm) {
-    const d = imp.diameterMm;
-    const L = dims.lengthMm;
-    const halfL = L / 2;
-    const halfD = d / 2;
-    const bendY = -halfL + L * 0.22;
-    const bendOffsetX = d * 0.65; // Leve curva proximal anatómica (Herzog / entrada)
-
-    // Silueta del clavo endomedular
-    ctx.beginPath();
-    ctx.moveTo(bendOffsetX - halfD * 1.12, -halfL);
-    ctx.lineTo(bendOffsetX + halfD * 1.12, -halfL);
-    ctx.lineTo(halfD, bendY);
-    ctx.lineTo(halfD * 0.92, halfL - d * 0.9);
-    ctx.quadraticCurveTo(halfD * 0.5, halfL, 0, halfL);
-    ctx.quadraticCurveTo(-halfD * 0.5, halfL, -halfD * 0.92, halfL - d * 0.9);
-    ctx.lineTo(-halfD, bendY);
-    ctx.closePath();
-
-    ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
-    ctx.fill();
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = strokeMm * 1.5;
-    ctx.stroke();
-
-    // Eje central canulado
-    ctx.strokeStyle = 'rgba(216, 180, 254, 0.4)';
-    ctx.lineWidth = strokeMm * 0.7;
-    ctx.setLineDash([strokeMm * 4, strokeMm * 3]);
-    ctx.beginPath();
-    ctx.moveTo(bendOffsetX, -halfL + 4);
-    ctx.lineTo(0, bendY);
-    ctx.lineTo(0, halfL - 6);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Orificios de bloqueo proximal (2: estático + dinámico/oblicuo)
-    const lockR = Math.max(1.8, d * 0.24);
-    const proxYs = [-halfL + Math.min(34, L * 0.11), -halfL + Math.min(54, L * 0.17)];
-    proxYs.forEach((py, idx) => {
-      const t = (py - -halfL) / (bendY - -halfL + 1e-4);
-      const px = bendOffsetX * (1 - Math.min(1, t));
-      ctx.beginPath();
-      if (idx === 1) {
-        ctx.ellipse(px, py, lockR, lockR * 1.55, 0, 0, Math.PI * 2);
-      } else {
-        ctx.arc(px, py, lockR, 0, Math.PI * 2);
-      }
-      ctx.fillStyle = 'rgba(3, 10, 20, 0.82)';
-      ctx.fill();
-      ctx.strokeStyle = '#f3e8ff';
-      ctx.lineWidth = strokeMm;
-      ctx.stroke();
-    });
-
-    // Orificios de bloqueo distal (2 transversales)
-    const distYs = [halfL - Math.min(44, L * 0.14), halfL - Math.min(24, L * 0.08)];
-    distYs.forEach((dy) => {
-      ctx.beginPath();
-      ctx.arc(0, dy, lockR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(3, 10, 20, 0.82)';
-      ctx.fill();
-      ctx.strokeStyle = '#f3e8ff';
-      ctx.lineWidth = strokeMm;
-      ctx.stroke();
-    });
-  }
-
   draw(ctx, engine, calibration = null) {
     this.lastEngine = engine;
     this.lastCalibration = calibration;
@@ -903,7 +858,7 @@ export class ImplantManager {
 
     for (const imp of this.implants) {
       const isSel = imp.id === this.selectedId;
-      const dims = this._getImplantDimsMm(imp);
+      const { widthMm, lengthMm, dims } = this._getEffectiveBoundsMm(imp);
 
       ctx.save();
       ctx.transform(mat.a, mat.b, mat.c, mat.d, mat.e, mat.f);
@@ -912,17 +867,13 @@ export class ImplantManager {
       ctx.scale(pxPerMm * imp.flipped, pxPerMm);
       ctx.globalAlpha = imp.opacity;
 
-      if (imp.type === 'lcp_straight') {
-        this._drawStraightLcp(ctx, imp, dims, strokeMm);
-      } else if (imp.type === 'lcp_t') {
-        this._drawTPlate(ctx, imp, dims, strokeMm);
-      } else if (imp.type === 'screw') {
-        this._drawScrew(ctx, imp, dims, strokeMm);
-      } else if (imp.type === 'im_nail') {
-        this._drawIntramedullaryNail(ctx, imp, dims, strokeMm);
-      }
+      // 1. Geometría vectorial del implante (Frente o Perfil)
+      drawImplantGeometry(ctx, imp, dims, strokeMm);
 
-      // Marco punteado de selección
+      // 2. Simulación opcional de tornillos / pernos de bloqueo
+      this._drawSimulatedScrews(ctx, imp, dims, strokeMm);
+
+      // 3. Marco de selección
       if (isSel) {
         ctx.globalAlpha = 0.9;
         ctx.strokeStyle = '#fbbf24';
@@ -930,17 +881,17 @@ export class ImplantManager {
         ctx.setLineDash([strokeMm * 4, strokeMm * 3]);
         const pad = strokeMm * 4;
         ctx.strokeRect(
-          -dims.widthMm / 2 - pad,
-          -dims.lengthMm / 2 - pad,
-          dims.widthMm + pad * 2,
-          dims.lengthMm + pad * 2
+          -widthMm / 2 - pad,
+          -lengthMm / 2 - pad,
+          widthMm + pad * 2,
+          lengthMm + pad * 2
         );
         ctx.setLineDash([]);
       }
 
       ctx.restore();
 
-      // Tirador circular de rotación en espacio pantalla cuando está seleccionado
+      // 4. Tirador de rotación en espacio pantalla cuando está seleccionado
       if (isSel) {
         const centerScr = engine.imageToScreen(imp.x, imp.y);
         const rotImg = this._getRotateHandleImgPt(imp, engine, calibration);
@@ -956,7 +907,6 @@ export class ImplantManager {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Punto central del implante
         ctx.fillStyle = '#090d14';
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 1.8;
@@ -965,7 +915,6 @@ export class ImplantManager {
         ctx.fill();
         ctx.stroke();
 
-        // Tirador circular de rotación
         ctx.fillStyle = this.hoverZone === 'rotate' ? '#fcd34d' : '#f59e0b';
         ctx.strokeStyle = '#031521';
         ctx.lineWidth = 2;
