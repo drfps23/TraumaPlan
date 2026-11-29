@@ -32,7 +32,7 @@
 
         <h4>3. Privacidad y Almacenamiento 100% Local</h4>
         <p>
-          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Al cerrar o recargar la sesión, las imágenes cargadas en memoria se descartan automáticamente, salvo que el usuario guarde manualmente un archivo de proyecto en su propio equipo.
+          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Los perfiles guardados permanecen exclusivamente en el almacenamiento local de su dispositivo y pueden eliminarse en cualquier momento.
         </p>
 
         <h4>4. Plantillas de Implantes y Propiedad Intelectual</h4>
@@ -90,17 +90,24 @@
 
   <!-- BARRA SUPERIOR COMPACTA -->
   <header class="topbar">
-    <div class="topbar-left">
+    <div class="topbar-left" style="min-width:0;">
       <div class="brand" id="go-home-btn" title="Volver al selector anatómico">
         <span class="brand-logo-slot logo-topbar"></span>
         <span class="brand-name">TraumaPlan</span>
       </div>
       <span id="active-module-pill" class="module-pill hidden">Módulo activo</span>
+      <span id="active-profile-pill" class="module-pill hidden" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.45);color:#6ee7b7;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Perfil clínico abierto"></span>
     </div>
 
-    <div class="topbar-actions">
+    <div class="topbar-actions" style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      <button type="button" id="open-profiles-btn" class="btn btn-ghost btn-xs" title="Perfiles y casos clínicos locales">
+        📁 Perfiles
+      </button>
+      <button type="button" id="open-settings-btn" class="btn btn-ghost btn-xs" title="Configuraciones del especialista y de la plataforma">
+        ⚙️ Config
+      </button>
       <span class="privacy-pill" title="Las radiografías se procesan únicamente en tu dispositivo">
-        ● Local & Privado
+        ● Local
       </span>
     </div>
   </header>
@@ -128,7 +135,7 @@
       <div id="empty-canvas-state" class="empty-canvas-state">
         <div id="empty-module-icon" class="empty-module-icon"></div>
         <h2 id="empty-module-title">Módulo Seleccionado</h2>
-        <p>Cargue una radiografía desde su dispositivo (JPG, PNG o WEBP) o arrástrela aquí para iniciar las mediciones.</p>
+        <p>Cargue una radiografía desde su dispositivo (JPG, PNG o WEBP) o abra un caso guardado en "Perfiles".</p>
         <button id="center-upload-btn" class="btn btn-primary btn-lg">
           Seleccionar Radiografía Local
         </button>
@@ -203,7 +210,7 @@
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">CORA y simulación de osteotomías de Paley, recorte de fragmentos y plantillas de osteosíntesis con tornillos calibrables uno a uno.</p>
+            <p class="pane-desc">CORA y simulación de osteotomías de Paley, recorte guiado de fragmentos y plantillas de osteosíntesis escalables con tornillos calibrables.</p>
 
             <div id="surgical-tools-list" class="tools-list">
               <!-- Bloque 1: CORA y Osteotomías -->
@@ -246,18 +253,21 @@
                 Reducción de Fragmentos
               </div>
 
-              <button type="button" id="btn-cut-fragment" class="tool-btn">
-                <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
-                  <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                    <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                  </svg>
-                </span>
-                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Trasladar y rotar sobre bisagra</span>
-                </span>
-              </button>
+              <div style="display:flex;align-items:stretch;gap:5px;">
+                <button type="button" id="btn-cut-fragment" class="tool-btn" style="flex:1;min-width:0;">
+                  <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+                    <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                      <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                      <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rodear, cerrar y rotar sobre bisagra</span>
+                  </span>
+                </button>
+                <button type="button" id="btn-cut-fragment-info" title="Cómo recortar y reducir un fragmento óseo paso a paso" aria-label="Guía de Recortar Fragmento" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+              </div>
 
               <!-- Bloque 3: Placas Bloqueadas (Frente / Perfil + Doble Placa) -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
@@ -470,6 +480,9 @@
           Cargar Rx
           <input type="file" id="rx-file-input" accept="image/*" hidden />
         </label>
+        <button id="export-png-btn" class="btn btn-ghost btn-sm" title="Exportar planificación actual a imagen PNG">
+          PNG
+        </button>
       </div>
 
       <div class="bottom-bar-group">
