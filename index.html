@@ -112,6 +112,9 @@
       <button type="button" id="open-patient-btn" class="btn btn-ghost btn-xs" title="Datos del paciente (Nombre, Edad, Cédula, Sexo y Planteamiento)">
         👤 Paciente
       </button>
+      <button type="button" id="open-export-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff;background:rgba(147,51,234,0.18);" title="Guardar y exportar estudio (PNG, comparativo Pre/Post, archivo editable .trauma y PDF)">
+        💾 Guardar
+      </button>
       <button type="button" id="open-report-btn" class="btn btn-ghost btn-xs" title="Generar Informe Clínico imprimible / PDF">
         📄 Informe
       </button>
@@ -134,11 +137,6 @@
       <p>
         Cada módulo carga sus ángulos radiográficos específicos, valores normales de referencia, cálculo automático de pérdida anatómica y herramientas de planificación quirúrgica.
       </p>
-      <div style="margin-top:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="home-load-trauma-btn" class="btn btn-secondary btn-sm">
-          📂 Cargar Planificación Editable (.trauma)
-        </button>
-      </div>
     </div>
 
     <div id="anatomy-grid" class="anatomy-grid">
@@ -149,7 +147,7 @@
   <!-- VISTA 2: VISOR RADIOGRÁFICO A PANTALLA COMPLETA -->
   <main id="workspace-view" class="workspace-view hidden">
 
-    <!-- FRANJA CLÍNICA SUPERIOR: PRE-OP / POST-OP, COMPARAR, mm/cm Y .TRAUMA -->
+    <!-- FRANJA CLÍNICA SUPERIOR: PRE-OP / POST-OP, COMPARAR, mm/cm Y PACIENTE -->
     <div id="clinical-phase-bar" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 10px;background:#0c1320;border-bottom:1px solid #1e2c42;z-index:20;">
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
         <div style="display:inline-flex;background:#070b12;border:1px solid #253349;border-radius:8px;padding:2px;gap:2px;">
@@ -171,14 +169,8 @@
       </div>
 
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-        <button type="button" id="phase-patient-chip" class="btn btn-ghost btn-xs" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;" title="Editar ficha del paciente">
+        <button type="button" id="phase-patient-chip" class="btn btn-ghost btn-xs" style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;" title="Editar ficha del paciente">
           👤 Sin paciente
-        </button>
-        <button type="button" id="save-trauma-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Guardar archivo editable .trauma (Pre-Op, Post-Op, paciente e implantes)">
-          💾 .trauma
-        </button>
-        <button type="button" id="load-trauma-btn" class="btn btn-ghost btn-xs" title="Cargar planificación editable (.trauma / .json)">
-          📂 Abrir .trauma
         </button>
       </div>
     </div>
@@ -189,7 +181,7 @@
       <div id="empty-canvas-state" class="empty-canvas-state">
         <div id="empty-module-icon" class="empty-module-icon"></div>
         <h2 id="empty-module-title">Módulo Seleccionado</h2>
-        <p id="empty-phase-hint">Cargue la radiografía Prequirúrgica desde su dispositivo (JPG, PNG o WEBP) o abra un archivo editable .trauma.</p>
+        <p id="empty-phase-hint">Cargue la radiografía Prequirúrgica desde su dispositivo (JPG, PNG o WEBP) o abra un estudio guardado en "Guardar".</p>
         <button id="center-upload-btn" class="btn btn-primary btn-lg">
           Seleccionar Radiografía Local
         </button>
@@ -252,7 +244,7 @@
 
           <!-- PANE 2: CALIBRACIÓN Y UNIDAD (mm / cm) -->
           <div class="dock-pane hidden" data-dock-pane="calibration">
-            <p class="pane-desc">Calibre con una esfera radiopaca (25 mm), regla o implante conocido. Puede alternar todas las lecturas entre mm y cm en cualquier momento.</p>
+            <p class="pane-desc">Calibre con una esfera radiopaca (25 mm), regla o implante conocido. Al aplicar la calibración la línea guía desaparece automáticamente y la escala queda activa.</p>
             <button id="start-calib-btn" class="tool-btn">
               <span class="tool-icon">📏</span>
               <span class="tool-label">Calibrar Escala (mm / cm)</span>
@@ -584,17 +576,15 @@
           Cargar Rx
           <input type="file" id="rx-file-input" accept="image/*" hidden />
         </label>
-        <button id="export-png-btn" class="btn btn-ghost btn-sm" title="Exportar planificación actual a imagen PNG">
-          PNG
-        </button>
       </div>
 
       <div class="bottom-bar-group">
         <button id="zoom-out-btn" class="icon-btn-sm" title="Alejar">−</button>
         <span id="zoom-indicator">100%</span>
         <button id="zoom-in-btn" class="icon-btn-sm" title="Acercar">+</button>
-        <button id="undo-btn" class="btn btn-ghost btn-xs" title="Deshacer último paso">Deshacer</button>
-        <button id="clear-all-btn" class="btn btn-danger-ghost btn-xs" title="Limpiar trazos">Limpiar</button>
+        <button id="undo-btn" class="btn btn-ghost btn-xs" title="Deshacer la última acción (paso a paso)">Deshacer</button>
+        <button id="clear-all-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(245,158,11,0.45);color:#fcd34d;" title="Quitar todas las mediciones, fragmentos e implantes manteniendo la radiografía">Limpiar</button>
+        <button id="delete-rx-btn" class="btn btn-danger-ghost btn-xs" title="Eliminar todo incluida la radiografía actual">Eliminar</button>
       </div>
     </footer>
 
