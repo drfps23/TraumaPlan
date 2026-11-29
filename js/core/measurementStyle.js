@@ -1,45 +1,37 @@
 /**
  * TraumaPlan — Identidad Visual, Paleta de 32 Colores y Menú Contextual de Mediciones
- * - Emblema SVG traumatológico (hueso + placa bloqueada + mira angular)
+ * - Emblema SVG traumatológico (hueso + placa bloqueada + mira) 100% compatible con móvil
  * - Paleta automática de 32 colores clínicos de alto contraste sobre radiografía
  * - Menú flotante con clic derecho: nombre, color, grosor de línea, tamaño y reset
  */
 
 /* ============================================================
-   1. NUEVO EMBLEMA TRAUMATOLÓGICO SVG (REEMPLAZA EL "TP")
+   1. EMBLEMA TRAUMATOLÓGICO SVG (SIN GRADIENTES FRÁGILES EN MÓVIL)
    ============================================================ */
 export const TRAUMA_LOGO_SVG = `
-  <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs>
-      <linearGradient id="tpBoneGrad" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#f8fafc"/>
-        <stop offset="100%" stop-color="#cbd5e1"/>
-      </linearGradient>
-      <linearGradient id="tpPlateGrad" x1="16" y1="48" x2="48" y2="16" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#0284c7"/>
-        <stop offset="100%" stop-color="#38bdf8"/>
-      </linearGradient>
-    </defs>
-
-    <!-- Anillo angular de planificación -->
-    <circle cx="32" cy="32" r="28" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.8" stroke-dasharray="5 4"/>
-    <path d="M12 32 H17 M47 32 H52 M32 12 V17 M32 47 V52" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.8" stroke-linecap="round"/>
+  <svg viewBox="0 0 64 64" width="100%" height="100%" style="display:block;width:100%;height:100%;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Fondo circular oscuro sutil -->
+    <circle cx="32" cy="32" r="30" fill="#0b1524" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.8"/>
+    <!-- Anillo angular discontinuo -->
+    <circle cx="32" cy="32" r="24" stroke="#38bdf8" stroke-opacity="0.3" stroke-width="1.4" stroke-dasharray="4 4"/>
+    <path d="M9 32 H15 M49 32 H55 M32 9 V15 M32 49 V55" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
 
     <!-- Hueso largo anatómico en diagonal -->
     <path
       d="M17.5 14 C14 14 11.5 17 12.8 20.3 C13.5 22 15.2 22.8 16.5 23.5 L40.5 47.5 C41.2 48.8 42 50.5 43.7 51.2 C47 52.5 50 50 50 46.5 C50 44.8 49.1 43.4 47.8 42.6 C49.6 41.2 50.2 38.5 48.6 36.5 C46.8 34.4 43.5 34.8 41.8 36.8 L27.2 22.2 C29.2 20.5 29.6 17.2 27.5 15.4 C25.5 13.8 22.8 14.4 21.4 16.2 C20.6 14.9 19.2 14 17.5 14 Z"
-      fill="url(#tpBoneGrad)"
+      fill="#e2e8f0"
       stroke="#090d14"
-      stroke-width="1.5"
+      stroke-width="1.6"
       stroke-linejoin="round"
     />
 
-    <!-- Línea de trazo de fractura + corrección angular -->
-    <path d="M27 33 L35 29" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Trazo de fractura en ámbar -->
+    <path d="M27 33 L35 29" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/>
 
-    <!-- Placa bloqueada de osteosíntesis cruzando en eje quirúrgico -->
+    <!-- Placa bloqueada de osteosíntesis -->
     <g transform="rotate(-45 32 32)">
-      <rect x="11" y="26.5" width="42" height="11" rx="5.5" fill="url(#tpPlateGrad)" stroke="#031521" stroke-width="1.8"/>
+      <rect x="11" y="26.5" width="42" height="11" rx="5.5" fill="#0ea5e9" stroke="#031521" stroke-width="1.8"/>
+      <rect x="13" y="28" width="38" height="3" rx="1.5" fill="#7dd3fc" fill-opacity="0.45"/>
       <circle cx="18.5" cy="32" r="2.2" fill="#031521"/>
       <circle cx="27.5" cy="32" r="2.2" fill="#031521"/>
       <circle cx="36.5" cy="32" r="2.2" fill="#031521"/>
@@ -47,7 +39,7 @@ export const TRAUMA_LOGO_SVG = `
     </g>
 
     <!-- Punto focal de medición -->
-    <circle cx="32" cy="32" r="2.6" fill="#f59e0b" stroke="#031521" stroke-width="1.2"/>
+    <circle cx="32" cy="32" r="2.8" fill="#f59e0b" stroke="#031521" stroke-width="1.2"/>
   </svg>
 `;
 
@@ -55,38 +47,14 @@ export const TRAUMA_LOGO_SVG = `
    2. PALETA DE 32 COLORES CLÍNICOS DE ALTO CONTRASTE
    ============================================================ */
 export const MEASUREMENT_COLORS = [
-  '#38bdf8', // 1. Cian quirúrgico
-  '#f59e0b', // 2. Ámbar oro
-  '#10b981', // 3. Esmeralda
-  '#f43f5e', // 4. Rosa carmesí
-  '#a855f7', // 5. Violeta
-  '#22d3ee', // 6. Turquesa brillante
-  '#fb923c', // 7. Naranja intenso
-  '#84cc16', // 8. Lima
-  '#ec4899', // 9. Magenta
-  '#60a5fa', // 10. Azul cielo
-  '#facc15', // 11. Amarillo vivo
-  '#34d399', // 12. Menta
-  '#f87171', // 13. Coral rojo
-  '#c084fc', // 14. Lavanda neón
-  '#2dd4bf', // 15. Aguamarina
-  '#fdba74', // 16. Durazno brillante
-  '#a3e635', // 17. Verde ácido
-  '#f472b6', // 18. Rosa chicle
-  '#818cf8', // 19. Índigo claro
-  '#fde047', // 20. Limón
-  '#4ade80', // 21. Verde brillante
-  '#fb7185', // 22. Salmón rosado
-  '#e879f9', // 23. Fucsia suave
-  '#67e8f9', // 24. Hielo
-  '#ff6b6b', // 25. Rojo señal
-  '#00e5ff', // 26. Cian eléctrico
-  '#ffd166', // 27. Mostaza claro
-  '#06d6a0', // 28. Verde jade
-  '#93c5fd', // 29. Azul pastel
-  '#fca5a5', // 30. Rojo claro
-  '#d8b4fe', // 31. Lila claro
-  '#ffffff'  // 32. Blanco puro
+  '#38bdf8', '#f59e0b', '#10b981', '#f43f5e',
+  '#a855f7', '#22d3ee', '#fb923c', '#84cc16',
+  '#ec4899', '#60a5fa', '#facc15', '#34d399',
+  '#f87171', '#c084fc', '#2dd4bf', '#fdba74',
+  '#a3e635', '#f472b6', '#818cf8', '#fde047',
+  '#4ade80', '#fb7185', '#e879f9', '#67e8f9',
+  '#ff6b6b', '#00e5ff', '#ffd166', '#06d6a0',
+  '#93c5fd', '#fca5a5', '#d8b4fe', '#ffffff'
 ];
 
 export function getNextMeasurementColor(index = 0) {
@@ -100,7 +68,7 @@ const CONTEXT_MENU_STYLES = `
   .tp-ctx-menu {
     position: fixed;
     z-index: 2000;
-    width: 280px;
+    width: min(280px, calc(100vw - 24px));
     background: rgba(15, 23, 36, 0.98);
     border: 1px solid #38bdf8;
     border-radius: 12px;
@@ -351,7 +319,6 @@ export class MeasurementContextMenu {
     this.deleteBtn = this.el.querySelector('#tp-ctx-delete');
     this.closeBtn = this.el.querySelector('.tp-ctx-close');
 
-    // Generar los 32 cuadros de color
     MEASUREMENT_COLORS.forEach((hex) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -419,7 +386,6 @@ export class MeasurementContextMenu {
       this.onDelete(target);
     });
 
-    // Cerrar al hacer clic fuera del menú
     document.addEventListener('pointerdown', (e) => {
       if (this.el.classList.contains('hidden')) return;
       if (!this.el.contains(e.target)) {
@@ -452,7 +418,6 @@ export class MeasurementContextMenu {
 
     this.el.classList.remove('hidden');
 
-    // Posicionar dentro de los márgenes visibles de la pantalla
     const rect = this.el.getBoundingClientRect();
     const pad = 12;
     let x = clientX + 8;
