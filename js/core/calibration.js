@@ -1,25 +1,77 @@
 /**
- * TraumaPlan — Motor de Calibración Radiográfica (CalibrationManager)
- * Convierte píxeles de imagen a milímetros reales usando una referencia
- * conocida (esfera de 25 mm, 30 mm, regla o implante existente).
+ * TraumaPlan — Motor de Calibración Radiográfica y Unidades (mm / cm)
+ * Permite calibrar la escala mediante esfera radiopaca, regla o implante conocido,
+ * editar en vivo los extremos de la línea de referencia y alternar instantáneamente
+ * todas las lecturas de longitud entre milímetros (mm) y centímetros (cm).
  */
+
+import {
+  distance,
+  midpoint,
+  drawPoint,
+  drawSegment,
+  drawLabelPill
+} from './geometry.js';
 
 export class CalibrationManager {
   constructor() {
     this.isActive = false;
-    this.mmPerPixel = null;
-    this.pixelsPerMm = null;
-
-    // Línea de referencia confirmada
-    this.referenceLine = null; // { p1, p2, pixelDistance, realMm }
-
-    // Estado temporal durante el trazado
     this.draftPoints = [];
     this.hoverPoint = null;
-    this.pendingLine = null;
+    this.pendingLine = null; // { p1, p2, pixelDistance }
+    this.referenceLine = null; // { p1, p2, realMm, pixelDistance }
+    this.pixelsPerMm = null;
+    this.unit = 'mm'; // 'mm' | 'cm'
   }
 
-  /* ==================== CONTROL DE ESTADO ==================== */
+  /* ============================================================
+     CONTROL DE UNIDAD GLOBAL (mm ↔ cm)
+     ============================================================ */
+
+  getUnit() {
+    return this.unit === 'cm' ? 'cm' : 'mm';
+  }
+
+  setUnit(nextUnit) {
+    this.unit = nextUnit === 'cm' ? 'cm' : 'mm';
+    return this.unit;
+  }
+
+  toggleUnit() {
+    this.unit = this.unit === 'cm' ? 'mm' : 'cm';
+    return this.unit;
+  }
+
+  formatMm(mmVal, decimalsMm = 1, decimalsCm = 2) {
+    const n = Number(mmVal);
+    if (!Number.isFinite(n)) return this.unit === 'cm' ? '0.00 cm' : '0.0 mm';
+    if (this.unit === 'cm') {
+      return `${(n / 10).toFixed(decimalsCm)} cm`;
+    }
+    return `${n.toFixed(decimalsMm)} mm`;
+  }
+
+  formatPx(pxVal, decimalsMm = 1, decimalsCm = 2) {
+    if (!this.isCalibrated()) return `${Math.round(pxVal)} px`;
+    return this.formatMm(this.pxToMm(pxVal), decimalsMm, decimalsCm);
+  }
+
+  /**
+   * Convierte automáticamente cualquier texto de resultado con valores en "mm"
+   * a "cm" cuando la unidad activa es centímetros (sin alterar tasas como "px/mm").
+   */
+  formatTextUnits(text) {
+    if (!text || this.unit !== 'cm') return text;
+    return String(text).replace(/(\/?)(-?\d+(?:\.\d+)?)\s*mm\b/gi, (match, slash, num) => {
+      if (slash) return match;
+      const cm = parseFloat(num) / 10;
+      return `${cm.toFixed(2)} cm`;
+    });
+  }
+
+  /* ============================================================
+     FLUJO DE CALIBRACIÓN INTERACTIVA
+     ============================================================ */
 
   start() {
     this.isActive = true;
@@ -35,37 +87,28 @@ export class CalibrationManager {
     this.pendingLine = null;
   }
 
+  discardPending() {
+    this.pendingLine = null;
+    this.draftPoints = [];
+    this.hoverPoint = null;
+    this.isActive = false;
+  }
+
   reset() {
-    this.cancel();
-    this.mmPerPixel = null;
-    this.pixelsPerMm = null;
+    this.isActive = false;
+    this.draftPoints = [];
+    this.hoverPoint = null;
+    this.pendingLine = null;
     this.referenceLine = null;
+    this.pixelsPerMm = null;
   }
 
   isCalibrated() {
-    return typeof this.mmPerPixel === 'number' && this.mmPerPixel > 0;
+    return Boolean(this.pixelsPerMm && this.pixelsPerMm > 0 && this.referenceLine);
   }
-
-  pxToMm(pixels) {
-    if (!this.isCalibrated()) return null;
-    return pixels * this.mmPerPixel;
-  }
-
-  mmToPx(mm) {
-    if (!this.isCalibrated()) return null;
-    return mm * this.pixelsPerMm;
-  }
-
-  getDistanceMm(p1, p2) {
-    if (!this.isCalibrated()) return null;
-    const px = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    return px * this.mmPerPixel;
-  }
-
-  /* ==================== INTERACCIÓN EN LIENZO ==================== */
 
   handlePointerDown(imgPt) {
-    if (!this.isActive) return { status: 'ignored' };
+    if (!this.isActive) return { status: 'inactive' };
 
     if (this.draftPoints.length === 0) {
       this.draftPoints.push({ x: imgPt.x, y: imgPt.y });
@@ -74,21 +117,22 @@ export class CalibrationManager {
 
     const p1 = this.draftPoints[0];
     const p2 = { x: imgPt.x, y: imgPt.y };
-    const pixelDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const pixelDistance = distance(p1, p2);
 
-    if (pixelDistance < 5) {
-      return { status: 'too-short' };
+    if (pixelDistance < 8) {
+      return { status: 'too-short', pixelDistance };
     }
 
-    this.pendingLine = { p1, p2, pixelDistance };
-    this.draftPoints = [];
-    this.hoverPoint = null;
-    this.isActive = false;
-
-    return {
-      status: 'ready-for-input',
+    this.pendingLine = {
+      p1: { x: p1.x, y: p1.y },
+      p2,
       pixelDistance
     };
+    this.isActive = false;
+    this.draftPoints = [];
+    this.hoverPoint = null;
+
+    return { status: 'ready-for-input', pixelDistance };
   }
 
   handlePointerMove(imgPt) {
@@ -97,144 +141,140 @@ export class CalibrationManager {
     return true;
   }
 
-  applyCalibration(realMm) {
-    const value = Number(realMm);
-    if (!this.pendingLine || !Number.isFinite(value) || value <= 0) {
-      return null;
-    }
+  /**
+   * Aplica la calibración recibiendo el valor real en milímetros
+   * (o en centímetros si el parámetro unitInput es 'cm').
+   */
+  applyCalibration(value, unitInput = 'mm') {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric) || numeric <= 0) return null;
 
-    const { p1, p2, pixelDistance } = this.pendingLine;
-    this.mmPerPixel = value / pixelDistance;
-    this.pixelsPerMm = pixelDistance / value;
+    const realMm = unitInput === 'cm' ? numeric * 10 : numeric;
+    const src = this.pendingLine || this.referenceLine;
+    if (!src || !src.p1 || !src.p2) return null;
+
+    const pixelDistance = distance(src.p1, src.p2);
+    if (pixelDistance < 2) return null;
+
+    this.pixelsPerMm = pixelDistance / realMm;
     this.referenceLine = {
-      p1,
-      p2,
-      pixelDistance,
-      realMm: value
+      p1: { x: src.p1.x, y: src.p1.y },
+      p2: { x: src.p2.x, y: src.p2.y },
+      realMm,
+      pixelDistance
     };
-    this.pendingLine = null;
 
-    return {
-      realMm: value,
-      pixelDistance,
-      pixelsPerMm: this.pixelsPerMm,
-      mmPerPixel: this.mmPerPixel
-    };
-  }
-
-  discardPending() {
     this.pendingLine = null;
     this.draftPoints = [];
     this.hoverPoint = null;
     this.isActive = false;
+
+    return {
+      realMm,
+      pixelsPerMm: this.pixelsPerMm,
+      pixelDistance
+    };
   }
 
-  /* ==================== DIBUJO EN CANVAS ==================== */
+  /**
+   * Recalcula la escala cuando el usuario arrastra C1 o C2 con el editor de puntos.
+   */
+  recalculate() {
+    if (!this.referenceLine || !this.referenceLine.p1 || !this.referenceLine.p2) {
+      return false;
+    }
+    const d = distance(this.referenceLine.p1, this.referenceLine.p2);
+    if (d < 2 || !this.referenceLine.realMm) return false;
+
+    this.referenceLine.pixelDistance = d;
+    this.pixelsPerMm = d / this.referenceLine.realMm;
+    return true;
+  }
+
+  recalibrateFromReference() {
+    return this.recalculate();
+  }
+
+  updateFromReferenceLine() {
+    return this.recalculate();
+  }
+
+  updateReferencePoint(index, imgPt) {
+    if (!this.referenceLine) return false;
+    if (index === 0) {
+      this.referenceLine.p1 = { x: imgPt.x, y: imgPt.y };
+    } else if (index === 1) {
+      this.referenceLine.p2 = { x: imgPt.x, y: imgPt.y };
+    }
+    return this.recalculate();
+  }
+
+  /* ============================================================
+     CONVERSIONES GEOMÉTRICAS
+     ============================================================ */
+
+  pxToMm(px) {
+    if (!this.isCalibrated()) return 0;
+    return px / this.pixelsPerMm;
+  }
+
+  mmToPx(mm) {
+    if (!this.isCalibrated()) return 0;
+    return mm * this.pixelsPerMm;
+  }
+
+  pxToCm(px) {
+    return this.pxToMm(px) / 10;
+  }
+
+  getDistanceMm(p1, p2) {
+    return this.pxToMm(distance(p1, p2));
+  }
+
+  getDistanceCm(p1, p2) {
+    return this.getDistanceMm(p1, p2) / 10;
+  }
+
+  getDistanceDisplay(p1, p2) {
+    return this.formatMm(this.getDistanceMm(p1, p2));
+  }
+
+  /* ============================================================
+     RENDERIZADO EN EL LIENZO
+     ============================================================ */
 
   draw(ctx, engine) {
-    // 1. Dibujar línea confirmada (sutil, como referencia visual de escala)
-    if (this.referenceLine) {
-      this._drawLine(
-        ctx,
-        engine,
-        this.referenceLine.p1,
-        this.referenceLine.p2,
-        '#10b981',
-        `Calibrado: ${this.referenceLine.realMm} mm`,
-        true
-      );
+    // 1. Línea de calibración aplicada
+    if (this.referenceLine && this.referenceLine.p1 && this.referenceLine.p2) {
+      const { p1, p2, realMm } = this.referenceLine;
+      const color = '#10b981';
+
+      drawSegment(ctx, engine, p1, p2, { color, width: 2.1, dashed: true });
+      drawPoint(ctx, engine, p1, color, 'C1');
+      drawPoint(ctx, engine, p2, color, 'C2');
+
+      const mid = midpoint(p1, p2);
+      const label = `Escala: ${this.formatMm(realMm, 1, 2)}`;
+      drawLabelPill(ctx, engine, mid, label, color, -16);
     }
 
-    // 2. Dibujar línea pendiente mientras el modal está abierto
-    if (this.pendingLine) {
-      this._drawLine(
-        ctx,
-        engine,
-        this.pendingLine.p1,
-        this.pendingLine.p2,
-        '#f59e0b',
-        `${this.pendingLine.pixelDistance.toFixed(1)} px`,
-        false
-      );
+    // 2. Línea pendiente mientras está abierto el modal
+    if (this.pendingLine && this.pendingLine.p1 && this.pendingLine.p2) {
+      const { p1, p2 } = this.pendingLine;
+      const color = '#f59e0b';
+      drawSegment(ctx, engine, p1, p2, { color, width: 2.2, dashed: true });
+      drawPoint(ctx, engine, p1, color, 'C1');
+      drawPoint(ctx, engine, p2, color, 'C2');
     }
 
-    // 3. Dibujar línea en progreso (punto 1 -> cursor)
-    if (this.isActive && this.draftPoints.length === 1) {
+    // 3. Borrador en vivo mientras el usuario traza
+    if (this.isActive && this.draftPoints.length > 0) {
       const p1 = this.draftPoints[0];
-      const sp1 = engine.imageToScreen(p1.x, p1.y);
-      this._drawHandle(ctx, sp1.x, sp1.y, '#38bdf8');
-
+      const color = '#38bdf8';
       if (this.hoverPoint) {
-        const pxDist = Math.hypot(this.hoverPoint.x - p1.x, this.hoverPoint.y - p1.y);
-        this._drawLine(ctx, engine, p1, this.hoverPoint, '#38bdf8', `${pxDist.toFixed(0)} px`, false);
+        drawSegment(ctx, engine, p1, this.hoverPoint, { color, width: 1.9, dashed: true });
       }
+      drawPoint(ctx, engine, p1, color, 'C1');
     }
-  }
-
-  _drawLine(ctx, engine, p1, p2, color, label, isConfirmed) {
-    const sp1 = engine.imageToScreen(p1.x, p1.y);
-    const sp2 = engine.imageToScreen(p2.x, p2.y);
-
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = isConfirmed ? 1.8 : 2.2;
-    if (isConfirmed) {
-      ctx.setLineDash([6, 4]);
-    }
-
-    ctx.beginPath();
-    ctx.moveTo(sp1.x, sp1.y);
-    ctx.lineTo(sp2.x, sp2.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Topes perpendiculares tipo regla clínica
-    const angle = Math.atan2(sp2.y - sp1.y, sp2.x - sp1.x);
-    const perp = angle + Math.PI / 2;
-    const tick = 7;
-
-    [sp1, sp2].forEach((pt) => {
-      ctx.beginPath();
-      ctx.moveTo(pt.x - Math.cos(perp) * tick, pt.y - Math.sin(perp) * tick);
-      ctx.lineTo(pt.x + Math.cos(perp) * tick, pt.y + Math.sin(perp) * tick);
-      ctx.stroke();
-      this._drawHandle(ctx, pt.x, pt.y, color);
-    });
-
-    // Etiqueta centrada
-    if (label) {
-      const midX = (sp1.x + sp2.x) / 2;
-      const midY = (sp1.y + sp2.y) / 2 - 12;
-      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const textWidth = ctx.measureText(label).width;
-      const padX = 7;
-
-      ctx.fillStyle = 'rgba(9, 13, 20, 0.88)';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(midX - textWidth / 2 - padX, midY - 11, textWidth + padX * 2, 22, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, midX, midY);
-    }
-
-    ctx.restore();
-  }
-
-  _drawHandle(ctx, x, y, color) {
-    ctx.save();
-    ctx.fillStyle = '#090d14';
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
   }
 }
