@@ -1,8 +1,9 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
  * Conecta los 7 módulos anatómicos, guías paso a paso en vivo, motores quirúrgicos
- * (CORA/Osteotomía, Simulación Visual, Recorte de Fragmentos, Reducción al Implante,
- * Osteosíntesis estándar y especial escalable con tornillos calibrables),
+ * (Anotaciones y Canal Medular, CORA/Osteotomía, Simulación Visual, Recorte de Fragmentos,
+ * Reducción al Implante, Osteosíntesis estándar y especial escalable con tornillos calibrables),
+ * Solicitud a Casa Comercial (Plan A / Plan B / Biomaterial),
  * unidades globales mm/cm, Ficha de Paciente, fases Pre-Op / Post-Op con Comparativa,
  * modal unificado "Guardar y Exportar Estudio" (PNG / .trauma / PDF),
  * Perfiles IndexedDB, Configuraciones, Candado de capas, Ventana/Nivel PACS,
@@ -47,6 +48,8 @@ import { diaphysisModule } from './modules/diaphysis.js';
 import { ankleModule } from './modules/ankle.js';
 
 // Motores de Planificación Quirúrgica
+import { annotationTools } from './surgery/annotationTools.js';
+import { OrderListManager } from './surgery/orderListManager.js';
 import { coraTools } from './surgery/coraEngine.js';
 import { FragmentManager, FRAGMENT_CUT_TOOL } from './surgery/fragmentEngine.js';
 import { ImplantManager } from './surgery/implantEngine.js';
@@ -260,6 +263,7 @@ function findToolById(toolId) {
   return (
     UNIVERSAL_TOOLS.find((t) => t.id === toolId) ||
     coraTools.find((t) => t.id === toolId) ||
+    annotationTools.find((t) => t.id === toolId) ||
     null
   );
 }
@@ -355,6 +359,7 @@ const dom = {
   phasePostopDot: document.getElementById('phase-postop-dot'),
   openCompareBtn: document.getElementById('open-compare-btn'),
   toggleUnitBtn: document.getElementById('toggle-unit-btn'),
+  openOrderBtn: document.getElementById('open-order-btn'),
   toggleLockBtn: document.getElementById('toggle-lock-btn'),
 
   changeRegionBtn: document.getElementById('change-region-btn'),
@@ -381,6 +386,7 @@ const dom = {
   invertRxBtn: document.getElementById('invert-rx-btn'),
   resetViewBtn: document.getElementById('reset-view-btn'),
 
+  surgeryAnnotBtns: document.querySelectorAll('[data-surgery-annot]'),
   surgeryCoraBtns: document.querySelectorAll('[data-surgery-cora]'),
   surgeryCoraInfoBtns: document.querySelectorAll('[data-surgery-cora-info]'),
   simulateOsteotomyBtn: document.getElementById('btn-simulate-osteotomy'),
@@ -388,6 +394,7 @@ const dom = {
   cutFragmentInfoBtn: document.getElementById('btn-cut-fragment-info'),
   reduceToImplantBtn: document.getElementById('btn-reduce-to-implant'),
   addImplantBtns: document.querySelectorAll('[data-add-implant]'),
+  surgeryOrderListBtn: document.getElementById('btn-surgery-order-list'),
   surgeryStatusBadge: document.getElementById('surgery-status-badge'),
   clearSurgeryBtn: document.getElementById('btn-clear-surgery'),
 
@@ -496,6 +503,21 @@ const exportManager = new ExportManager({
   onStatus: (msg) => setPrompt(msg)
 });
 
+const orderListManager = new OrderListManager({
+  getContext: () => {
+    const region = state.currentRegionId ? getRegionById(state.currentRegionId) : null;
+    return {
+      implants: implantManager.implants || [],
+      measurements: state.measurements || [],
+      patient: patientManager.getPatient(),
+      settings: settingsManager.get(),
+      regionName: region?.name || 'Planificación Traumatológica',
+      isCalibrated: calibration.isCalibrated()
+    };
+  },
+  onStatus: (msg) => setPrompt(msg)
+});
+
 const profilesManager = new ProfilesManager({
   getCurrentState: () => buildCurrentProfileSnapshot(),
   onLoadProfile: (record) => loadProfileIntoWorkspace(record),
@@ -524,7 +546,7 @@ const contextMenu = new MeasurementContextMenu({
     pointEditor.clear();
     renderResultsPanel();
     commitHistoryStep();
-    setPrompt('Medición eliminada.');
+    setPrompt('Elemento eliminado.');
     engine.render();
   }
 });
@@ -1640,6 +1662,9 @@ function highlightActiveToolButton(toolId) {
   dom.surgeryCoraBtns.forEach((btn) => {
     btn.classList.toggle('active', Boolean(toolId) && btn.dataset.surgeryCora === toolId);
   });
+  dom.surgeryAnnotBtns.forEach((btn) => {
+    btn.classList.toggle('active', Boolean(toolId) && btn.dataset.surgeryAnnot === toolId);
+  });
 }
 
 function updateGuideActiveStep(tool, stepIndex) {
@@ -1810,7 +1835,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
   }
 
   if (!state.activeTool) {
-    // En móvil/tablet: preparar pulsación larga sobre cualquier medición para abrir menú de estilo
+    // En móvil/tablet: preparar pulsación larga sobre cualquier medición o anotación
     if (pointerType === 'touch' && state.measurements.length > 0) {
       const targetM = pointEditor.findMeasurementAt(screenPt, state.measurements, engine, 'touch');
       if (targetM) {
@@ -1846,7 +1871,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
         const msg =
           pointEditor.draggingTarget?.type === 'label'
             ? 'Arrastre el cuadro de resultado libremente (puede sacarlo fuera de la radiografía).'
-            : 'Arrastre el punto para afinar la medición. Suelte para fijar la nueva posición.';
+            : 'Arrastre el punto para afinar la posición. Suelte para fijar.';
         setPrompt(msg);
         updateCanvasCursor();
         engine.render();
@@ -1903,7 +1928,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
   const result = computeFormattedResult(tool, state.draftPoints);
   const isCora = tool.id === 'surgery_cora_opening' || tool.id === 'surgery_cora_closing';
 
-  state.measurements.push({
+  const newMeasurement = {
     id: state.nextMeasurementId++,
     tool,
     points: [...state.draftPoints],
@@ -1913,28 +1938,41 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     fontSize: s.defaultFontSize,
     customName: '',
     labelPos: null
-  });
+  };
+
+  state.measurements.push(newMeasurement);
 
   deactivateCurrentTool();
   renderResultsPanel();
   commitHistoryStep();
+  engine.render();
+
+  // Si es Flecha o Nota Libre, abrir de inmediato el editor de texto/estilo
+  if (tool.openStyleOnCreate) {
+    const rect = dom.canvas.getBoundingClientRect();
+    const cx = originalEvent?.clientX ?? rect.left + screenPt.x;
+    const cy = originalEvent?.clientY ?? rect.top + screenPt.y;
+    setPrompt('Escriba el texto de su anotación y ajuste color o tamaño. También puede arrastrarla libremente.');
+    requestAnimationFrame(() => {
+      contextMenu.open(newMeasurement, cx + 10, cy + 10);
+    });
+    return;
+  }
+
   setPrompt(
     isCora
       ? `${tool.shortName}: ${result.displayValue} — Abra "Cirugía" o "Datos" y pulse "⚡ Simular Osteotomía".`
       : `${tool.shortName || tool.name}: ${result.displayValue} — Arrastre puntos/cuadro para afinar.`
   );
-  engine.render();
 }
 
 function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
   const pointerType = originalEvent?.pointerType || 'mouse';
 
-  // Si el dedo se movió más de 10 px, cancelar la pulsación larga y continuar el arrastre normal
   if (state.longPressStartPt && distance(screenPt, state.longPressStartPt) > 10) {
     cancelLongPress();
   }
 
-  // Arrastre de Ventana / Nivel PACS
   if (state.pacsDrag) {
     const dx = screenPt.x - state.pacsDrag.startScreenPt.x;
     const dy = state.pacsDrag.startScreenPt.y - screenPt.y;
@@ -2038,7 +2076,7 @@ function handleCanvasPointerUp() {
       setPrompt(
         type === 'label'
           ? 'Cuadro reubicado. Clic derecho (o mantener pulsado en móvil) para editar estilo.'
-          : 'Medición afinada correctamente.'
+          : 'Posición afinada correctamente.'
       );
     }
     engine.render();
@@ -2144,7 +2182,7 @@ function renderResultsPanel() {
   if (state.measurements.length === 0) {
     dom.resultsList.innerHTML = `
       <div class="results-empty">
-        Aún no hay mediciones trazadas en esta radiografía.
+        Aún no hay mediciones ni anotaciones trazadas en esta radiografía.
       </div>
     `;
     return;
@@ -2181,13 +2219,13 @@ function renderResultsPanel() {
         </span>
         <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
           <button type="button" class="result-info-btn" title="Ver protocolo clínico y bibliografía" style="background:transparent;border:none;color:#38bdf8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">ⓘ</button>
-          <button type="button" class="result-edit-btn" title="Editar nombre, color y grosor" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">✎</button>
-          <button type="button" class="result-delete-btn" title="Eliminar medición">×</button>
+          <button type="button" class="result-edit-btn" title="Editar texto, color, grosor y tamaño" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;">✎</button>
+          <button type="button" class="result-delete-btn" title="Eliminar">×</button>
         </div>
       </div>
       <div class="result-value-row">
         <span class="result-measured">${m.result.displayValue}</span>
-        <span class="result-normal">Normal: ${m.result.normalText}</span>
+        <span class="result-normal">Ref: ${m.result.normalText}</span>
       </div>
       <div class="result-deficit">${m.result.deficitText}</div>
       ${
@@ -2352,7 +2390,7 @@ function bindUIEvents() {
     settingsManager.open();
   });
 
-  // Franja clínica: Pre-Op / Post-Op, Comparar, mm ↔ cm y Candado de capas
+  // Franja clínica: Pre-Op / Post-Op, Comparar, mm ↔ cm, Solicitud Casa Comercial y Candado
   dom.phasePreopBtn?.addEventListener('click', () => switchClinicalPhase('preop'));
   dom.phasePostopBtn?.addEventListener('click', () => switchClinicalPhase('postop'));
 
@@ -2368,6 +2406,14 @@ function bindUIEvents() {
     applyUnitChange(next);
     setPrompt(`Unidad cambiada a ${next === 'cm' ? 'centímetros (cm)' : 'milímetros (mm)'}.`);
   });
+
+  const openOrderModal = () => {
+    dockMenu.close();
+    contextMenu.close();
+    orderListManager.open();
+  };
+  dom.openOrderBtn?.addEventListener('click', openOrderModal);
+  dom.surgeryOrderListBtn?.addEventListener('click', openOrderModal);
 
   dom.toggleLockBtn?.addEventListener('click', toggleMeasurementsLock);
 
@@ -2475,6 +2521,15 @@ function bindUIEvents() {
     commitHistoryStep();
     setPrompt(`Escala calibrada (${calibration.formatMm(res.realMm)}). La línea guía se ocultó automáticamente.`);
     engine.render();
+  });
+
+  // Planificación Quirúrgica: Anotaciones y Canal Medular
+  dom.surgeryAnnotBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const toolId = btn.dataset.surgeryAnnot;
+      const tool = annotationTools.find((t) => t.id === toolId);
+      if (tool) selectTool(tool);
+    });
   });
 
   // Planificación Quirúrgica: CORA Apertura / Cierre
@@ -2619,7 +2674,7 @@ function bindUIEvents() {
     updateCanvasCursor();
     commitHistoryStep();
     syncActivePhaseSnapshot(false);
-    setPrompt('Mediciones, fragmentos e implantes limpiados. La radiografía y su escala se conservan.');
+    setPrompt('Mediciones, anotaciones, fragmentos e implantes limpiados. La radiografía y su escala se conservan.');
     engine.render();
   });
 
@@ -2651,6 +2706,10 @@ function bindUIEvents() {
     }
 
     if (e.key === 'Escape') {
+      if (orderListManager.isOpen()) {
+        orderListManager.close();
+        return;
+      }
       if (exportManager.isOpen()) {
         exportManager.close();
         return;
@@ -2719,17 +2778,6 @@ function bindUIEvents() {
 }
 
 /* ============================================================
-   REGISTRO OFFLINE (PWA SERVICE WORKER)
-   ============================================================ */
-function registerOfflineServiceWorker() {
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
-}
-
-/* ============================================================
    INICIALIZACIÓN
    ============================================================ */
 injectBrandLogos();
@@ -2744,4 +2792,3 @@ bindUIEvents();
 updateCalibrationBadge();
 updateSurgeryStatusBadge();
 playSplashIntro();
-registerOfflineServiceWorker();
