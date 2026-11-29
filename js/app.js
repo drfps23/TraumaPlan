@@ -1,7 +1,8 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
  * Conecta los 7 módulos anatómicos completos, fichas clínicas con técnica y bibliografía,
- * motores quirúrgicos (CORA/Osteotomía, Recorte de Fragmentos y Osteosíntesis),
+ * guía paso a paso en vivo, motores quirúrgicos (CORA/Osteotomía, Simulación Visual de
+ * Osteotomía, Recorte de Fragmentos y Osteosíntesis con tornillos calibrables),
  * visor a pantalla completa, carrusel izquierdo, 32 colores y menú contextual.
  */
 
@@ -40,6 +41,10 @@ import { ankleModule } from './modules/ankle.js';
 import { coraTools } from './surgery/coraEngine.js';
 import { FragmentManager } from './surgery/fragmentEngine.js';
 import { ImplantManager } from './surgery/implantEngine.js';
+import {
+  findLatestCoraMeasurement,
+  simulateOsteotomyFromCora
+} from './surgery/osteotomySim.js';
 
 const MODULE_REGISTRY = {
   shoulder: shoulderModule,
@@ -278,6 +283,7 @@ const dom = {
   // Controles de Planificación Quirúrgica
   surgeryCoraBtns: document.querySelectorAll('[data-surgery-cora]'),
   surgeryCoraInfoBtns: document.querySelectorAll('[data-surgery-cora-info]'),
+  simulateOsteotomyBtn: document.getElementById('btn-simulate-osteotomy'),
   cutFragmentBtn: document.getElementById('btn-cut-fragment'),
   addImplantBtns: document.querySelectorAll('[data-add-implant]'),
   surgeryStatusBadge: document.getElementById('surgery-status-badge'),
@@ -293,6 +299,7 @@ const dom = {
   guideTitle: document.getElementById('guide-title'),
   closeGuideBtn: document.getElementById('close-guide-btn'),
   guideDiagram: document.getElementById('guide-diagram'),
+  guideActiveStep: document.getElementById('guide-active-step'),
   guideInstruction: document.getElementById('guide-instruction'),
 
   toolPromptText: document.getElementById('tool-prompt-text'),
@@ -639,10 +646,22 @@ function highlightActiveToolButton(toolId) {
   });
 }
 
+function updateGuideActiveStep(tool, stepIndex) {
+  if (!dom.guideActiveStep || !tool) return;
+  const total = tool.pointsRequired || 0;
+  const idx = Math.min(Math.max(0, stepIndex), Math.max(0, total - 1));
+  const stepText =
+    tool.promptSteps?.[idx] ||
+    `Paso ${idx + 1}/${total}: Marque el siguiente punto anatómico.`;
+  dom.guideActiveStep.textContent = stepText;
+}
+
 function showGuide(tool) {
   const g = getClinicalGuide(tool);
   dom.guideTitle.textContent = g.shortTitle;
   dom.guideDiagram.innerHTML = g.guideSvg || '';
+  updateGuideActiveStep(tool, 0);
+
   dom.guideInstruction.innerHTML = `
     ${g.fullName && g.fullName !== g.shortTitle ? `<strong style="color:#e2e8f0;display:block;margin-bottom:3px;">${g.fullName}</strong>` : ''}
     <span style="display:block;">${tool.guideText || g.normalRange}</span>
@@ -664,6 +683,36 @@ function showGuide(tool) {
 
 function hideGuide() {
   dom.measurementGuide.classList.add('hidden');
+}
+
+function runOsteotomySimulation(targetMeasurement = null) {
+  if (!engine.hasImage()) {
+    dockMenu.close();
+    setPrompt('Cargue primero una radiografía local para simular la osteotomía.');
+    return;
+  }
+
+  const coraM = targetMeasurement || findLatestCoraMeasurement(state.measurements);
+  if (!coraM) {
+    dockMenu.open('surgery');
+    setPrompt('Primero trace una medición CORA · Apertura o CORA · Cierre para simular la osteotomía.');
+    return;
+  }
+
+  deactivateCurrentTool();
+  calibration.cancel();
+  dom.startCalibBtn.classList.remove('active');
+  if (dom.cutFragmentBtn) dom.cutFragmentBtn.classList.remove('active');
+  implantManager.deselect();
+  pointEditor.clear();
+  contextMenu.close();
+  clinicalGuideModal.close();
+  dockMenu.close();
+
+  const res = simulateOsteotomyFromCora(coraM, engine, fragmentManager);
+  if (!res.ok) {
+    setPrompt(res.message);
+  }
 }
 
 function updateSurgeryStatusBadge() {
@@ -765,7 +814,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // 3b. Plantillas de osteosíntesis
+    // 3b. Plantillas de osteosíntesis y puntas de tornillos calibrables
     const startedImplantDrag = implantManager.tryStartDrag(
       screenPt,
       imgPt,
@@ -780,7 +829,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       return;
     }
 
-    // 3c. Fragmentos óseos recortados
+    // 3c. Fragmentos óseos recortados y simulaciones de osteotomía
     const startedFragDrag = fragmentManager.tryStartDrag(
       screenPt,
       imgPt,
@@ -805,6 +854,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
 
   if (count < tool.pointsRequired) {
     const nextStep = tool.promptSteps?.[count] || `Paso ${count + 1}/${tool.pointsRequired}: Marque el siguiente punto.`;
+    updateGuideActiveStep(tool, count);
     setPrompt(nextStep);
     engine.render();
     return;
@@ -813,6 +863,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
   // Medición completada
   const assignedColor = getNextMeasurementColor(state.colorCounter++);
   const result = tool.calculate(state.draftPoints, calibration);
+  const isCora = tool.id === 'surgery_cora_opening' || tool.id === 'surgery_cora_closing';
 
   state.measurements.push({
     id: state.nextMeasurementId++,
@@ -828,7 +879,11 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
 
   deactivateCurrentTool();
   renderResultsPanel();
-  setPrompt(`${tool.shortName || tool.name}: ${result.displayValue} — Arrastre puntos/cuadro o abra "Datos".`);
+  setPrompt(
+    isCora
+      ? `${tool.shortName}: ${result.displayValue} — Abra "Cirugía" o "Datos" y pulse "⚡ Simular Osteotomía" para ver la corrección.`
+      : `${tool.shortName || tool.name}: ${result.displayValue} — Arrastre puntos/cuadro o abra "Datos".`
+  );
   engine.render();
 }
 
@@ -941,7 +996,7 @@ function handleCanvasContextMenu(screenPt, clientX, clientY) {
    5. RENDERIZADO DE CAPAS EN EL CANVAS
    ============================================================ */
 function renderAllOverlays(ctx, eng) {
-  // 1. Fragmentos óseos recortados (sobre la radiografía base)
+  // 1. Fragmentos óseos recortados y simulaciones de osteotomía
   fragmentManager.draw(ctx, eng, calibration);
 
   // 2. Línea de calibración
@@ -954,7 +1009,7 @@ function renderAllOverlays(ctx, eng) {
     }
   });
 
-  // 4. Plantillas paramétricas de osteosíntesis
+  // 4. Plantillas paramétricas de osteosíntesis y tornillos calibrables
   implantManager.draw(ctx, eng, calibration);
 
   // 5. Trazo en borrador de herramienta activa
@@ -996,7 +1051,7 @@ function renderAllOverlays(ctx, eng) {
 }
 
 /* ============================================================
-   6. PANEL DE RESULTADOS (SIGLA + PROTOCOLO ⓘ + EDICIÓN ✎)
+   6. PANEL DE RESULTADOS (SIGLA + PROTOCOLO ⓘ + EDICIÓN ✎ + SIMULAR CORA)
    ============================================================ */
 function recalculateAllMeasurements() {
   state.measurements.forEach((m) => {
@@ -1035,6 +1090,7 @@ function renderResultsPanel() {
     const displayName = m.customName || guide.shortTitle;
     const subtitle = guide.fullName !== guide.shortTitle ? guide.fullName : '';
     const dotColor = m.color || '#38bdf8';
+    const isCora = m.tool.id === 'surgery_cora_opening' || m.tool.id === 'surgery_cora_closing';
 
     card.className = `result-card ${statusClass}`;
     card.innerHTML = `
@@ -1057,6 +1113,11 @@ function renderResultsPanel() {
         <span class="result-normal">Normal: ${m.result.normalText}</span>
       </div>
       <div class="result-deficit">${m.result.deficitText}</div>
+      ${
+        isCora
+          ? `<button type="button" class="result-sim-btn" style="margin-top:7px;width:100%;padding:5px 8px;border-radius:6px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:11.5px;font-weight:700;cursor:pointer;">⚡ Simular Osteotomía visualmente</button>`
+          : ''
+      }
     `;
 
     card.querySelector('.result-info-btn').addEventListener('click', (e) => {
@@ -1077,6 +1138,13 @@ function renderResultsPanel() {
       renderResultsPanel();
       engine.render();
     });
+
+    if (isCora) {
+      card.querySelector('.result-sim-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        runOsteotomySimulation(m);
+      });
+    }
 
     dom.resultsList.appendChild(card);
   });
@@ -1227,6 +1295,13 @@ function bindUIEvents() {
     });
   });
 
+  // Planificación Quirúrgica: Simular Osteotomía visualmente desde CORA
+  if (dom.simulateOsteotomyBtn) {
+    dom.simulateOsteotomyBtn.addEventListener('click', () => {
+      runOsteotomySimulation(null);
+    });
+  }
+
   // Planificación Quirúrgica: Recortar Fragmento
   if (dom.cutFragmentBtn) {
     dom.cutFragmentBtn.addEventListener('click', () => {
@@ -1351,6 +1426,9 @@ function bindUIEvents() {
     if (state.draftPoints.length > 0) {
       state.draftPoints.pop();
       const idx = state.draftPoints.length;
+      if (state.activeTool) {
+        updateGuideActiveStep(state.activeTool, idx);
+      }
       setPrompt(state.activeTool?.promptSteps?.[idx] || 'Punto deshecho. Continúe marcando.');
       engine.render();
       return;
