@@ -1,7 +1,8 @@
 /**
  * TraumaPlan — Catálogo Paramétrico de Osteosíntesis (Frente y Perfil)
- * Incluye placas (LCP, T, L, DVR Radio Distal, PHILOS, Condilar/LISS), tornillos
- * (cortical y esponjoso rosca parcial/completa), clavos (tibia, fémur estándar
+ * Incluye placas (LCP, T, L, DVR Radio Distal, PHILOS, Condilar/LISS),
+ * especiales (Clavícula en S, Placa Gancho, DHS 135°, Banda de Tensión/Obenque),
+ * tornillos (cortical y esponjoso rosca parcial/completa), clavos (tibia, fémur estándar
  * tipo Expert LFN, cefalomedular 1 o 2 tornillos) y fijador externo monolateral.
  */
 
@@ -11,6 +12,12 @@ import {
   getScrewEndpointsLocal,
   isScrewVisibleInView
 } from './screwConfig.js';
+import {
+  SPECIAL_IMPLANT_TYPES,
+  createSpecialImplantDefaults,
+  getSpecialDimensionsMm,
+  drawSpecialImplantGeometry
+} from './specialImplants.js';
 
 export const PLATE_SYSTEMS = PLATE_SYSTEM_SPECS;
 export const SCREW_DIAMETERS = [2.4, 2.7, 3.5, 4.5, 6.5, 7.3];
@@ -40,6 +47,10 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
    CREACIÓN DE CONFIGURACIÓN INICIAL POR TIPO DE IMPLANTE
    ============================================================ */
 export function createImplantDefaults(type) {
+  if (SPECIAL_IMPLANT_TYPES.has(type)) {
+    return createSpecialImplantDefaults(type);
+  }
+
   const base = {
     type,
     viewMode: 'front', // 'front' (AP / de frente) | 'profile' (Perfil / de canto)
@@ -84,6 +95,10 @@ export function createImplantDefaults(type) {
    DIMENSIONES REALES EN MILÍMETROS (PARA HIT-TEST Y ESCALA)
    ============================================================ */
 export function getImplantDimensionsMm(imp) {
+  if (SPECIAL_IMPLANT_TYPES.has(imp.type)) {
+    return getSpecialDimensionsMm(imp);
+  }
+
   const isProfile = imp.viewMode === 'profile';
 
   if (imp.type === 'lcp_straight') {
@@ -200,7 +215,6 @@ function drawPlateProfile(ctx, imp, dims, strokeMm) {
   const hasFlare = imp.type !== 'lcp_straight';
   const headZone = hasFlare ? (dims.headHeightMm || 26) : 0;
 
-  // Perfil lateral / de canto de la placa (con curva anatómica volar en DVR o metafisaria en PHILOS/LISS)
   ctx.beginPath();
   if (hasFlare) {
     const flareX = imp.type === 'plate_dvr' ? thick * 1.65 : thick * 0.78;
@@ -223,7 +237,6 @@ function drawPlateProfile(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Marcas transversales de los orificios diafisarios vistos de perfil
   const startY = -halfL + (hasFlare ? headZone + spec.marginMm : spec.marginMm);
   ctx.strokeStyle = '#e0f2fe';
   ctx.lineWidth = strokeMm * 1.05;
@@ -269,7 +282,6 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
 
-  // Silueta anatómica de placa volar DVR (borde distal oblicuo siguiendo inclinación radial / línea watershed)
   ctx.beginPath();
   ctx.moveTo(-halfHeadW + 2.5, -halfL);
   ctx.quadraticCurveTo(0, -halfL + 1.8, halfHeadW - 2.0, -halfL + 4.8);
@@ -290,7 +302,6 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Doble fila distal de orificios de ángulo variable (4 fila distal + 3 fila proximal)
   const rHole = Math.max(1.3, spec.holeR * 0.85);
   const distalRow = [
     [-7.8, -halfL + 4.2],
@@ -324,7 +335,6 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
     ctx.stroke();
   });
 
-  // Orificios del vástago radial (el primero oblongo para deslizamiento/altura)
   const startY = neckY + spec.marginMm;
   for (let i = 0; i < imp.holes; i++) {
     const y = startY + i * spec.pitchMm;
@@ -466,7 +476,6 @@ function drawPhilosFront(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Filas A–E (9 orificios bloqueados cefálicos y de soporte del calcar)
   const headHoles = [
     [-4.5, -halfL + 8], [4.5, -halfL + 8],
     [-7.5, -halfL + 16], [0, -halfL + 16], [7.5, -halfL + 16],
@@ -629,8 +638,6 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
   const isTibia = imp.type === 'nail_tibia';
 
   const bendY = -halfL + L * (isTibia ? 0.22 : 0.16);
-  // En AP: tibia es recta; fémur tiene leve ángulo lateral de entrada trocantérica (5°)
-  // En Perfil: tibia tiene curva de Herzog proximal; fémur tiene arco anterior fisiológico
   const proxOffsetX = isTibia
     ? (isProfile ? d * 0.75 : 0)
     : (isProfile ? 0 : -d * 0.32);
@@ -659,7 +666,6 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Orificios estructurales del clavo
   const lockR = Math.max(1.8, d * 0.24);
   const drawHole = (x, y, oval = false, angleRad = 0) => {
     ctx.save();
@@ -690,7 +696,6 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
     drawHole(0, halfL - Math.min(33, L * 0.11), false);
     drawHole(0, halfL - Math.min(22, L * 0.075), false);
   } else {
-    // Clavo Femoral Estándar (Expert LFN): oblicuo 120° proximal + transverso proximal + 2 ML y 1 AP distales
     drawHole(isProfile ? 0 : proxOffsetX * 0.45, -halfL + Math.min(36, L * 0.11), true, isProfile ? 0 : 0.52);
     drawHole(isProfile ? 0 : proxOffsetX * 0.15, -halfL + Math.min(54, L * 0.16), true);
     drawHole(0, halfL - Math.min(48, L * 0.14), false);
@@ -724,7 +729,6 @@ function drawCephalomedullaryNail(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Orificio de bloqueo distal estructural
   const lockR = Math.max(1.8, d * 0.24);
   ctx.beginPath();
   ctx.ellipse(0, halfL - Math.min(34, L * 0.14), lockR, lockR * 1.4, 0, 0, Math.PI * 2);
@@ -746,7 +750,6 @@ function drawExternalFixator(ctx, imp, dims, strokeMm) {
   const isProfile = imp.viewMode === 'profile';
   const barX = isProfile ? 0 : -28;
 
-  // Barra longitudinal de carbono/aluminio
   drawRoundedRectPath(ctx, barX - barW / 2, -halfL, barW, L, barW * 0.45);
   ctx.fillStyle = 'rgba(52, 211, 153, 0.26)';
   ctx.fill();
@@ -754,7 +757,6 @@ function drawExternalFixator(ctx, imp, dims, strokeMm) {
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  // Clamps sobre la barra en la posición de cada pin
   const ys = (imp.screws && imp.screws.length > 0)
     ? imp.screws.map((s) => s.originY)
     : (() => {
@@ -782,7 +784,6 @@ function drawExternalFixator(ctx, imp, dims, strokeMm) {
    ============================================================ */
 export function shouldRenderScrew(imp, screw) {
   if (!screw) return false;
-  // Pines de fijador y tornillos cefálicos siempre pertenecen al montaje (se encienden/apagan individualmente)
   if (screw.role === 'schanz_pin' || screw.role === 'cephalic') {
     return true;
   }
@@ -803,7 +804,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
     const isSel = screw.id === selectedScrewId;
     const isHov = screw.id === hoveredScrewId;
 
-    // 1. Orificio apagado por el cirujano -> mostrar marcador discreto si el implante está seleccionado
     if (!screw.active) {
       if (isImplantSelected && visibleLongitudinal) {
         ctx.save();
@@ -820,9 +820,7 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
       return;
     }
 
-    // 2. Vista ortogonal (tornillo visto de punta / axial en la otra proyección)
     if (!visibleLongitudinal) {
-      // En placas vistas de frente los orificios ya están en el cuerpo; solo dibujamos sección axial en clavos y fijador
       if (isNail || imp.type === 'ext_fixator') {
         const axialX = 0;
         const axialY = screw.originY;
@@ -840,7 +838,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
       return;
     }
 
-    // 3. Vista longitudinal: dibujar tornillo con cabeza, cuerpo, rosca y punta editable
     const { start, tip, angleRad } = getScrewEndpointsLocal(screw);
     const d = screw.diameterMm || 3.5;
     const bodyW = Math.max(d * 0.68, strokeMm * 2.1);
@@ -850,7 +847,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
     ctx.translate(start.x, start.y);
     ctx.rotate(angleRad);
 
-    // Cabeza del tornillo (no en pines de Schanz porque nacen del clamp)
     if (screw.role !== 'schanz_pin') {
       const headW = Math.min(d * 0.75, 4.5);
       const headH = Math.max(d * 1.35, bodyW * 1.45);
@@ -862,7 +858,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
       ctx.stroke();
     }
 
-    // Cuerpo del tornillo + punta cónica
     const tipH = Math.min(d * 0.9, screw.lengthMm * 0.22);
     const shaftEnd = Math.max(2, screw.lengthMm - tipH);
     const halfBody = bodyW / 2;
@@ -881,7 +876,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
     ctx.lineWidth = strokeMm * (isSel || isHov ? 1.55 : 1.15);
     ctx.stroke();
 
-    // Rosca esquemática (parcial distal en cefálico y Schanz; completa en tornillos de placa/bloqueo)
     const partialThread = screw.role === 'cephalic' || screw.role === 'schanz_pin';
     const threadStart = partialThread ? Math.max(4, shaftEnd - Math.min(28, screw.lengthMm * 0.35)) : 3.5;
     const step = Math.max(1.8, d * 0.55);
@@ -896,7 +890,6 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
 
     ctx.restore();
 
-    // Tirador interactivo en la punta del tornillo cuando el implante está seleccionado
     if (isImplantSelected) {
       const tipR = Math.max(strokeMm * (isSel || isHov ? 4.4 : 3.2), 1.8);
       ctx.save();
@@ -916,6 +909,11 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
    DESPACHADOR PRINCIPAL DE DIBUJO DEL CUERPO DEL IMPLANTE
    ============================================================ */
 export function drawImplantGeometry(ctx, imp, dims, strokeMm) {
+  if (SPECIAL_IMPLANT_TYPES.has(imp.type)) {
+    drawSpecialImplantGeometry(ctx, imp, dims, strokeMm);
+    return;
+  }
+
   const isPlate =
     imp.type === 'lcp_straight' ||
     imp.type === 'lcp_t' ||
