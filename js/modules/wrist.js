@@ -394,3 +394,56 @@ export const wristModule = {
       requiresCalibration: false,
       pointLabels: ['Esc1', 'Esc2', 'Sem1', 'Sem2'],
       promptSteps: [
+        'Paso 1/4: Marque el polo proximal del escafoides (tangente volar).',
+        'Paso 2/4: Marque el polo distal del escafoides (define el eje del escafoides).',
+        'Paso 3/4: Marque el punto proximal del eje del semilunar.',
+        'Paso 4/4: Marque el punto distal del eje del semilunar.'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="78" cy="48" rx="18" ry="10" transform="rotate(-48 78 48)" stroke="#38bdf8" stroke-width="1.8" fill="rgba(56,189,248,0.08)"/>
+          <path d="M98 34 C112 38, 112 58, 98 62 C104 52, 104 44, 98 34 Z" stroke="#f59e0b" stroke-width="1.8" fill="rgba(245,158,11,0.1)"/>
+          <line x1="62" y1="68" x2="96" y2="26" stroke="#38bdf8" stroke-width="2"/>
+          <line x1="102" y1="74" x2="102" y2="20" stroke="#f59e0b" stroke-width="2"/>
+          <text x="20" y="74" fill="#38bdf8" font-size="9">Eje Escafoides</text>
+          <text x="112" y="26" fill="#f59e0b" font-size="9">Eje Semilunar</text>
+        </svg>
+      `,
+      guideText: 'Ángulo entre el eje del escafoides y el eje del semilunar en perfil estricto. Normal: 30°–60° (>60° sugiere DISI).',
+      calculate(points) {
+        const [p1, p2, p3, p4] = points;
+        const { acute } = angleBetweenLines(p1, p2, p3, p4);
+
+        const evalRes = evaluateClinicalRange(acute, {
+          min: 30,
+          max: 60,
+          ideal: 47,
+          unit: '°',
+          mildMargin: 10,
+          normalLabel: '30° a 60° (ideal 47°)',
+          lowText: 'Disminución escafolunar (valorar VISI)',
+          highText: 'Aumento escafolunar (valorar DISI / lesión SL)'
+        });
+
+        return {
+          value: acute,
+          displayValue: `${acute.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2, p3, p4] = m.points;
+        const color = getStatusColor(m.result.status);
+        drawExtendedAxis(ctx, engine, p1, p2, 35, { color: '#38bdf8', width: 2, dashed: false });
+        drawExtendedAxis(ctx, engine, p3, p4, 35, { color, width: 2, dashed: false });
+        drawPoint(ctx, engine, p1, '#38bdf8', 'E1');
+        drawPoint(ctx, engine, p2, '#38bdf8', 'E2');
+        drawPoint(ctx, engine, p3, color, 'S1');
+        drawPoint(ctx, engine, p4, color, 'S2');
+        drawLabelPill(ctx, engine, midpoint(p2, p4), `Escafolunar: ${m.result.displayValue}`, color, -18);
+      }
+    }
+  ]
+};
