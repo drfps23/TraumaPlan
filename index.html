@@ -203,27 +203,101 @@
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">Herramientas de corrección angular, reducción de fragmentos y plantillas paramétricas de osteosíntesis.</p>
+            <p class="pane-desc">Localización de CORA y osteotomías de Paley, recorte interactivo de fragmentos y plantillas escalables de osteosíntesis.</p>
+
             <div id="surgical-tools-list" class="tools-list">
-              <button class="tool-btn tool-upcoming" data-tool="cora" disabled>
-                <span class="tool-icon">📐</span>
-                <span class="tool-label">CORA / Osteotomía</span>
-                <span class="soon-tag">Pronto</span>
-              </button>
-              <button class="tool-btn tool-upcoming" data-tool="fragment" disabled>
+              <!-- Bloque 1: CORA y Osteotomías -->
+              <div style="margin:2px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                CORA y Osteotomías (Paley)
+              </div>
+
+              <div style="display:flex;align-items:stretch;gap:5px;">
+                <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_opening" style="flex:1;min-width:0;">
+                  <span class="tool-icon">📐</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Apertura</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de apertura (Opening Wedge)</span>
+                  </span>
+                </button>
+                <button type="button" data-surgery-cora-info="surgery_cora_opening" title="Ver protocolo de CORA Apertura" aria-label="Protocolo CORA Apertura" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+              </div>
+
+              <div style="display:flex;align-items:stretch;gap:5px;">
+                <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_closing" style="flex:1;min-width:0;">
+                  <span class="tool-icon">📐</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Cierre</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de resección (Closing Wedge)</span>
+                  </span>
+                </button>
+                <button type="button" data-surgery-cora-info="surgery_cora_closing" title="Ver protocolo de CORA Cierre" aria-label="Protocolo CORA Cierre" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+              </div>
+
+              <!-- Bloque 2: Recorte y Reducción de Fragmentos -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Reducción de Fragmentos
+              </div>
+
+              <button type="button" id="btn-cut-fragment" class="tool-btn">
                 <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
                   <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                     <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                     <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                   </svg>
                 </span>
-                <span class="tool-label">Recortar Fragmento</span>
-                <span class="soon-tag">Pronto</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Trasladar y rotar sobre bisagra</span>
+                </span>
               </button>
-              <button class="tool-btn tool-upcoming" data-tool="implant" disabled>
+
+              <!-- Bloque 3: Plantillas de Osteosíntesis -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Plantillas de Osteosíntesis (mm)
+              </div>
+
+              <button type="button" class="tool-btn" data-add-implant="lcp_straight">
                 <span class="tool-icon">🔩</span>
-                <span class="tool-label">Osteosíntesis</span>
-                <span class="soon-tag">Pronto</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · 4–14 orif.</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="lcp_t">
+                <span class="tool-icon">🔩</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en T (LCP-T)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Periarticular con espejo izq/der</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="screw">
+                <span class="tool-icon">🪛</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical / Esp.</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ø2.4 a Ø7.3 mm · 12–130 mm</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="im_nail">
+                <span class="tool-icon">📍</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Endomedular</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ø8 a Ø14 mm · 180–440 mm</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <div id="surgery-status-badge" class="status-badge status-ok hidden" style="margin-top:8px;">
+                0 fragmentos · 0 implantes
+              </div>
+
+              <button type="button" id="btn-clear-surgery" class="btn btn-danger-ghost btn-sm hidden" style="width:100%;margin-top:4px;">
+                Limpiar fragmentos e implantes
               </button>
             </div>
           </div>
