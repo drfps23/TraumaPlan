@@ -37,7 +37,7 @@
 
         <h4>4. Plantillas de Implantes y Propiedad Intelectual</h4>
         <p>
-          Las representaciones de placas, tornillos y clavos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
+          Las representaciones de placas, tornillos, clavos y fijadores externos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
         </p>
 
         <h4>5. Aceptación de Términos</h4>
@@ -203,7 +203,7 @@
 
           <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
           <div class="dock-pane hidden" data-dock-pane="surgery">
-            <p class="pane-desc">Localización de CORA y osteotomías de Paley, recorte interactivo de fragmentos y plantillas escalables de osteosíntesis.</p>
+            <p class="pane-desc">CORA y osteotomías de Paley, recorte de fragmentos y plantillas de osteosíntesis con vista Frente/Perfil, espejo y simulación de tornillos.</p>
 
             <div id="surgical-tools-list" class="tools-list">
               <!-- Bloque 1: CORA y Osteotomías -->
@@ -251,16 +251,16 @@
                 </span>
               </button>
 
-              <!-- Bloque 3: Plantillas de Osteosíntesis -->
+              <!-- Bloque 3: Placas Bloqueadas (Frente / Perfil + Doble Placa) -->
               <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                Plantillas de Osteosíntesis (mm)
+                Placas Bloqueadas (Frente / Perfil)
               </div>
 
               <button type="button" class="tool-btn" data-add-implant="lcp_straight">
                 <span class="tool-icon">🔩</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · 4–14 orif.</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
@@ -269,25 +269,112 @@
                 <span class="tool-icon">🔩</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
                   <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en T (LCP-T)</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Periarticular con espejo izq/der</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Radio distal / tibia · Frente/Perfil + Espejo</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
 
-              <button type="button" class="tool-btn" data-add-implant="screw">
+              <button type="button" class="tool-btn" data-add-implant="lcp_l">
+                <span class="tool-icon">🔩</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en L (LCP-L)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Soporte medial/lateral · Frente/Perfil + Espejo</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="plate_philos">
+                <span class="tool-icon">🦴</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Húmero Prox. (PHILOS)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cabeza anatómica 9 orif. · Frente/Perfil</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="plate_liss">
+                <span class="tool-icon">🦴</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar / LISS</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Fémur distal / tibia prox. · Frente/Perfil</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <!-- Bloque 4: Tornillos -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Tornillos (Cortical y Esponjoso)
+              </div>
+
+              <button type="button" class="tool-btn" data-add-implant="screw_cortical">
                 <span class="tool-icon">🪛</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical / Esp.</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ø2.4 a Ø7.3 mm · 12–130 mm</span>
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rosca completa · Ø2.4–7.3 mm · Lat/Axial</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
 
-              <button type="button" class="tool-btn" data-add-implant="im_nail">
+              <button type="button" class="tool-btn" data-add-implant="screw_cancellous_partial">
+                <span class="tool-icon">🪛</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Parcial</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Compresión interfragmentaria · Ø2.4–7.3 mm</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="screw_cancellous_full">
+                <span class="tool-icon">🪛</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Completa</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Posición y sostén metafisario · Ø2.4–7.3 mm</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <!-- Bloque 5: Clavos Endomedulares -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Clavos Endomedulares (AP / Perfil)
+              </div>
+
+              <button type="button" class="tool-btn" data-add-implant="nail_tibia">
                 <span class="tool-icon">📍</span>
                 <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Endomedular</span>
-                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ø8 a Ø14 mm · 180–440 mm</span>
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo de Tibia</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto en AP / Curva Herzog en Perfil + Bloq.</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="nail_femur_std">
+                <span class="tool-icon">📍</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Estándar</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1ª Gen (libre) o 2ª Gen (Bloqueos) · AP/Perfil</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <button type="button" class="tool-btn" data-add-implant="nail_cephalomedullary">
+                <span class="tool-icon">📍</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Cefalomedular (3ª/4ª)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos · AP/Perfil + Espejo</span>
+                </span>
+                <span class="soon-tag">mm</span>
+              </button>
+
+              <!-- Bloque 6: Fijación Externa -->
+              <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                Fijación Externa
+              </div>
+
+              <button type="button" class="tool-btn" data-add-implant="ext_fixator">
+                <span class="tool-icon">🔧</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Monolateral</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz · Frente/Perfil</span>
                 </span>
                 <span class="soon-tag">mm</span>
               </button>
