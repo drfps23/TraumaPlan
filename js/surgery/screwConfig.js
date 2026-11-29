@@ -3,6 +3,7 @@
  * Define posiciones de orificios, trayectorias anatómicas reales, longitudes iniciales en mm
  * y rangos de ángulo variable para cada sistema de osteosíntesis:
  * - Placas: LCP Recta, LCP-T, LCP-L, DVR (Radio Distal), PHILOS (Húmero Prox.), LISS (Condilar)
+ * - Especiales: Clavícula en S, Placa Gancho, DHS (135°), Banda de Tensión / Obenque
  * - Clavos: Tibia (AP/Perfil), Femoral Estándar (120° TM->tm + transverso + distales), Cefalomedular
  * - Fijador Externo Monolateral (pines de Schanz individuales)
  *
@@ -11,6 +12,7 @@
  */
 
 import { DEG, RAD } from '../core/geometry.js';
+import { SPECIAL_IMPLANT_TYPES, buildSpecialImplantScrews } from './specialImplants.js';
 
 export const PLATE_SYSTEM_SPECS = [
   { system: 2.4, widthMm: 7.5, pitchMm: 8.5, holeR: 1.5, marginMm: 5.5, thicknessMm: 2.2, defaultShaftScrewMm: 16 },
@@ -28,8 +30,7 @@ function clamp(val, min, max) {
 }
 
 function normalizeAngleDiff(deg) {
-  let d = ((deg + 180) % 360 + 360) % 360 - 180;
-  return d;
+  return ((deg + 180) % 360 + 360) % 360 - 180;
 }
 
 /**
@@ -39,6 +40,10 @@ function normalizeAngleDiff(deg) {
 export function buildImplantScrews(imp, dims, previousScrews = []) {
   const prevMap = new Map();
   (previousScrews || []).forEach((s) => prevMap.set(s.id, s));
+
+  if (SPECIAL_IMPLANT_TYPES.has(imp.type)) {
+    return buildSpecialImplantScrews(imp, dims, prevMap);
+  }
 
   const mergePrev = (def) => {
     const prev = prevMap.get(def.id);
@@ -66,8 +71,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const headH = dims.headHeightMm || 22;
     const halfT = spec.thicknessMm / 2;
 
-    // Fila distal (soporte subcondral volar/central, justo proximal a línea watershed)
-    // En perfil lateral, la placa se apoya en cortical volar (x=0) y los tornillos van a dorsal (-x = 180°)
     screws.push(
       mergePrev({
         id: 'dvr_dist_1',
@@ -103,7 +106,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         active: true,
         color: '#38bdf8'
       }),
-      // Fila proximal (abanico ascendente hacia cortical subcondral dorsal — cruzado con fila distal)
       mergePrev({
         id: 'dvr_prox_1',
         label: 'Fila Proximal (Soporte Dorsal 1)',
@@ -140,7 +142,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       })
     );
 
-    // Orificios diafisarios del radio (cortos, ~14 mm bicorticales)
     const startY = -halfL + headH + spec.marginMm;
     for (let i = 0; i < imp.holes; i++) {
       const y = startY + i * spec.pitchMm;
@@ -175,8 +176,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const headH = dims.headHeightMm || 42;
     const halfT = spec.thicknessMm / 2;
 
-    // Disposición real PHILOS en perfil lateral de la placa (= vista AP del hombro):
-    // Filas A–C divergen/convergen en cabeza humeral; Filas D–E ascienden al calcar inferomedial.
     const philosRows = [
       { id: 'philos_A', label: 'Fila A (Cefálico Sup.)', y: -halfL + 8, ang: 174, len: 42, col: '#fbbf24' },
       { id: 'philos_B', label: 'Fila B (Cefálico Central)', y: -halfL + 15.5, ang: 180, len: 46, col: '#fbbf24' },
@@ -241,7 +240,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const headH = dims.headHeightMm || 48;
     const halfT = spec.thicknessMm / 2;
 
-    // Tornillos condilares paralelos a la línea articular + leve convergencia metafisaria
     const condylarRows = [
       { id: 'liss_A', label: 'Condilar A (Articular)', y: -halfL + 10, ang: 180, len: 68, col: '#38bdf8' },
       { id: 'liss_B', label: 'Condilar B (Subcondral)', y: -halfL + 19, ang: 178, len: 72, col: '#38bdf8' },
@@ -384,8 +382,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const proxLatX = -Math.max(16, d * 1.45);
     const distLatX = -Math.max(20, d * 1.9);
 
-    // 1. Bloqueo proximal oblicuo 120° anterógrado: Trocánter mayor (-x, -y) -> Trocánter menor (+x, +y)
-    // Ángulo +30° en canvas (+x derecha, +y abajo) = exactamente 120° respecto al eje proximal del clavo
     screws.push(
       mergePrev({
         id: 'fem_prox_oblique120',
@@ -404,7 +400,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         active: true,
         color: '#34d399'
       }),
-      // 2. Bloqueo proximal transverso (estático/dinámico): Cortical lateral -> Trocánter menor
       mergePrev({
         id: 'fem_prox_trans',
         label: 'Prox. Transverso (Cort. Lat. → Troc. Menor)',
@@ -422,7 +417,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         active: true,
         color: '#fbbf24'
       }),
-      // 3. Bloqueo distal ML superior (Lateromedial)
       mergePrev({
         id: 'fem_dist_ml1',
         label: 'Distal ML 1 (Transverso)',
@@ -440,7 +434,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         active: true,
         color: '#38bdf8'
       }),
-      // 4. Bloqueo distal ML inferior (Lateromedial)
       mergePrev({
         id: 'fem_dist_ml2',
         label: 'Distal ML 2 (Transverso)',
@@ -458,7 +451,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         active: true,
         color: '#38bdf8'
       }),
-      // 5. Bloqueo distal oblicuo / AP (se despliega en Perfil lateral)
       mergePrev({
         id: 'fem_dist_ap',
         label: 'Distal AP / Oblicuo (Perfil)',
@@ -498,7 +490,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           view: 'front',
           originX: latX,
           originY: -halfL + 42,
-          baseAngleDeg: -40, // +x medial, -y superior (130° cervicodiafisario)
+          baseAngleDeg: -40,
           angleOffsetDeg: 0,
           maxVarAngleDeg: 6,
           lengthMm: 95,
@@ -548,7 +540,6 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       );
     }
 
-    // Bloqueo distal estático/dinámico
     screws.push(
       mergePrev({
         id: 'ceph_dist_1',
@@ -739,7 +730,6 @@ export function updateScrewFromTipLocal(screw, tipLocalMm) {
   const dy = tipLocalMm.y - screw.originY;
   const rawLen = Math.hypot(dx, dy);
 
-  // Redondeo quirúrgico a pasos de 1 mm dentro de límites reales
   screw.lengthMm = clamp(Math.round(rawLen), screw.minLenMm, screw.maxLenMm);
 
   if (rawLen > 4 && screw.maxVarAngleDeg > 0) {
