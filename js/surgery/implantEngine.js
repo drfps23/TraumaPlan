@@ -1,11 +1,11 @@
 /**
  * TraumaPlan — Motor Quirúrgico 3: Gestor Interactivo de Osteosíntesis (Frente y Perfil)
- * Conecta screwConfig.js + implantCatalog.js para permitir:
+ * Conecta screwConfig.js + implantCatalog.js + specialImplants.js para permitir:
  * - Regulación proporcional de tamaño (35%–250%) de cualquier implante + sus tornillos
+ * - Placas estándar/especiales (LCP, T, L, DVR, PHILOS, LISS, Clavícula S, Gancho, DHS 135°),
+ *   Obenque (Agujas K / Tornillos canulados), Tornillos, Clavos y Fijador Externo
  * - Calibración individual de cada tornillo/bloqueo/pin arrastrando su punta hasta la cortical
- * - Ajuste de ángulo variable dentro de límites mecánicos reales (DVR, PHILOS, LISS, LCP)
- * - Encendido y apagado orificio por orificio para respetar el foco de fractura
- * - Vistas Frente (AP) y Perfil (lateral/canto), Espejo, Translucidez y Duplicado
+ * - Soporte automático de unidades mm / cm según la calibración activa
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
@@ -155,6 +155,16 @@ const IMPLANT_STYLES = `
     background: rgba(14, 165, 233, 0.34);
   }
 
+  .tp-imp-btn.reduce-btn {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: #10b981;
+    color: #6ee7b7;
+  }
+
+  .tp-imp-btn.reduce-btn:hover {
+    background: rgba(16, 185, 129, 0.34);
+  }
+
   .tp-imp-btn.danger {
     background: rgba(239, 68, 68, 0.14);
     border-color: rgba(239, 68, 68, 0.45);
@@ -199,7 +209,10 @@ const PLATE_TYPES = new Set([
   'lcp_l',
   'plate_dvr',
   'plate_philos',
-  'plate_liss'
+  'plate_liss',
+  'plate_clavicle',
+  'plate_hook',
+  'plate_dhs'
 ]);
 
 const NAIL_TYPES = new Set([
@@ -247,13 +260,13 @@ export class ImplantManager {
     this.stageEl = stageEl || document.getElementById('canvas-stage') || document.body;
     this.onChange = callbacks.onChange || (() => {});
     this.onStatus = callbacks.onStatus || (() => {});
+    this.onReduceToImplant = callbacks.onReduceToImplant || null;
 
     this.implants = [];
     this.nextId = 1;
     this.selectedId = null;
     this.selectedScrewId = null;
 
-    // Preferencias configurables desde SettingsManager
     this.options = {
       defaultOpacity: 0.78,
       showScrewLabels: true
@@ -296,8 +309,22 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     SINCRONIZACIÓN DE TORNILLOS Y ESCALA PROPORCIONAL EN mm
+     FORMATEO DE LONGITUDES (mm / cm) Y ESCALA PROPORCIONAL
      ============================================================ */
+
+  _getUnit() {
+    return this.lastCalibration?.unit === 'cm' ? 'cm' : 'mm';
+  }
+
+  _formatLength(mmVal, compact = false) {
+    const unit = this._getUnit();
+    if (unit === 'cm') {
+      const cm = (mmVal / 10).toFixed(1);
+      return compact ? `${cm} cm` : `${cm} cm`;
+    }
+    const mm = Math.round(mmVal);
+    return compact ? `${mm}` : `${mm} mm`;
+  }
 
   _syncImplantScrews(imp) {
     const dims = getImplantDimensionsMm(imp);
@@ -322,11 +349,6 @@ export class ImplantManager {
     return 3.5;
   }
 
-  /**
-   * Escala efectiva de un implante individual: combina la escala radiográfica (px/mm)
-   * con el factor de tamaño manual del implante (sizeScale), reduciendo o ampliando
-   * proporcionalmente tanto el cuerpo del implante como todos sus tornillos/pines.
-   */
   _getEffectivePxPerMm(imp, engine, calibration) {
     const base = this._getPxPerMm(engine, calibration);
     const scaleFactor = clamp(imp?.sizeScale || 1.0, MIN_SIZE_SCALE, MAX_SIZE_SCALE);
@@ -339,7 +361,7 @@ export class ImplantManager {
       const d = Math.max(8, imp.diameterMm * 2.4);
       return { widthMm: d, lengthMm: d, dims };
     }
-    if (PLATE_TYPES.has(imp.type) && imp.viewMode === 'profile') {
+    if (PLATE_TYPES.has(imp.type) && imp.type !== 'plate_dhs' && imp.viewMode === 'profile') {
       return { widthMm: Math.max(dims.widthMm, 12), lengthMm: dims.lengthMm, dims };
     }
     return { widthMm: dims.widthMm, lengthMm: dims.lengthMm, dims };
@@ -396,7 +418,7 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     CREACIÓN, DUPLICACIÓN Y SERIALIZACIÓN (PARA PERFILES)
+     CREACIÓN, DUPLICACIÓN Y SERIALIZACIÓN (PARA PERFILES / .TRAUMA)
      ============================================================ */
 
   addImplant(rawType, engine, calibration) {
@@ -413,7 +435,7 @@ export class ImplantManager {
       ...defaults,
       opacity: this.options.defaultOpacity,
       sizeScale: 1.0,
-      showScrews: NAIL_TYPES.has(type),
+      showScrews: NAIL_TYPES.has(type) || type === 'plate_dhs',
       screws: [],
       x: center.x + jitter,
       y: center.y + jitter
@@ -428,11 +450,19 @@ export class ImplantManager {
 
     const calibNote =
       calibration && calibration.isCalibrated()
-        ? 'a escala real (mm)'
+        ? `a escala real (${this._getUnit()})`
         : '(escala aproximada — calibre la Rx o regule "Tamaño" arriba)';
-    const hint = PLATE_TYPES.has(type)
-      ? 'Use "Tamaño" para ajustar escala o "Vista: Frente/Perfil" para calibrar cada tornillo.'
-      : 'Use "Tamaño" para regular la escala o arrastre la punta de cada bloqueo.';
+
+    let hint = 'Use "Tamaño" para regular la escala o arrastre la punta de cada tornillo.';
+    if (type === 'tension_band') {
+      hint = 'Use "Agujas K / Tornillos" y "Vista: AP/Perfil" para adaptar el obenque a patela u olécranon.';
+    } else if (type === 'plate_clavicle' || type === 'plate_hook') {
+      hint = 'Use "Espejo" para alternar Der./Izq. y "Vista" para ver la placa de perfil con tornillos.';
+    } else if (type === 'plate_dhs') {
+      hint = 'Arrastre la punta del tornillo deslizante DHS (135°) hasta el hueso subcondral y use "Espejo" para cadera izq./der.';
+    } else if (PLATE_TYPES.has(type)) {
+      hint = 'Use "Tamaño" para ajustar escala o "Vista: Frente/Perfil" para calibrar cada tornillo.';
+    }
 
     this.onStatus(`Plantilla insertada ${calibNote}. ${hint}`);
     this.onChange();
@@ -495,6 +525,51 @@ export class ImplantManager {
 
     this.nextId = Math.max(this.nextId, maxId + 1);
     this._syncToolbar();
+  }
+
+  /**
+   * Genera un resumen textual estructurado de cada implante para informes clínicos.
+   */
+  getClinicalSummaryList() {
+    return this.implants.map((imp) => {
+      const dims = getImplantDimensionsMm(imp);
+      const scale = imp.sizeScale || 1.0;
+      const effLen = dims.lengthMm * scale;
+      const lenStr = this._formatLength(effLen);
+      const side = imp.flipped === -1 ? 'Izq.' : 'Der.';
+      const activeScrews = (imp.screws || []).filter((s) => s.active && shouldRenderScrew(imp, s));
+      const screwSummary = activeScrews.length
+        ? activeScrews
+            .map((s) => `${s.label}: Ø${s.diameterMm}×${this._formatLength(s.lengthMm * scale)}`)
+            .join('; ')
+        : '';
+
+      const names = {
+        lcp_straight: `Placa Recta LCP ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
+        lcp_t: `Placa en T LCP ${imp.system} mm (4+${imp.holes} orif., ${lenStr})`,
+        lcp_l: `Placa en L LCP ${imp.system} mm (3+${imp.holes} orif., ${lenStr})`,
+        plate_dvr: `Placa Volar DVR ${imp.system} mm (7+${imp.holes} orif., ${lenStr})`,
+        plate_philos: `Placa PHILOS ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
+        plate_liss: `Placa Condilar/LISS ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
+        plate_clavicle: `Placa Anatómica Clavícula ${side} ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
+        plate_hook: `Placa Gancho Clavicular ${side} ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
+        plate_dhs: `Sistema DHS 135° (${imp.holes} orif., ${lenStr})`,
+        tension_band: `Banda de Tensión / Obenque (${imp.obenqueMode === 'screw' ? 'Tornillos canulados' : 'Agujas K'} + alambre en 8, ${lenStr})`,
+        screw_cortical: `Tornillo Cortical Ø${imp.diameterMm} mm × ${lenStr}`,
+        screw_cancellous_partial: `Tornillo Esponjoso Rosca Parcial Ø${imp.diameterMm} mm × ${lenStr}`,
+        screw_cancellous_full: `Tornillo Esponjoso Rosca Completa Ø${imp.diameterMm} mm × ${lenStr}`,
+        nail_tibia: `Clavo Endomedular de Tibia Ø${imp.diameterMm} mm × ${lenStr}`,
+        nail_femur_std: `Clavo Femoral Estándar Ø${imp.diameterMm} mm × ${lenStr} (${imp.showScrews ? 'Bloqueado' : '1ª Gen'})`,
+        nail_cephalomedullary: `Clavo Cefalomedular Ø${imp.diameterMm} mm × ${lenStr} (${imp.cephalicCount || 1} cef.)`,
+        ext_fixator: `Fijador Externo Monolateral (${imp.pinCount} pines Ø${imp.pinDiameterMm} mm, barra ${lenStr})`
+      };
+
+      return {
+        title: names[imp.type] || `Implante (${lenStr})`,
+        view: this._getViewLabel(imp),
+        screwsDetail: screwSummary
+      };
+    });
   }
 
   getSelected() {
@@ -632,7 +707,6 @@ export class ImplantManager {
     const selected = this.getSelected();
 
     if (selected) {
-      // 1. Tirador de rotación del implante
       const rotImg = this._getRotateHandleImgPt(selected, engine, calibration);
       const rotScr = engine.imageToScreen(rotImg.x, rotImg.y);
       if (distance(screenPt, rotScr) <= hitTol) {
@@ -648,7 +722,6 @@ export class ImplantManager {
         return true;
       }
 
-      // 2. Puntas de tornillos activos o reactivación de orificios apagados
       const screwHit = this._hitTestSelectedScrews(selected, screenPt, engine, calibration, pointerType);
       if (screwHit) {
         if (screwHit.kind === 'screw_tip') {
@@ -668,13 +741,12 @@ export class ImplantManager {
           screwHit.screw.active = true;
           this.selectedScrewId = screwHit.screw.id;
           this._syncToolbar();
-          this.onStatus(`${screwHit.screw.label} activado (${screwHit.screw.lengthMm} mm).`);
+          this.onStatus(`${screwHit.screw.label} activado (${this._formatLength(screwHit.screw.lengthMm * (selected.sizeScale || 1))}).`);
           return true;
         }
       }
     }
 
-    // 3. Cuerpo de cualquier implante (de arriba hacia abajo)
     for (let i = this.implants.length - 1; i >= 0; i--) {
       const imp = this.implants[i];
       if (this._hitTestImplantBody(imp, imgPt, engine, calibration, pointerType)) {
@@ -697,7 +769,6 @@ export class ImplantManager {
       }
     }
 
-    // 4. Clic fuera -> deseleccionar
     if (this.selectedId !== null) {
       this.deselect();
       this.onChange();
@@ -739,12 +810,12 @@ export class ImplantManager {
       const imp = this.getSelected();
       const screw = this.getSelectedScrew(imp);
       if (screw) {
-        const effLen = Math.round(screw.lengthMm * (imp.sizeScale || 1));
+        const effLenStr = this._formatLength(screw.lengthMm * (imp.sizeScale || 1));
         const angText =
           Math.abs(screw.angleOffsetDeg || 0) >= 0.5
             ? ` (${screw.angleOffsetDeg > 0 ? '+' : ''}${screw.angleOffsetDeg.toFixed(0)}°)`
             : '';
-        this.onStatus(`${screw.label}: Ø${screw.diameterMm} × ${effLen} mm${angText}.`);
+        this.onStatus(`${screw.label}: Ø${screw.diameterMm} × ${effLenStr}${angText}.`);
       }
     }
     this.dragState = null;
@@ -814,7 +885,10 @@ export class ImplantManager {
     if (imp.type.startsWith('screw_')) {
       return imp.viewMode === 'profile' ? 'Axial' : 'Lateral';
     }
-    if (NAIL_TYPES.has(imp.type)) {
+    if (imp.type === 'plate_clavicle' || imp.type === 'plate_hook') {
+      return imp.viewMode === 'profile' ? 'AP/Perfil' : 'Superior';
+    }
+    if (NAIL_TYPES.has(imp.type) || imp.type === 'plate_dhs' || imp.type === 'tension_band') {
       return imp.viewMode === 'profile' ? 'Perfil' : 'AP';
     }
     return imp.viewMode === 'profile' ? 'Perfil' : 'Frente';
@@ -823,41 +897,50 @@ export class ImplantManager {
   _formatSpecText(imp) {
     const dims = getImplantDimensionsMm(imp);
     const scaleFactor = imp.sizeScale || 1.0;
-    const effLenMm = Math.round(dims.lengthMm * scaleFactor);
+    const effLenStr = this._formatLength(dims.lengthMm * scaleFactor);
     const deg = normalizeDeg180(imp.rotation * DEG);
     const viewTag = this._getViewLabel(imp);
+    const sideTag = imp.flipped === -1 ? 'Izq.' : 'Der.';
     const calibTag =
       this.lastCalibration && this.lastCalibration.isCalibrated()
         ? ''
-        : '<span class="uncalib">(sin mm)</span>';
+        : `<span class="uncalib">(sin ${this._getUnit()})</span>`;
 
     switch (imp.type) {
       case 'lcp_straight':
-        return `LCP <strong>${imp.system} mm</strong> · <strong>${imp.holes} orif.</strong> (${effLenMm} mm) · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
+        return `LCP <strong>${imp.system} mm</strong> · <strong>${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
       case 'lcp_t':
-        return `LCP-T <strong>${imp.system} mm</strong> · <strong>4+${imp.holes} orif.</strong> (${effLenMm} mm) · ${viewTag}${calibTag}`;
+        return `LCP-T <strong>${imp.system} mm</strong> · <strong>4+${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
       case 'lcp_l':
-        return `LCP-L <strong>${imp.system} mm</strong> · <strong>3+${imp.holes} orif.</strong> (${effLenMm} mm) · ${viewTag}${calibTag}`;
+        return `LCP-L <strong>${imp.system} mm</strong> · <strong>3+${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
       case 'plate_dvr':
-        return `DVR <strong>${imp.system} mm</strong> · <strong>7+${imp.holes} orif.</strong> (${effLenMm} mm) · ${viewTag}${calibTag}`;
+        return `DVR <strong>${imp.system} mm</strong> · <strong>7+${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
       case 'plate_philos':
-        return `PHILOS <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${effLenMm} mm) · ${viewTag}${calibTag}`;
+        return `PHILOS <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
       case 'plate_liss':
-        return `LISS/Cond. <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${effLenMm} mm) · ${viewTag}${calibTag}`;
+        return `LISS/Cond. <strong>${imp.system} mm</strong> · <strong>${imp.holes} diáf.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
+      case 'plate_clavicle':
+        return `Clavícula <strong>${sideTag}</strong> · <strong>${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
+      case 'plate_hook':
+        return `Gancho <strong>${sideTag}</strong> · <strong>${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
+      case 'plate_dhs':
+        return `DHS <strong>135°</strong> · <strong>${imp.holes} orif.</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
+      case 'tension_band':
+        return `Obenque <strong>${imp.obenqueMode === 'screw' ? 'Tornillos' : 'Agujas K'}</strong> (${effLenStr}) · ${viewTag}${calibTag}`;
       case 'screw_cortical':
-        return `Cortical <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
+        return `Cortical <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · ${viewTag} · ${deg.toFixed(0)}°${calibTag}`;
       case 'screw_cancellous_partial':
-        return `Esponj. Parcial <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · ${viewTag}${calibTag}`;
+        return `Esponj. Parcial <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · ${viewTag}${calibTag}`;
       case 'screw_cancellous_full':
-        return `Esponj. Compl. <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · ${viewTag}${calibTag}`;
+        return `Esponj. Compl. <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · ${viewTag}${calibTag}`;
       case 'nail_tibia':
-        return `Clavo Tibia <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · ${viewTag}${calibTag}`;
+        return `Clavo Tibia <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · ${viewTag}${calibTag}`;
       case 'nail_femur_std':
-        return `Clavo Fémur <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · ${imp.showScrews ? 'Bloq.' : '1ª Gen'} · ${viewTag}${calibTag}`;
+        return `Clavo Fémur <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · ${imp.showScrews ? 'Bloq.' : '1ª Gen'} · ${viewTag}${calibTag}`;
       case 'nail_cephalomedullary':
-        return `Cefalomed. <strong>Ø${imp.diameterMm} × ${effLenMm} mm</strong> · <strong>${imp.cephalicCount || 1} cef.</strong> · ${viewTag}${calibTag}`;
+        return `Cefalomed. <strong>Ø${imp.diameterMm} × ${effLenStr}</strong> · <strong>${imp.cephalicCount || 1} cef.</strong> · ${viewTag}${calibTag}`;
       case 'ext_fixator':
-        return `Fijador Ext. <strong>${imp.pinCount} pines Ø${imp.pinDiameterMm}</strong> · ${effLenMm} mm · ${viewTag}${calibTag}`;
+        return `Fijador Ext. <strong>${imp.pinCount} pines Ø${imp.pinDiameterMm}</strong> · ${effLenStr} · ${viewTag}${calibTag}`;
       default:
         return `Implante · ${viewTag}${calibTag}`;
     }
@@ -865,10 +948,10 @@ export class ImplantManager {
 
   _formatScrewStatText(screw, imp) {
     const scaleFactor = imp?.sizeScale || 1.0;
-    const effLen = Math.round(screw.lengthMm * scaleFactor);
+    const effLenStr = this._formatLength(screw.lengthMm * scaleFactor);
     const ang = screw.angleOffsetDeg || 0;
     const angTag = Math.abs(ang) >= 0.5 ? ` · ${ang > 0 ? '+' : ''}${ang.toFixed(0)}°` : '';
-    return `${screw.label}: <strong>Ø${screw.diameterMm} × ${effLen} mm</strong>${angTag}`;
+    return `${screw.label}: <strong>Ø${screw.diameterMm} × ${effLenStr}</strong>${angTag}`;
   }
 
   _updateStatText(imp) {
@@ -913,13 +996,21 @@ export class ImplantManager {
     const isScrew = imp.type.startsWith('screw_');
     const isNail = NAIL_TYPES.has(imp.type);
     const isFixator = imp.type === 'ext_fixator';
+    const isTension = imp.type === 'tension_band';
+    const isDhs = imp.type === 'plate_dhs';
+    const isClavicular = imp.type === 'plate_clavicle' || imp.type === 'plate_hook';
     const isTranslucent = imp.opacity < 0.7;
     const scalePct = Math.round((imp.sizeScale || 1.0) * 100);
 
     const viewBtnText = `Vista: ${this._getViewLabel(imp)}`;
     const primarySizeLabel = isPlate ? 'Orif.' : 'Long.';
-    const showScrewsToggle = (isPlate && imp.viewMode === 'profile') || isNail;
+    const showCaliberBtn = !isDhs && !isTension;
+    const showScrewsToggle =
+      (isPlate && !isDhs && imp.viewMode === 'profile') ||
+      (isDhs && imp.viewMode === 'front') ||
+      isNail;
     const screwsBtnLabel = isPlate ? 'Tornillos' : 'Bloqueos';
+    const showReduceBtn = typeof this.onReduceToImplant === 'function' && (isPlate || isNail || isFixator);
 
     let activeScrew = this.getSelectedScrew(imp);
     if (
@@ -960,12 +1051,14 @@ export class ImplantManager {
         <button type="button" class="tp-imp-btn" id="tp-imp-minus" title="Reducir ${primarySizeLabel}">− ${primarySizeLabel}</button>
         <button type="button" class="tp-imp-btn" id="tp-imp-plus" title="Aumentar ${primarySizeLabel}">+ ${primarySizeLabel}</button>
         ${isFixator ? '<button type="button" class="tp-imp-btn" id="tp-imp-pins-m" title="Quitar pin de Schanz">− Pin</button><button type="button" class="tp-imp-btn" id="tp-imp-pins-p" title="Agregar pin de Schanz">+ Pin</button>' : ''}
-        <button type="button" class="tp-imp-btn" id="tp-imp-sys" title="Cambiar calibre / diámetro">Ø Calibre</button>
+        ${showCaliberBtn ? '<button type="button" class="tp-imp-btn" id="tp-imp-sys" title="Cambiar calibre / diámetro">Ø Calibre</button>' : ''}
+        ${isTension ? `<button type="button" class="tp-imp-btn active" id="tp-imp-obenque" title="Alternar entre 2 Agujas de Kirschner y 2 Tornillos canulados">${imp.obenqueMode === 'screw' ? 'Tornillos' : 'Agujas K'}</button>` : ''}
         ${imp.type === 'nail_cephalomedullary' ? `<button type="button" class="tp-imp-btn active" id="tp-imp-ceph" title="Alternar 1 o 2 tornillos cefálicos">${imp.cephalicCount === 2 ? '2 Cefál.' : '1 Cefál.'}</button>` : ''}
         ${showScrewsToggle ? `<button type="button" class="tp-imp-btn ${imp.showScrews ? 'active' : ''}" id="tp-imp-screws" title="Mostrar u ocultar tornillos / bloqueos">${screwsBtnLabel}</button>` : ''}
+        ${showReduceBtn ? '<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce" title="Reducir y alinear un fragmento óseo directamente sobre este implante">🎯 Reducir al implante</button>' : ''}
         <button type="button" class="tp-imp-btn" id="tp-imp-rot-l" title="Rotar 1° antihorario">↶ 1°</button>
         <button type="button" class="tp-imp-btn" id="tp-imp-rot-r" title="Rotar 1° horario">1° ↷</button>
-        ${!isScrew ? '<button type="button" class="tp-imp-btn" id="tp-imp-flip" title="Voltear izquierda/derecha (espejo)">Espejo</button>' : ''}
+        ${!isScrew ? `<button type="button" class="tp-imp-btn" id="tp-imp-flip" title="Voltear izquierda/derecha (espejo)">${isClavicular ? `Lado: ${imp.flipped === -1 ? 'Izq.' : 'Der.'}` : 'Espejo'}</button>` : ''}
         <button type="button" class="tp-imp-btn ${isTranslucent ? 'active' : ''}" id="tp-imp-alpha" title="Alternar translucidez">Transp.</button>
         <button type="button" class="tp-imp-btn" id="tp-imp-dup" title="Duplicar plantilla">Duplicar</button>
         <button type="button" class="tp-imp-btn danger" id="tp-imp-del" title="Eliminar plantilla">Eliminar</button>
@@ -1000,13 +1093,13 @@ export class ImplantManager {
     // Cambiar vista Frente / Perfil
     this.toolbarEl.querySelector('#tp-imp-view')?.addEventListener('click', () => {
       imp.viewMode = imp.viewMode === 'front' ? 'profile' : 'front';
-      if (isPlate && imp.viewMode === 'profile' && !imp.showScrews) {
+      if (isPlate && !isDhs && imp.viewMode === 'profile' && !imp.showScrews) {
         imp.showScrews = true;
       }
       this.selectedScrewId = null;
       this._syncToolbar();
       this.onStatus(
-        isPlate && imp.viewMode === 'profile'
+        isPlate && !isDhs && imp.viewMode === 'profile'
           ? 'Vista Perfil activa: regule el tamaño o arrastre la punta de cada tornillo hasta la cortical.'
           : `Vista cambiada a ${this._getViewLabel(imp)}.`
       );
@@ -1015,10 +1108,14 @@ export class ImplantManager {
 
     // Reducir orificios o longitud
     this.toolbarEl.querySelector('#tp-imp-minus')?.addEventListener('click', () => {
-      if (imp.type === 'lcp_straight') {
+      if (isDhs) {
+        imp.holes = Math.max(2, imp.holes - 1);
+      } else if (imp.type === 'lcp_straight' || imp.type === 'plate_clavicle') {
         imp.holes = Math.max(4, imp.holes - 1);
       } else if (isPlate) {
         imp.holes = Math.max(3, imp.holes - 1);
+      } else if (isTension) {
+        imp.lengthMm = Math.max(40, (imp.lengthMm || 75) - 5);
       } else if (isScrew) {
         imp.lengthMm = Math.max(12, imp.lengthMm - 2);
       } else if (isFixator) {
@@ -1033,10 +1130,14 @@ export class ImplantManager {
 
     // Aumentar orificios o longitud
     this.toolbarEl.querySelector('#tp-imp-plus')?.addEventListener('click', () => {
-      if (imp.type === 'lcp_straight') {
+      if (isDhs) {
+        imp.holes = Math.min(8, imp.holes + 1);
+      } else if (imp.type === 'lcp_straight' || imp.type === 'plate_clavicle') {
         imp.holes = Math.min(16, imp.holes + 1);
       } else if (isPlate) {
         imp.holes = Math.min(12, imp.holes + 1);
+      } else if (isTension) {
+        imp.lengthMm = Math.min(130, (imp.lengthMm || 75) + 5);
       } else if (isScrew) {
         imp.lengthMm = Math.min(130, imp.lengthMm + 2);
       } else if (isFixator) {
@@ -1084,6 +1185,18 @@ export class ImplantManager {
       this.onChange();
     });
 
+    // Selector Agujas K / Tornillos canulados en Obenque
+    this.toolbarEl.querySelector('#tp-imp-obenque')?.addEventListener('click', () => {
+      imp.obenqueMode = imp.obenqueMode === 'screw' ? 'kwire' : 'screw';
+      this._syncToolbar();
+      this.onStatus(
+        imp.obenqueMode === 'screw'
+          ? 'Obenque cambiado a 2 tornillos canulados + banda de tensión en 8.'
+          : 'Obenque cambiado a 2 agujas de Kirschner + banda de tensión en 8.'
+      );
+      this.onChange();
+    });
+
     // 1 o 2 tornillos cefálicos (clavo cefalomedular)
     this.toolbarEl.querySelector('#tp-imp-ceph')?.addEventListener('click', () => {
       imp.cephalicCount = imp.cephalicCount === 2 ? 1 : 2;
@@ -1098,6 +1211,13 @@ export class ImplantManager {
       if (!imp.showScrews) this.selectedScrewId = null;
       this._syncToolbar();
       this.onChange();
+    });
+
+    // Reducción indirecta de fractura al implante
+    this.toolbarEl.querySelector('#tp-imp-reduce')?.addEventListener('click', () => {
+      if (typeof this.onReduceToImplant === 'function') {
+        this.onReduceToImplant(imp);
+      }
     });
 
     // Rotación fina ±1°
@@ -1116,6 +1236,7 @@ export class ImplantManager {
     // Espejo izquierda/derecha
     this.toolbarEl.querySelector('#tp-imp-flip')?.addEventListener('click', () => {
       imp.flipped = imp.flipped === 1 ? -1 : 1;
+      this._syncToolbar();
       this.onChange();
     });
 
@@ -1172,7 +1293,7 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     ETIQUETAS DE LONGITUD EN mm EN ESPACIO PANTALLA
+     ETIQUETAS DE LONGITUD (mm / cm) EN ESPACIO PANTALLA
      ============================================================ */
 
   _drawScrewLengthBadges(ctx, imp, engine, pxPerMm) {
@@ -1207,12 +1328,12 @@ export class ImplantManager {
       const cx = tipScr.x + ux * padDist;
       const cy = tipScr.y + uy * padDist;
 
-      const effLen = Math.round(screw.lengthMm * scaleFactor);
+      const effLenMm = screw.lengthMm * scaleFactor;
       const ang = screw.angleOffsetDeg || 0;
       const labelText =
         isSel || isActiveDrag
-          ? `${effLen} mm${Math.abs(ang) >= 0.5 ? ` (${ang > 0 ? '+' : ''}${ang.toFixed(0)}°)` : ''}`
-          : `${effLen}`;
+          ? `${this._formatLength(effLenMm)}${Math.abs(ang) >= 0.5 ? ` (${ang > 0 ? '+' : ''}${ang.toFixed(0)}°)` : ''}`
+          : this._formatLength(effLenMm, true);
 
       ctx.save();
       ctx.font =
@@ -1278,17 +1399,14 @@ export class ImplantManager {
       ctx.scale(pxPerMm * imp.flipped, pxPerMm);
       ctx.globalAlpha = imp.opacity;
 
-      // 1. Geometría vectorial del implante (Frente o Perfil)
       drawImplantGeometry(ctx, imp, dims, strokeMm);
 
-      // 2. Tornillos, pernos de bloqueo y pines individuales (escalados proporcionalmente)
       drawImplantScrews(ctx, imp, strokeMm, {
         selectedScrewId: isSel ? this.selectedScrewId : null,
         hoveredScrewId: isSel ? this.hoveredScrewId : null,
         isImplantSelected: isSel
       });
 
-      // 3. Marco punteado de selección
       if (isSel) {
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = '#fbbf24';
@@ -1306,7 +1424,6 @@ export class ImplantManager {
 
       ctx.restore();
 
-      // 4. Etiquetas de longitud en mm y tirador de rotación cuando está seleccionado
       if (isSel) {
         this._drawScrewLengthBadges(ctx, imp, engine, pxPerMm);
 
