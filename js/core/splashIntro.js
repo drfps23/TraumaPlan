@@ -1,8 +1,10 @@
 /**
  * TraumaPlan — Pantalla de Entrada Animada (Splash Intro)
  * Muestra siluetas vectoriales de huesos e instrumental traumatológico
- * convergiendo hacia el logotipo TraumaPlan antes de abrir la aplicación.
+ * convergiendo hacia el emblema quirúrgico de TraumaPlan antes de abrir la app.
  */
+
+import { TRAUMA_LOGO_SVG } from './measurementStyle.js';
 
 const SPLASH_STYLES = `
   #tp-splash-overlay {
@@ -120,8 +122,8 @@ const SPLASH_STYLES = `
   /* Anillo quirúrgico de medición */
   .tp-reticle {
     position: absolute;
-    width: 240px;
-    height: 240px;
+    width: 248px;
+    height: 248px;
     border-radius: 50%;
     border: 1px dashed rgba(56, 189, 248, 0.35);
     opacity: 0;
@@ -151,18 +153,21 @@ const SPLASH_STYLES = `
   }
 
   .tp-logo-mark {
-    width: 66px;
-    height: 66px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
-    color: #031521;
-    font-weight: 900;
-    font-size: 26px;
-    letter-spacing: 1px;
+    width: 82px;
+    height: 82px;
+    border-radius: 20px;
+    background: radial-gradient(circle at 35% 30%, rgba(14, 165, 233, 0.22), rgba(9, 13, 20, 0.92));
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    padding: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0 36px rgba(14, 165, 233, 0.48);
+    box-shadow: 0 0 40px rgba(14, 165, 233, 0.4);
+  }
+
+  .tp-logo-mark svg {
+    width: 100%;
+    height: 100%;
   }
 
   .tp-logo-title {
@@ -298,6 +303,11 @@ const SPLASH_STYLES = `
   }
 `;
 
+// Evitar colisión de IDs de gradientes SVG al remover la pantalla de intro
+const SPLASH_LOGO_SVG = TRAUMA_LOGO_SVG
+  .replace(/tpBoneGrad/g, 'tpSplashBoneGrad')
+  .replace(/tpPlateGrad/g, 'tpSplashPlateGrad');
+
 const SPLASH_HTML = `
   <div class="tp-splash-grid"></div>
 
@@ -377,7 +387,7 @@ const SPLASH_HTML = `
 
     <!-- Logotipo central -->
     <div class="tp-brand-reveal">
-      <div class="tp-logo-mark">TP</div>
+      <div class="tp-logo-mark">${SPLASH_LOGO_SVG}</div>
       <h1 class="tp-logo-title">Trauma<span>Plan</span></h1>
       <p class="tp-logo-sub">Planificación Quirúrgica Traumatológica</p>
       <div class="tp-loader-bar">
@@ -390,13 +400,11 @@ const SPLASH_HTML = `
 `;
 
 export function playSplashIntro(onComplete = () => {}) {
-  // Evitar duplicados
   if (document.getElementById('tp-splash-overlay')) {
     onComplete();
     return;
   }
 
-  // Inyectar estilos de la intro
   if (!document.getElementById('tp-splash-styles')) {
     const styleEl = document.createElement('style');
     styleEl.id = 'tp-splash-styles';
@@ -426,6 +434,5 @@ export function playSplashIntro(onComplete = () => {}) {
     skipBtn.addEventListener('click', finish);
   }
 
-  // Duración total antes de entrar a la app (3.4 segundos)
   const autoTimer = setTimeout(finish, 3400);
 }
