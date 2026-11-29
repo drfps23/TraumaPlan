@@ -192,9 +192,9 @@
     </div>
 
     <!-- CONTENEDOR DUAL: LIENZO PRINCIPAL + PANEL DE REFERENCIA EN PANTALLA DIVIDIDA -->
-    <div id="stage-shell" class="tp-stage-shell">
+    <div id="stage-shell" class="tp-stage-shell" style="flex:1;min-height:0;display:flex;position:relative;overflow:hidden;">
       <!-- LIENZO PRINCIPAL A PANTALLA COMPLETA -->
-      <section class="canvas-stage" id="canvas-stage">
+      <section class="canvas-stage" id="canvas-stage" style="flex:1 1 auto;min-width:0;min-height:0;">
         <!-- Estado vacío antes de cargar radiografía -->
         <div id="empty-canvas-state" class="empty-canvas-state">
           <div id="empty-module-icon" class="empty-module-icon"></div>
