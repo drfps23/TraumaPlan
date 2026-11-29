@@ -1,16 +1,17 @@
 /**
  * TraumaPlan — Controlador Principal de la Aplicación (app.js)
- * Conecta el aviso legal, selector anatómico, lienzo radiográfico,
- * calibración en mm y los módulos independientes por región corporal.
+ * Conecta intro animada, aviso legal, selector anatómico, lienzo radiográfico,
+ * calibración en mm, editor interactivo de puntos y módulos por región corporal.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
 import { CanvasEngine } from './core/canvasEngine.js';
 import { CalibrationManager } from './core/calibration.js';
+import { PointEditor } from './core/pointEditor.js';
+import { playSplashIntro } from './core/splashIntro.js';
 import {
   angle3Points,
   angleBetweenLines,
-  distance,
   midpoint,
   drawPoint,
   drawSegment,
@@ -235,19 +236,22 @@ const dom = {
 };
 
 /* ============================================================
-   INSTANCIAS DEL MOTOR (CANVAS + CALIBRACIÓN)
+   INSTANCIAS DEL MOTOR (CANVAS + CALIBRACIÓN + EDITOR DE PUNTOS)
    ============================================================ */
 const calibration = new CalibrationManager();
+const pointEditor = new PointEditor();
 
 const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onImageLoaded: (_img, fileName) => {
     dom.emptyCanvasState.classList.add('hidden');
     resetImageControlsUI();
     calibration.reset();
+    pointEditor.clear();
+    deactivateCurrentTool();
     updateCalibrationBadge();
     state.measurements = [];
-    state.draftPoints = [];
     renderResultsPanel();
+    updateCanvasCursor();
     setPrompt(`Radiografía "${fileName}" cargada localmente. Calibre o seleccione una medición.`);
   },
   onZoomChange: (scale) => {
@@ -256,11 +260,14 @@ const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onRenderOverlay: (ctx, eng) => {
     renderAllOverlays(ctx, eng);
   },
-  onPointerDown: ({ imgPt }) => {
-    handleCanvasClick(imgPt);
+  onPointerDown: ({ screenPt, imgPt, originalEvent }) => {
+    handleCanvasPointerDown(screenPt, imgPt, originalEvent);
   },
-  onPointerMove: ({ imgPt }) => {
-    handleCanvasMove(imgPt);
+  onPointerMove: ({ screenPt, imgPt, originalEvent }) => {
+    handleCanvasPointerMove(screenPt, imgPt, originalEvent);
+  },
+  onPointerUp: () => {
+    handleCanvasPointerUp();
   }
 });
 
@@ -279,7 +286,6 @@ function initDisclaimer() {
   };
 
   box.addEventListener('scroll', checkScroll);
-  // Verificar al inicio por si la pantalla es grande y no requiere scroll
   requestAnimationFrame(checkScroll);
 
   dom.acceptDisclaimerBtn.addEventListener('click', () => {
@@ -323,35 +329,29 @@ function renderAnatomySelector() {
 function openRegionWorkspace(regionId) {
   const region = getRegionById(regionId);
   state.currentRegionId = region.id;
-  state.activeTool = null;
-  state.draftPoints = [];
-  state.hoverPoint = null;
+  deactivateCurrentTool();
   calibration.cancel();
+  pointEditor.clear();
 
-  // Cambiar vistas
   dom.selectorView.classList.add('hidden');
   dom.workspaceView.classList.remove('hidden');
 
-  // Topbar
   dom.activeModulePill.textContent = region.shortName;
   dom.activeModulePill.classList.remove('hidden');
   dom.changeRegionBtn.classList.remove('hidden');
   dom.topbarUploadLabel.classList.remove('hidden');
 
-  // Estado vacío del lienzo
   dom.emptyModuleIcon.innerHTML = region.svg;
   dom.emptyModuleTitle.textContent = region.name;
 
-  // Cargar herramientas del módulo
   renderModuleTools(region.id);
-  hideGuide();
+  updateCanvasCursor();
 
-  // Recalcular tamaño del canvas tras mostrarse
   requestAnimationFrame(() => {
     engine.resize();
     if (engine.hasImage()) {
       engine.render();
-      setPrompt(`Módulo ${region.shortName} activo. Seleccione una medición en el panel izquierdo.`);
+      setPrompt(`Módulo ${region.shortName} activo. Seleccione una medición o arrastre puntos existentes.`);
     } else {
       setPrompt(`Módulo ${region.shortName} listo. Cargue una radiografía desde su dispositivo.`);
     }
@@ -359,10 +359,9 @@ function openRegionWorkspace(regionId) {
 }
 
 function goHomeSelector() {
-  state.activeTool = null;
-  state.draftPoints = [];
+  deactivateCurrentTool();
   calibration.cancel();
-  hideGuide();
+  pointEditor.clear();
 
   dom.workspaceView.classList.add('hidden');
   dom.selectorView.classList.remove('hidden');
@@ -374,11 +373,6 @@ function goHomeSelector() {
 /* ============================================================
    3. HERRAMIENTAS DEL MÓDULO ACTIVO
    ============================================================ */
-function getToolsForRegion(regionId) {
-  const dedicated = MODULE_REGISTRY[regionId]?.tools || [];
-  return [...dedicated, ...UNIVERSAL_TOOLS];
-}
-
 function renderModuleTools(regionId) {
   dom.moduleToolsList.innerHTML = '';
   const dedicated = MODULE_REGISTRY[regionId]?.tools || [];
@@ -415,6 +409,14 @@ function selectTool(tool) {
     return;
   }
 
+  // Si el usuario vuelve a pulsar la herramienta ya activa, la desactiva limpiamente
+  if (state.activeTool && state.activeTool.id === tool.id) {
+    deactivateCurrentTool();
+    setPrompt('Modo edición activo: arrastre cualquier punto de sus mediciones para ajustarlo.');
+    engine.render();
+    return;
+  }
+
   if (tool.requiresCalibration && !calibration.isCalibrated()) {
     setPrompt(`"${tool.name}" mide en milímetros. Pulse primero "Calibrar Escala (mm)" arriba.`);
     dom.startCalibBtn.classList.add('active');
@@ -424,6 +426,7 @@ function selectTool(tool) {
 
   calibration.cancel();
   dom.startCalibBtn.classList.remove('active');
+  pointEditor.clear();
 
   state.activeTool = tool;
   state.draftPoints = [];
@@ -431,13 +434,23 @@ function selectTool(tool) {
 
   highlightActiveToolButton(tool.id);
   showGuide(tool);
+  updateCanvasCursor();
   setPrompt(tool.promptSteps?.[0] || `Marque ${tool.pointsRequired} puntos para ${tool.name}.`);
   engine.render();
 }
 
+function deactivateCurrentTool() {
+  state.activeTool = null;
+  state.draftPoints = [];
+  state.hoverPoint = null;
+  highlightActiveToolButton(null);
+  hideGuide();
+  updateCanvasCursor();
+}
+
 function highlightActiveToolButton(toolId) {
   dom.moduleToolsList.querySelectorAll('.tool-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.toolId === toolId);
+    btn.classList.toggle('active', Boolean(toolId) && btn.dataset.toolId === toolId);
   });
 }
 
@@ -452,10 +465,26 @@ function hideGuide() {
   dom.measurementGuide.classList.add('hidden');
 }
 
+function updateCanvasCursor() {
+  if (engine.spacePressed) return;
+  const editorCursor = pointEditor.getCursor();
+  if (editorCursor) {
+    dom.canvas.style.cursor = editorCursor;
+    return;
+  }
+  if (calibration.isActive || state.activeTool) {
+    dom.canvas.style.cursor = 'crosshair';
+    return;
+  }
+  dom.canvas.style.cursor = 'default';
+}
+
 /* ============================================================
-   4. INTERACCIÓN SOBRE EL LIENZO (CALIBRACIÓN + MEDICIONES)
+   4. INTERACCIÓN SOBRE EL LIENZO (CALIBRACIÓN + TRAZO + EDICIÓN)
    ============================================================ */
-function handleCanvasClick(imgPt) {
+function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
+  const pointerType = originalEvent?.pointerType || 'mouse';
+
   // Prioridad 1: Modo calibración activo
   if (calibration.isActive) {
     const res = calibration.handlePointerDown(imgPt);
@@ -467,14 +496,30 @@ function handleCanvasClick(imgPt) {
       dom.startCalibBtn.classList.remove('active');
       openCalibrationModal(res.pixelDistance);
     }
+    updateCanvasCursor();
     engine.render();
     return;
   }
 
-  // Prioridad 2: Herramienta de medición activa
-  const tool = state.activeTool;
-  if (!tool) return;
+  // Prioridad 2: Si NO hay herramienta de trazado activa, permitir arrastrar y ajustar puntos
+  if (!state.activeTool) {
+    const startedDrag = pointEditor.tryStartDrag(
+      screenPt,
+      state.measurements,
+      calibration,
+      engine,
+      pointerType
+    );
+    if (startedDrag) {
+      setPrompt('Arrastre el punto para afinar la medición. Suelte para fijar la nueva posición.');
+      updateCanvasCursor();
+      engine.render();
+    }
+    return;
+  }
 
+  // Prioridad 3: Herramienta de medición activa → registrar punto
+  const tool = state.activeTool;
   state.draftPoints.push({ x: imgPt.x, y: imgPt.y });
   const count = state.draftPoints.length;
 
@@ -485,7 +530,7 @@ function handleCanvasClick(imgPt) {
     return;
   }
 
-  // Medición completada: calcular resultado y pérdida anatómica
+  // Medición completada: guardar, recalcular y DESACTIVAR herramienta para evitar trazos accidentales
   const result = tool.calculate(state.draftPoints, calibration);
   state.measurements.push({
     id: state.nextMeasurementId++,
@@ -494,15 +539,29 @@ function handleCanvasClick(imgPt) {
     result
   });
 
-  state.draftPoints = [];
-  state.hoverPoint = null;
-
+  deactivateCurrentTool();
   renderResultsPanel();
-  setPrompt(`${tool.name}: ${result.displayValue}. Puede repetir la medición o elegir otra herramienta.`);
+  setPrompt(`${tool.name}: ${result.displayValue} — Arrastre cualquier punto para afinar o elija otra medición.`);
   engine.render();
 }
 
-function handleCanvasMove(imgPt) {
+function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
+  const pointerType = originalEvent?.pointerType || 'mouse';
+
+  // 1. Arrastrando un punto existente → recalcular en vivo
+  if (pointEditor.isDragging()) {
+    const res = pointEditor.updateDrag(imgPt, state.measurements, calibration);
+    if (res.updated) {
+      if (res.recalibrated) {
+        updateCalibrationBadge();
+      }
+      renderResultsPanel();
+      engine.render();
+    }
+    return;
+  }
+
+  // 2. Calibración en curso
   if (calibration.isActive) {
     if (calibration.handlePointerMove(imgPt)) {
       engine.render();
@@ -510,8 +569,36 @@ function handleCanvasMove(imgPt) {
     return;
   }
 
+  // 3. Trazo de nueva medición en curso
   if (state.activeTool && state.draftPoints.length > 0) {
     state.hoverPoint = { x: imgPt.x, y: imgPt.y };
+    engine.render();
+    return;
+  }
+
+  // 4. Modo edición libre → resaltar punto cercano bajo el cursor
+  if (!state.activeTool) {
+    const hoverChanged = pointEditor.updateHover(
+      screenPt,
+      state.measurements,
+      calibration,
+      engine,
+      pointerType
+    );
+    updateCanvasCursor();
+    if (hoverChanged) {
+      engine.render();
+    }
+  }
+}
+
+function handleCanvasPointerUp() {
+  if (pointEditor.isDragging()) {
+    const moved = pointEditor.endDrag();
+    updateCanvasCursor();
+    if (moved) {
+      setPrompt('Medición ajustada correctamente. Puede mover otro punto o elegir una nueva herramienta.');
+    }
     engine.render();
   }
 }
@@ -535,7 +622,6 @@ function renderAllOverlays(ctx, eng) {
     const pts = state.draftPoints;
     const labels = state.activeTool.pointLabels || [];
 
-    // Líneas guía entre pares de puntos (P1-P2 y P3-P4 en herramientas de 4 pts, o secuencial en 2-3 pts)
     if (state.activeTool.pointsRequired === 4) {
       if (pts.length >= 2) {
         drawSegment(ctx, eng, pts[0], pts[1], { color: '#38bdf8', width: 1.8, dashed: true });
@@ -560,6 +646,9 @@ function renderAllOverlays(ctx, eng) {
       drawPoint(ctx, eng, pt, color, labels[idx] || `P${idx + 1}`);
     });
   }
+
+  // 4. Halo / mira del editor de puntos (hover o arrastre activo)
+  pointEditor.draw(ctx, eng);
 }
 
 /* ============================================================
@@ -603,6 +692,7 @@ function renderResultsPanel() {
 
     card.querySelector('.result-delete-btn').addEventListener('click', () => {
       state.measurements = state.measurements.filter((item) => item.id !== m.id);
+      pointEditor.clear();
       renderResultsPanel();
       engine.render();
     });
@@ -625,6 +715,7 @@ function closeCalibrationModal(discard = true) {
   dom.calibModal.classList.remove('active');
   if (discard) {
     calibration.discardPending();
+    updateCanvasCursor();
     engine.render();
   }
 }
@@ -652,15 +743,13 @@ function resetImageControlsUI() {
   dom.brightnessVal.textContent = '100%';
   dom.contrastSlider.value = 100;
   dom.contrastVal.textContent = '100%';
-  dom.invertRxBtn.classList.remove('active');
+  dom.invertRxBtn.textContent = 'Invertir';
 }
 
 function bindUIEvents() {
-  // Navegación
   dom.goHomeBtn.addEventListener('click', goHomeSelector);
   dom.changeRegionBtn.addEventListener('click', goHomeSelector);
 
-  // Carga local de radiografía
   dom.centerUploadBtn.addEventListener('click', () => dom.rxFileInput.click());
   dom.rxFileInput.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
@@ -670,25 +759,32 @@ function bindUIEvents() {
     }
   });
 
-  // Botón de iniciar calibración
+  // Calibración
   dom.startCalibBtn.addEventListener('click', () => {
     if (!engine.hasImage()) {
       setPrompt('Cargue primero una radiografía local para calibrar la escala.');
       return;
     }
 
-    state.activeTool = null;
-    state.draftPoints = [];
-    highlightActiveToolButton(null);
-    hideGuide();
+    if (calibration.isActive) {
+      calibration.cancel();
+      dom.startCalibBtn.classList.remove('active');
+      updateCanvasCursor();
+      setPrompt('Calibración cancelada.');
+      engine.render();
+      return;
+    }
+
+    deactivateCurrentTool();
+    pointEditor.clear();
 
     calibration.start();
     dom.startCalibBtn.classList.add('active');
+    updateCanvasCursor();
     setPrompt('Calibración (1/2): Marque un extremo de la esfera (25 mm), regla o implante de referencia.');
     engine.render();
   });
 
-  // Chips de medidas rápidas en el modal de calibración
   dom.calibPresetBtns.forEach((chip) => {
     chip.addEventListener('click', () => {
       dom.calibMmInput.value = chip.dataset.mm;
@@ -710,8 +806,8 @@ function bindUIEvents() {
 
     closeCalibrationModal(false);
     updateCalibrationBadge();
+    updateCanvasCursor();
 
-    // Recalcular mediciones en mm existentes si el usuario recalibró
     state.measurements.forEach((m) => {
       if (m.tool.requiresCalibration) {
         m.result = m.tool.calculate(m.points, calibration);
@@ -740,8 +836,6 @@ function bindUIEvents() {
   });
 
   dom.resetViewBtn.addEventListener('click', () => engine.fitToScreen());
-
-  // Guía flotante
   dom.closeGuideBtn.addEventListener('click', hideGuide);
 
   // Controles de barra inferior
@@ -766,6 +860,7 @@ function bindUIEvents() {
 
     if (state.measurements.length > 0) {
       state.measurements.pop();
+      pointEditor.clear();
       renderResultsPanel();
       setPrompt('Última medición eliminada.');
       engine.render();
@@ -773,14 +868,15 @@ function bindUIEvents() {
   });
 
   dom.clearAllBtn.addEventListener('click', () => {
-    state.draftPoints = [];
+    deactivateCurrentTool();
+    pointEditor.clear();
     state.measurements = [];
     renderResultsPanel();
     setPrompt('Mediciones limpiadas. La calibración actual se conserva.');
     engine.render();
   });
 
-  // Tecla Escape cancela el trazado en progreso
+  // Tecla Escape cancela calibración o trazo activo
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (dom.calibModal.classList.contains('active')) {
@@ -790,13 +886,14 @@ function bindUIEvents() {
       if (calibration.isActive) {
         calibration.cancel();
         dom.startCalibBtn.classList.remove('active');
+        updateCanvasCursor();
         setPrompt('Calibración cancelada.');
         engine.render();
         return;
       }
-      if (state.draftPoints.length > 0) {
-        state.draftPoints = [];
-        setPrompt('Trazo cancelado.');
+      if (state.activeTool) {
+        deactivateCurrentTool();
+        setPrompt('Trazo cancelado. Modo edición activo.');
         engine.render();
       }
     }
@@ -809,3 +906,4 @@ function bindUIEvents() {
 initDisclaimer();
 renderAnatomySelector();
 bindUIEvents();
+playSplashIntro();
