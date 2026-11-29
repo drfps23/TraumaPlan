@@ -1,13 +1,12 @@
 /**
  * TraumaPlan — Módulo Anatómico: Antebrazo y Muñeca (Radio Distal)
- * Incluye guías visuales SVG, cálculo invariante a lateralidad (izq/der)
- * y cuantificación automática de pérdida anatómica post-fractura.
+ * Incluye guías visuales SVG, cálculo invariante a lateralidad (izq/der),
+ * cuadros de resultado movibles en 2 líneas, color único y grosor ajustable.
  */
 
 import {
   DEG,
   normalize,
-  distance,
   midpoint,
   angleBetweenLines,
   projectPointOnLine,
@@ -16,7 +15,7 @@ import {
   drawPoint,
   drawSegment,
   drawExtendedAxis,
-  drawLabelPill,
+  drawMeasurementBox,
   getStatusColor
 } from '../core/geometry.js';
 
@@ -24,12 +23,12 @@ function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function drawPerpendicularAt(ctx, engine, origin, axisP1, axisP2, halfLen = 65, color = '#94a3b8') {
+function drawPerpendicularAt(ctx, engine, origin, axisP1, axisP2, halfLen = 65, color = '#94a3b8', width = 1.3) {
   const dir = normalize(axisP2.x - axisP1.x, axisP2.y - axisP1.y);
   const perp = { x: -dir.y, y: dir.x };
   const a = { x: origin.x - perp.x * halfLen, y: origin.y - perp.y * halfLen };
   const b = { x: origin.x + perp.x * halfLen, y: origin.y + perp.y * halfLen };
-  drawSegment(ctx, engine, a, b, { color, width: 1.3, dashed: true });
+  drawSegment(ctx, engine, a, b, { color, width, dashed: true });
 }
 
 export const wristModule = {
@@ -93,15 +92,23 @@ export const wristModule = {
       },
       draw(ctx, engine, m) {
         const [p1, p2, p3, p4] = m.points;
-        const color = getStatusColor(m.result.status);
-        drawExtendedAxis(ctx, engine, p1, p2, 65, { color: '#38bdf8', width: 1.5, dashed: true });
-        drawPerpendicularAt(ctx, engine, p4, p1, p2, 75, '#94a3b8');
-        drawSegment(ctx, engine, p3, p4, { color, width: 2.3 });
-        drawPoint(ctx, engine, p1, '#38bdf8', 'P1');
-        drawPoint(ctx, engine, p2, '#38bdf8', 'P2');
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const auxLw = Math.max(1.2, lw * 0.65);
+
+        drawExtendedAxis(ctx, engine, p1, p2, 65, { color, width: auxLw, dashed: true });
+        drawPerpendicularAt(ctx, engine, p4, p1, p2, 75, '#94a3b8', auxLw);
+        drawSegment(ctx, engine, p3, p4, { color, width: lw });
+
+        drawPoint(ctx, engine, p1, color, 'P1');
+        drawPoint(ctx, engine, p2, color, 'P2');
         drawPoint(ctx, engine, p3, color, 'Est.');
         drawPoint(ctx, engine, p4, color, 'Cub.');
-        drawLabelPill(ctx, engine, midpoint(p3, p4), `Inc. Radial: ${m.result.displayValue}`, color, -18);
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p3, p4), {
+          color,
+          title: 'Inclinación Radial'
+        });
       }
     },
 
@@ -165,16 +172,24 @@ export const wristModule = {
       },
       draw(ctx, engine, m) {
         const [p1, p2, p3, p4] = m.points;
-        const color = getStatusColor(m.result.status);
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const auxLw = Math.max(1.2, lw * 0.65);
         const mid = midpoint(p3, p4);
-        drawExtendedAxis(ctx, engine, p1, p2, 65, { color: '#38bdf8', width: 1.5, dashed: true });
-        drawPerpendicularAt(ctx, engine, mid, p1, p2, 70, '#94a3b8');
-        drawSegment(ctx, engine, p3, p4, { color, width: 2.3 });
-        drawPoint(ctx, engine, p1, '#38bdf8', 'P1');
-        drawPoint(ctx, engine, p2, '#38bdf8', 'P2');
+
+        drawExtendedAxis(ctx, engine, p1, p2, 65, { color, width: auxLw, dashed: true });
+        drawPerpendicularAt(ctx, engine, mid, p1, p2, 70, '#94a3b8', auxLw);
+        drawSegment(ctx, engine, p3, p4, { color, width: lw });
+
+        drawPoint(ctx, engine, p1, color, 'P1');
+        drawPoint(ctx, engine, p2, color, 'P2');
         drawPoint(ctx, engine, p3, color, 'Dorsal');
         drawPoint(ctx, engine, p4, color, 'Volar');
-        drawLabelPill(ctx, engine, mid, `Tilt: ${m.result.displayValue}`, color, -18);
+
+        drawMeasurementBox(ctx, engine, m, mid, {
+          color,
+          title: 'Inclinación Volar'
+        });
       }
     },
 
@@ -209,7 +224,6 @@ export const wristModule = {
       guideText: 'Mide la distancia paralela al eje del radio entre la punta de la estiloides radial y la superficie distal del cúbito.',
       calculate(points, calibration) {
         const [p1, p2, p3, p4] = points;
-        // Proyección desde cúbito (p4) hacia estiloides (p3) siguiendo eje p1 -> p2
         const proj = distanceAlongAxis(p4, p3, p1, p2);
         const mm = calibration.pxToMm(proj.signed);
 
@@ -229,27 +243,32 @@ export const wristModule = {
           displayValue: `${mm.toFixed(1)} mm`,
           normalText: evalRes.normalText,
           deficitText: evalRes.deficitText,
-          status: evalRes.status,
-          projA: proj.projA,
-          projB: proj.projB
+          status: evalRes.status
         };
       },
       draw(ctx, engine, m) {
         const [p1, p2, p3, p4] = m.points;
-        const color = getStatusColor(m.result.status);
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const auxLw = Math.max(1.2, lw * 0.65);
+
         const projStyloid = projectPointOnLine(p3, p1, p2);
         const projUlna = projectPointOnLine(p4, p1, p2);
 
-        drawExtendedAxis(ctx, engine, p1, p2, 60, { color: '#38bdf8', width: 1.4, dashed: true });
-        drawSegment(ctx, engine, p3, projStyloid, { color, width: 1.3, dashed: true });
-        drawSegment(ctx, engine, p4, projUlna, { color, width: 1.3, dashed: true });
-        drawSegment(ctx, engine, projUlna, projStyloid, { color, width: 3 });
+        drawExtendedAxis(ctx, engine, p1, p2, 60, { color, width: auxLw, dashed: true });
+        drawSegment(ctx, engine, p3, projStyloid, { color, width: auxLw, dashed: true });
+        drawSegment(ctx, engine, p4, projUlna, { color, width: auxLw, dashed: true });
+        drawSegment(ctx, engine, projUlna, projStyloid, { color, width: lw + 0.6 });
 
-        drawPoint(ctx, engine, p1, '#38bdf8', 'P1');
-        drawPoint(ctx, engine, p2, '#38bdf8', 'P2');
+        drawPoint(ctx, engine, p1, color, 'P1');
+        drawPoint(ctx, engine, p2, color, 'P2');
         drawPoint(ctx, engine, p3, color, 'Est.');
         drawPoint(ctx, engine, p4, color, 'Cúb.');
-        drawLabelPill(ctx, engine, midpoint(projUlna, projStyloid), `Alt. Radial: ${m.result.displayValue}`, color, -16);
+
+        drawMeasurementBox(ctx, engine, m, midpoint(projUlna, projStyloid), {
+          color,
+          title: 'Altura Radial'
+        });
       }
     },
 
@@ -283,7 +302,6 @@ export const wristModule = {
       guideText: 'Positiva (+) = cúbito más distal que el radio (acortamiento radial). Negativa (−) = cúbito más corto.',
       calculate(points, calibration) {
         const [p1, p2, p3, p4] = points;
-        // De radio (p3) a cúbito (p4) siguiendo el eje distal p1 -> p2
         const proj = distanceAlongAxis(p3, p4, p1, p2);
         const mm = calibration.pxToMm(proj.signed);
 
@@ -309,20 +327,27 @@ export const wristModule = {
       },
       draw(ctx, engine, m) {
         const [p1, p2, p3, p4] = m.points;
-        const color = getStatusColor(m.result.status);
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const auxLw = Math.max(1.2, lw * 0.65);
+
         const projRad = projectPointOnLine(p3, p1, p2);
         const projUln = projectPointOnLine(p4, p1, p2);
 
-        drawExtendedAxis(ctx, engine, p1, p2, 55, { color: '#38bdf8', width: 1.4, dashed: true });
-        drawSegment(ctx, engine, p3, projRad, { color: '#94a3b8', width: 1.3, dashed: true });
-        drawSegment(ctx, engine, p4, projUln, { color, width: 1.3, dashed: true });
-        drawSegment(ctx, engine, projRad, projUln, { color, width: 3 });
+        drawExtendedAxis(ctx, engine, p1, p2, 55, { color, width: auxLw, dashed: true });
+        drawSegment(ctx, engine, p3, projRad, { color: '#94a3b8', width: auxLw, dashed: true });
+        drawSegment(ctx, engine, p4, projUln, { color, width: auxLw, dashed: true });
+        drawSegment(ctx, engine, projRad, projUln, { color, width: lw + 0.6 });
 
-        drawPoint(ctx, engine, p1, '#38bdf8', 'P1');
-        drawPoint(ctx, engine, p2, '#38bdf8', 'P2');
-        drawPoint(ctx, engine, p3, '#f8fafc', 'Rad.');
+        drawPoint(ctx, engine, p1, color, 'P1');
+        drawPoint(ctx, engine, p2, color, 'P2');
+        drawPoint(ctx, engine, p3, color, 'Rad.');
         drawPoint(ctx, engine, p4, color, 'Cúb.');
-        drawLabelPill(ctx, engine, midpoint(p3, p4), `Var. Cubital: ${m.result.displayValue}`, color, -18);
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p3, p4), {
+          color,
+          title: 'Varianza Cubital'
+        });
       }
     },
 
@@ -375,11 +400,17 @@ export const wristModule = {
       },
       draw(ctx, engine, m) {
         const [p1, p2] = m.points;
-        const color = getStatusColor(m.result.status);
-        drawSegment(ctx, engine, p1, p2, { color, width: 2.5 });
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
         drawPoint(ctx, engine, p1, color, 'A');
         drawPoint(ctx, engine, p2, color, 'B');
-        drawLabelPill(ctx, engine, midpoint(p1, p2), `Escalón: ${m.result.displayValue}`, color, -16);
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'Escalón Articular'
+        });
       }
     },
 
@@ -392,7 +423,7 @@ export const wristModule = {
       icon: '🦴',
       pointsRequired: 4,
       requiresCalibration: false,
-      pointLabels: ['Esc1', 'Esc2', 'Sem1', 'Sem2'],
+      pointLabels: ['E1', 'E2', 'S1', 'S2'],
       promptSteps: [
         'Paso 1/4: Marque el polo proximal del escafoides (tangente volar).',
         'Paso 2/4: Marque el polo distal del escafoides (define el eje del escafoides).',
@@ -435,14 +466,21 @@ export const wristModule = {
       },
       draw(ctx, engine, m) {
         const [p1, p2, p3, p4] = m.points;
-        const color = getStatusColor(m.result.status);
-        drawExtendedAxis(ctx, engine, p1, p2, 35, { color: '#38bdf8', width: 2, dashed: false });
-        drawExtendedAxis(ctx, engine, p3, p4, 35, { color, width: 2, dashed: false });
-        drawPoint(ctx, engine, p1, '#38bdf8', 'E1');
-        drawPoint(ctx, engine, p2, '#38bdf8', 'E2');
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawExtendedAxis(ctx, engine, p1, p2, 35, { color, width: lw, dashed: false });
+        drawExtendedAxis(ctx, engine, p3, p4, 35, { color, width: lw, dashed: true });
+
+        drawPoint(ctx, engine, p1, color, 'E1');
+        drawPoint(ctx, engine, p2, color, 'E2');
         drawPoint(ctx, engine, p3, color, 'S1');
         drawPoint(ctx, engine, p4, color, 'S2');
-        drawLabelPill(ctx, engine, midpoint(p2, p4), `Escafolunar: ${m.result.displayValue}`, color, -18);
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p2, p4), {
+          color,
+          title: 'Áng. Escafolunar'
+        });
       }
     }
   ]
