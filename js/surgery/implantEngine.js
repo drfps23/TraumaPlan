@@ -3,7 +3,7 @@
  * Unifica implantes clásicos (LCP, PHILOS, LISS, DHS, DVR, clavos, fijador) e implantes
  * avanzados (Obenque refinado, Clavo Húmero, Helicoidal, Húmero Distal, Recon Maleable)
  * con panel lateral movible, vistas AP/Lateral (Frente/Perfil), Escala/Grosor/Largo,
- * color personalizable y moldeo directo.
+ * tirador directo de tamaño (⤢), color personalizable y moldeo directo.
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
@@ -330,6 +330,23 @@ export class ImplantManager {
     return { x: imp.x + Math.sin(imp.rotation) * offsetPx, y: imp.y - Math.cos(imp.rotation) * offsetPx };
   }
 
+  _getScaleAnchorImgPt(imp, engine, calibration) {
+    const pxPerMm = this._getEffectivePxPerMm(imp, engine, calibration);
+    const { lengthMm } = this._getEffectiveBoundsMm(imp);
+    const lScale = Number(imp.lengthScale || 1.0);
+    const edgePx = (lengthMm / 2) * pxPerMm * lScale;
+    return { x: imp.x - Math.sin(imp.rotation) * edgePx, y: imp.y + Math.cos(imp.rotation) * edgePx };
+  }
+
+  _getScaleHandleImgPt(imp, engine, calibration) {
+    const pxPerMm = this._getEffectivePxPerMm(imp, engine, calibration);
+    const { lengthMm } = this._getEffectiveBoundsMm(imp);
+    const scale = Math.max(0.15, engine.scale || 1);
+    const lScale = Number(imp.lengthScale || 1.0);
+    const offsetPx = (lengthMm / 2) * pxPerMm * lScale + 28 / scale;
+    return { x: imp.x - Math.sin(imp.rotation) * offsetPx, y: imp.y + Math.cos(imp.rotation) * offsetPx };
+  }
+
   _imgToLocalMm(imp, imgPt, pxPerMm) {
     const dx = imgPt.x - imp.x;
     const dy = imgPt.y - imp.y;
@@ -398,6 +415,17 @@ export class ImplantManager {
     return { x: (rx * (imp.flipped === -1 ? -1 : 1)) / pxPerMm, y: ry / pxPerMm };
   }
 
+  _getAdvScaleHandleScreenPt(imp, engine, calibration) {
+    const tf = this._getAdvScreenTransform(imp, engine, calibration);
+    const b = getAdvancedTraumaBoundsMm(imp);
+    const cx = (b.minX + b.maxX) / 2;
+    const extraMm = 28 / Math.max(0.1, tf.pxPerMm);
+    return {
+      anchorScr: this._advLocalToScreen({ x: cx, y: b.maxY }, tf),
+      handleScr: this._advLocalToScreen({ x: cx, y: b.maxY + extraMm }, tf)
+    };
+  }
+
   /* ============================================================
      CREACIÓN, DUPLICACIÓN Y SERIALIZACIÓN
      ============================================================ */
@@ -448,9 +476,9 @@ export class ImplantManager {
     this.selectedScrewId = null;
     this._syncToolbar();
 
-    let hint = 'Use "Vista" para alternar AP/Lateral y el panel movible para Escala, Grosor, Largo y Color.';
-    if (type === 'tension_band') hint = 'Obenque: alterne AP/Lateral, Rótula (ancho libre) y Olécranon (2K o 1 Tornillo Ø6.5).';
-    else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: arrastre los 3 nodos verdes para moldearla y use "Vista: Frente/Perfil" para canto con tornillos.';
+    let hint = 'Arrastre ↻ para rotar, ⤢ para cambiar tamaño directo y use "Vista" para AP/Lateral.';
+    if (type === 'tension_band') hint = 'Obenque: alterne AP/Lateral, use ⤢ para tamaño y el nodo lateral para ancho.';
+    else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: arrastre los 3 nodos verdes para moldearla y ⤢ para ajustar tamaño.';
 
     this.onStatus(`Plantilla insertada. ${hint}`);
     this.onChange();
@@ -635,13 +663,13 @@ export class ImplantManager {
   }
 
   /* ============================================================
-     HIT-TESTING Y ARRASTRE (INCLUYE NODOS VERDES DE OBENQUE Y RECON)
+     HIT-TESTING Y ARRASTRE (INCLUYE TIRADOR DIRECTO DE ESCALA ⤢)
      ============================================================ */
 
   _hitTestSelectedAdvHandles(imp, screenPt, engine, calibration, pointerType) {
     const tf = this._getAdvScreenTransform(imp, engine, calibration);
     const h = getAdvancedTraumaHandlesLocalMm(imp);
-    const tol = pointerType === 'touch' ? 24 : 14;
+    const tol = pointerType === 'touch' ? 26 : 15;
     const near = (pt) => pt && distance(screenPt, this._advLocalToScreen(pt, tf)) <= tol;
 
     for (const bn of h.bendNodes || []) {
@@ -649,6 +677,10 @@ export class ImplantManager {
     }
     if (near(h.widthNode)) return { kind: 'adv_width' };
     if (near(h.rotate)) return { kind: 'rotate' };
+
+    const { handleScr } = this._getAdvScaleHandleScreenPt(imp, engine, calibration);
+    if (distance(screenPt, handleScr) <= tol) return { kind: 'scale' };
+
     return null;
   }
 
@@ -698,7 +730,7 @@ export class ImplantManager {
     this.lastCalibration = calibration;
     if (this.implants.length === 0) return false;
 
-    const hitTol = pointerType === 'touch' ? 24 : 15;
+    const hitTol = pointerType === 'touch' ? 26 : 15;
     const selected = this.getSelected();
 
     if (selected) {
@@ -710,6 +742,13 @@ export class ImplantManager {
               mode: 'rotate', implantId: selected.id,
               startAngle: Math.atan2(imgPt.y - selected.y, imgPt.x - selected.x),
               initialRotation: selected.rotation || 0, moved: false
+            };
+          } else if (advHit.kind === 'scale') {
+            this.dragState = {
+              mode: 'scale', implantId: selected.id,
+              startDist: Math.max(12, distance(imgPt, { x: selected.x, y: selected.y })),
+              initialSizeScale: clamp(selected.sizeScale || 1.0, MIN_SIZE_SCALE, MAX_SIZE_SCALE),
+              moved: false
             };
           } else if (advHit.kind === 'adv_width') {
             this.dragState = { mode: 'adv_width', implantId: selected.id, moved: false };
@@ -725,6 +764,16 @@ export class ImplantManager {
             mode: 'rotate', implantId: selected.id,
             startAngle: Math.atan2(imgPt.y - selected.y, imgPt.x - selected.x),
             initialRotation: selected.rotation, moved: false
+          };
+          return true;
+        }
+        const scaleImg = this._getScaleHandleImgPt(selected, engine, calibration);
+        if (distance(screenPt, engine.imageToScreen(scaleImg.x, scaleImg.y)) <= hitTol) {
+          this.dragState = {
+            mode: 'scale', implantId: selected.id,
+            startDist: Math.max(12, distance(imgPt, { x: selected.x, y: selected.y })),
+            initialSizeScale: clamp(selected.sizeScale || 1.0, MIN_SIZE_SCALE, MAX_SIZE_SCALE),
+            moved: false
           };
           return true;
         }
@@ -779,6 +828,22 @@ export class ImplantManager {
       imp.rotation = this.dragState.initialRotation + (cur - this.dragState.startAngle);
       imp.angleRad = imp.rotation;
       this._updateStatText(imp);
+    } else if (this.dragState.mode === 'scale') {
+      const curDist = Math.max(6, distance(imgPt, { x: imp.x, y: imp.y }));
+      const ratio = curDist / Math.max(12, this.dragState.startDist);
+      const nextScale = clamp(
+        Math.round(this.dragState.initialSizeScale * ratio * 100) / 100,
+        MIN_SIZE_SCALE,
+        MAX_SIZE_SCALE
+      );
+      imp.sizeScale = nextScale;
+      const rng = this.bodyEl.querySelector('input[data-range="sizeScale"]');
+      const lbl = this.bodyEl.querySelector('[data-val="sizeScale"]');
+      if (rng) rng.value = String(nextScale);
+      if (lbl) lbl.textContent = `${Math.round(nextScale * 100)}%`;
+      this._updateStatText(imp);
+      const sc = this.getSelectedScrew(imp);
+      if (sc) this._updateScrewStatText(sc, imp);
     } else if (this.dragState.mode === 'adv_width') {
       const loc = this._advImgToLocal(imgPt, imp, this.lastCalibration);
       const newHalfW = Math.max(4, Math.abs(loc.x) - 8);
@@ -826,7 +891,7 @@ export class ImplantManager {
       return changed;
     }
 
-    const hitTol = pointerType === 'touch' ? 24 : 15;
+    const hitTol = pointerType === 'touch' ? 26 : 15;
     let nextZone = null;
     let nextScrewId = null;
     const selected = this.getSelected();
@@ -837,8 +902,12 @@ export class ImplantManager {
         if (advHit) nextZone = advHit.kind;
       } else {
         const rotImg = this._getRotateHandleImgPt(selected, engine, calibration);
-        if (distance(screenPt, engine.imageToScreen(rotImg.x, rotImg.y)) <= hitTol) nextZone = 'rotate';
-        else {
+        const scaleImg = this._getScaleHandleImgPt(selected, engine, calibration);
+        if (distance(screenPt, engine.imageToScreen(rotImg.x, rotImg.y)) <= hitTol) {
+          nextZone = 'rotate';
+        } else if (distance(screenPt, engine.imageToScreen(scaleImg.x, scaleImg.y)) <= hitTol) {
+          nextZone = 'scale';
+        } else {
           const screwHit = this._hitTestSelectedScrews(selected, screenPt, engine, calibration, pointerType);
           if (screwHit) { nextZone = screwHit.kind; nextScrewId = screwHit.screw.id; }
         }
@@ -861,7 +930,11 @@ export class ImplantManager {
   }
 
   getCursor() {
-    if (this.dragState) return this.dragState.mode === 'screw_tip' || this.dragState.mode === 'adv_bend' ? 'crosshair' : 'grabbing';
+    if (this.dragState) {
+      if (this.dragState.mode === 'scale') return 'nwse-resize';
+      return this.dragState.mode === 'screw_tip' || this.dragState.mode === 'adv_bend' ? 'crosshair' : 'grabbing';
+    }
+    if (this.hoverZone === 'scale') return 'nwse-resize';
     if (this.hoverZone === 'screw_tip' || this.hoverZone === 'adv_bend' || this.hoverZone === 'adv_width') return 'crosshair';
     if (this.hoverZone === 'screw_hole') return 'pointer';
     if (this.hoverZone === 'body') return 'move';
@@ -1279,6 +1352,56 @@ export class ImplantManager {
     });
   }
 
+  _drawScaleHandle(ctx, anchorScr, handleScr, imp) {
+    const isDraggingThis =
+      this.dragState && this.dragState.mode === 'scale' && this.dragState.implantId === imp.id;
+    const isActive = isDraggingThis || this.hoverZone === 'scale';
+
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(anchorScr.x, anchorScr.y);
+    ctx.lineTo(handleScr.x, handleScr.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = isActive ? '#7dd3fc' : '#0ea5e9';
+    ctx.strokeStyle = '#031521';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(handleScr.x, handleScr.y, isActive ? 11.5 : 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#031521';
+    ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⤢', handleScr.x, handleScr.y + 0.5);
+
+    if (isDraggingThis) {
+      const pctText = `${Math.round((imp.sizeScale || 1) * 100)}%`;
+      ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const bw = ctx.measureText(pctText).width + 12;
+      const bh = 18;
+      const px = handleScr.x + 16;
+      const py = handleScr.y - bh / 2;
+      drawPillRect(ctx, px, py, bw, bh, 5);
+      ctx.fillStyle = 'rgba(9, 13, 20, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pctText, px + bw / 2, py + bh / 2 + 0.5);
+    }
+    ctx.restore();
+  }
+
   _getImageToScreenMatrix(engine) {
     const o = engine.imageToScreen(0, 0);
     const ux = engine.imageToScreen(1, 0);
@@ -1303,6 +1426,10 @@ export class ImplantManager {
           isSelected: isSel,
           isHovered: isSel && Boolean(this.hoverZone)
         });
+        if (isSel) {
+          const { anchorScr, handleScr } = this._getAdvScaleHandleScreenPt(imp, engine, calibration);
+          this._drawScaleHandle(ctx, anchorScr, handleScr, imp);
+        }
         continue;
       }
 
@@ -1367,6 +1494,15 @@ export class ImplantManager {
         ctx.textBaseline = 'middle';
         ctx.fillText('↻', rScr.x, rScr.y + 0.5);
         ctx.restore();
+
+        const sAnchorImg = this._getScaleAnchorImgPt(imp, engine, calibration);
+        const sHandleImg = this._getScaleHandleImgPt(imp, engine, calibration);
+        this._drawScaleHandle(
+          ctx,
+          engine.imageToScreen(sAnchorImg.x, sAnchorImg.y),
+          engine.imageToScreen(sHandleImg.x, sHandleImg.y),
+          imp
+        );
       }
     }
   }
