@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Controlador Principal Modular (app.js)
- * Orquesta los 7 módulos anatómicos, herramientas quirúrgicas, DICOM local,
- * Visor Dual AP/Lateral, historial Deshacer y exportación clínica.
+ * Orquesta los 7 módulos anatómicos, trauma quirúrgico, Artroplastia Pro
+ * (Cadera, Rodilla y Hombro), DICOM local, Visor Dual AP/Lateral y exportación.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -42,6 +42,8 @@ import {
   simulateOsteotomyFromCora
 } from './surgery/osteotomySim.js';
 import { reduceFragmentToImplant } from './surgery/implantReduction.js';
+import { ArthroplastyManager } from './arthroplasty/arthroplastyEngine.js';
+import { mountArthroplastyPanel } from './arthroplasty/arthroplastyPanel.js';
 
 const LONG_PRESS_MS = 520;
 const PROMPT_AUTO_HIDE_MS = 4200;
@@ -121,6 +123,7 @@ const dom = {
   calibUnitCmBtn: $('calib-unit-cm-btn'),
   calibStatusBadge: $('calib-status-badge'),
   moduleToolsList: $('module-tools-list'),
+  surgicalToolsList: $('surgical-tools-list'),
   pacsWlBtn: $('pacs-wl-btn'),
   brightnessSlider: $('brightness-slider'),
   brightnessVal: $('brightness-val'),
@@ -174,6 +177,7 @@ const dom = {
 const calibration = new CalibrationManager();
 const pointEditor = new PointEditor();
 const dockMenu = new DockMenuManager();
+let arthroplastyPanel = null;
 
 const settingsManager = new SettingsManager({
   onChange: (s) => {
@@ -254,6 +258,7 @@ const orderListManager = new OrderListManager({
     const region = state.currentRegionId ? getRegionById(state.currentRegionId) : null;
     return {
       implants: implantManager.implants || [],
+      prostheses: arthroplastyManager.prostheses || [],
       measurements: state.measurements || [],
       patient: patientManager.getPatient(),
       settings: settingsManager.get(),
@@ -339,6 +344,46 @@ const implantManager = new ImplantManager(dom.canvasStage, {
   onReduceToImplant: (imp) => triggerReduceToImplant(imp)
 });
 
+const arthroplastyManager = new ArthroplastyManager(dom.canvasStage, {
+  onChange: () => {
+    arthroplastyPanel?.refreshBadge();
+    updateSurgeryStatusBadge();
+    updateCanvasCursor();
+    engine.render();
+    if (!historyManager.isRestoring && !arthroplastyManager.isDragging()) {
+      historyManager.scheduleCommit();
+    }
+  },
+  onStatus: (msg) => setPrompt(msg)
+});
+
+arthroplastyPanel = mountArthroplastyPanel(dom.surgicalToolsList, {
+  onAddProsthesis: (type) => {
+    if (!engine.hasImage()) {
+      dockMenu.close();
+      setPrompt('Cargue primero una radiografía local para insertar plantillas de artroplastia.');
+      return;
+    }
+    deactivatePacsMode();
+    deactivateCurrentTool();
+    calibration.cancel();
+    dom.startCalibBtn.classList.remove('active');
+    fragmentManager.cancelCutting();
+    state.pendingReduceImplantId = null;
+    dom.cutFragmentBtn?.classList.remove('active');
+    fragmentManager.deselect();
+    implantManager.deselect();
+    pointEditor.clear();
+    contextMenu.close();
+    dockMenu.close();
+
+    const added = arthroplastyManager.addProsthesis(type, engine, calibration, {
+      defaultOpacity: settingsManager.get().implantOpacity
+    });
+    if (added) historyManager.commit();
+  }
+});
+
 const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onImageLoaded: (_img, fileName) => studySession.handleEngineImageLoaded(fileName),
   onZoomChange: (scale) => {
@@ -362,6 +407,7 @@ const historyManager = new HistoryManager({
   calibration,
   fragmentManager,
   implantManager,
+  arthroplastyManager,
   pointEditor,
   contextMenu,
   settingsManager,
@@ -388,6 +434,7 @@ const studySession = new StudySessionManager({
   historyManager,
   fragmentManager,
   implantManager,
+  arthroplastyManager,
   pointEditor,
   contextMenu,
   clinicalGuideModal,
@@ -464,7 +511,7 @@ function toggleMeasurementsLock() {
   engine.render();
   setPrompt(
     state.measurementsLocked
-      ? 'Mediciones bloqueadas: ahora puede mover implantes o fragmentos sin desplazar ángulos.'
+      ? 'Mediciones bloqueadas: mueva implantes, prótesis o fragmentos sin desplazar ángulos.'
       : 'Mediciones desbloqueadas: arrastre cualquier punto o cuadro para afinar.'
   );
 }
@@ -483,6 +530,7 @@ function activatePacsMode() {
   dom.cutFragmentBtn?.classList.remove('active');
   fragmentManager.deselect();
   implantManager.deselect();
+  arthroplastyManager.deselect();
   pointEditor.clear();
   contextMenu.close();
 
@@ -491,7 +539,7 @@ function activatePacsMode() {
   dom.pacsWlBtn?.classList.add('active');
   dockMenu.close();
   updateCanvasCursor();
-  setPrompt('Modo Ventana/Nivel PACS activo: arrastre sobre la Rx (↔ Contraste · ↕ Brillo). Pulse Esc para salir.', {
+  setPrompt('Modo Ventana/Nivel PACS activo: arrastre sobre la Rx (↔ Contraste · ↕ Brillo). Esc para salir.', {
     persistent: true
   });
 }
@@ -623,6 +671,7 @@ function openRegionWorkspace(regionId, preservePhases = false) {
   dom.emptyModuleTitle.textContent = region.name;
 
   renderModuleTools(region.id);
+  arthroplastyPanel?.setJointForRegion(region.id);
   studySession.updatePhaseUI();
   updateCanvasCursor();
 
@@ -722,7 +771,7 @@ function selectTool(tool) {
   if (state.activeTool?.id === tool.id) {
     deactivateCurrentTool();
     dockMenu.close();
-    setPrompt('Modo edición libre: mueva puntos, cuadros, fragmentos o implantes.');
+    setPrompt('Modo edición libre: mueva puntos, cuadros, fragmentos, implantes o prótesis.');
     engine.render();
     return;
   }
@@ -739,6 +788,7 @@ function selectTool(tool) {
   dom.cutFragmentBtn?.classList.remove('active');
   fragmentManager.deselect();
   implantManager.deselect();
+  arthroplastyManager.deselect();
   pointEditor.clear();
 
   state.activeTool = tool;
@@ -774,6 +824,7 @@ function startFragmentCuttingWorkflow() {
   calibration.cancel();
   dom.startCalibBtn.classList.remove('active');
   implantManager.deselect();
+  arthroplastyManager.deselect();
   pointEditor.clear();
   dockMenu.close();
 
@@ -879,6 +930,7 @@ function runOsteotomySimulation(targetMeasurement = null) {
   dom.startCalibBtn.classList.remove('active');
   dom.cutFragmentBtn?.classList.remove('active');
   implantManager.deselect();
+  arthroplastyManager.deselect();
   pointEditor.clear();
   contextMenu.close();
   clinicalGuideModal.close();
@@ -892,10 +944,14 @@ function runOsteotomySimulation(targetMeasurement = null) {
 function updateSurgeryStatusBadge() {
   const fragCount = fragmentManager.fragments.length;
   const impCount = implantManager.getCount();
-  const hasAny = fragCount > 0 || impCount > 0;
+  const artCount = arthroplastyManager.getCount();
+  const hasAny = fragCount > 0 || impCount > 0 || artCount > 0;
   if (dom.surgeryStatusBadge) {
     dom.surgeryStatusBadge.classList.toggle('hidden', !hasAny);
-    dom.surgeryStatusBadge.textContent = `${fragCount} fragmento${fragCount === 1 ? '' : 's'} · ${impCount} implante${impCount === 1 ? '' : 's'}`;
+    dom.surgeryStatusBadge.textContent =
+      artCount > 0
+        ? `${fragCount} frag. · ${impCount} imp. · ${artCount} prót.`
+        : `${fragCount} fragmento${fragCount === 1 ? '' : 's'} · ${impCount} implante${impCount === 1 ? '' : 's'}`;
   }
   dom.clearSurgeryBtn?.classList.toggle('hidden', !hasAny);
 }
@@ -908,6 +964,7 @@ function updateCanvasCursor() {
   }
   const c =
     fragmentManager.getCursor() ||
+    arthroplastyManager.getCursor() ||
     implantManager.getCursor() ||
     (!state.measurementsLocked ? pointEditor.getCursor() : null);
   if (c) {
@@ -978,6 +1035,7 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
     if (!state.measurementsLocked && pointEditor.tryStartDrag(screenPt, state.measurements, calibration, engine, pointerType)) {
       fragmentManager.deselect();
       implantManager.deselect();
+      arthroplastyManager.deselect();
       setPrompt(
         pointEditor.draggingTarget?.type === 'label'
           ? 'Arrastre el cuadro de resultado libremente (puede sacarlo fuera de la radiografía).'
@@ -987,15 +1045,25 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       engine.render();
       return;
     }
+    if (arthroplastyManager.tryStartDrag(screenPt, imgPt, engine, calibration, pointerType)) {
+      cancelLongPress();
+      fragmentManager.deselect();
+      implantManager.deselect();
+      updateCanvasCursor();
+      engine.render();
+      return;
+    }
     if (implantManager.tryStartDrag(screenPt, imgPt, engine, calibration, pointerType)) {
       cancelLongPress();
       fragmentManager.deselect();
+      arthroplastyManager.deselect();
       updateCanvasCursor();
       engine.render();
       return;
     }
     if (fragmentManager.tryStartDrag(screenPt, imgPt, engine, pointerType)) {
       cancelLongPress();
+      arthroplastyManager.deselect();
       updateCanvasCursor();
       engine.render();
       return;
@@ -1089,6 +1157,10 @@ function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
     }
     return;
   }
+  if (arthroplastyManager.isDragging()) {
+    if (arthroplastyManager.updateDrag(imgPt)) engine.render();
+    return;
+  }
   if (implantManager.isDragging()) {
     if (implantManager.updateDrag(imgPt)) engine.render();
     return;
@@ -1114,10 +1186,11 @@ function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
     const pHover = state.measurementsLocked
       ? false
       : pointEditor.updateHover(screenPt, state.measurements, calibration, engine, pointerType);
+    const aHover = arthroplastyManager.updateHover(screenPt, engine, calibration, pointerType);
     const iHover = implantManager.updateHover(screenPt, imgPt, engine, calibration, pointerType);
     const fHover = fragmentManager.updateHover(screenPt, imgPt, engine, pointerType);
     updateCanvasCursor();
-    if (pHover || iHover || fHover) engine.render();
+    if (pHover || aHover || iHover || fHover) engine.render();
   }
 }
 
@@ -1139,6 +1212,13 @@ function handleCanvasPointerUp() {
           : 'Posición afinada correctamente.'
       );
     }
+    engine.render();
+    return;
+  }
+  if (arthroplastyManager.isDragging()) {
+    const { moved } = arthroplastyManager.endDrag();
+    updateCanvasCursor();
+    if (moved) historyManager.commit();
     engine.render();
     return;
   }
@@ -1173,6 +1253,7 @@ function renderAllOverlays(ctx, eng) {
   calibration.draw(ctx, eng);
   state.measurements.forEach((m) => m.tool.draw?.(ctx, eng, m));
   implantManager.draw(ctx, eng, calibration);
+  arthroplastyManager.draw(ctx, eng, calibration);
 
   if (state.activeTool && state.draftPoints.length > 0) {
     const pts = state.draftPoints;
@@ -1439,6 +1520,7 @@ function bindUIEvents() {
     dom.cutFragmentBtn?.classList.remove('active');
     fragmentManager.deselect();
     implantManager.deselect();
+    arthroplastyManager.deselect();
     pointEditor.clear();
     dockMenu.close();
 
@@ -1529,6 +1611,7 @@ function bindUIEvents() {
       state.pendingReduceImplantId = null;
       dom.cutFragmentBtn?.classList.remove('active');
       fragmentManager.deselect();
+      arthroplastyManager.deselect();
       contextMenu.close();
       dockMenu.close();
       implantManager.addImplant(btn.dataset.addImplant, engine, calibration);
@@ -1539,13 +1622,14 @@ function bindUIEvents() {
   dom.clearSurgeryBtn?.addEventListener('click', () => {
     fragmentManager.clearAll();
     implantManager.clearAll();
+    arthroplastyManager.clearAll();
     state.pendingReduceImplantId = null;
     dom.cutFragmentBtn?.classList.remove('active');
     hideGuide();
     updateSurgeryStatusBadge();
     updateCanvasCursor();
     historyManager.commit();
-    setPrompt('Fragmentos e implantes eliminados. Las mediciones y la calibración se conservan.');
+    setPrompt('Fragmentos, implantes y prótesis eliminados. Las mediciones y la escala se conservan.');
     engine.render();
   });
 
@@ -1607,12 +1691,13 @@ function bindUIEvents() {
     state.colorCounter = 0;
     fragmentManager.clearAll();
     implantManager.clearAll();
+    arthroplastyManager.clearAll();
     renderResultsPanel();
     updateSurgeryStatusBadge();
     updateCanvasCursor();
     historyManager.commit();
     studySession.syncActivePhaseSnapshot(true);
-    setPrompt('Mediciones, anotaciones, fragmentos e implantes limpiados. La radiografía y su escala se conservan.');
+    setPrompt('Mediciones, fragmentos, implantes y prótesis limpiados. La radiografía y su escala se conservan.');
     engine.render();
   });
 
@@ -1629,6 +1714,7 @@ function bindUIEvents() {
     }
     if (e.key !== 'Escape') return;
 
+    if (arthroplastyManager.isProModalOpen()) return arthroplastyManager.closeProModal();
     if (orderListManager.isOpen()) return orderListManager.close();
     if (exportManager.isOpen()) return exportManager.close();
     if (reportGenerator.isOpen()) return reportGenerator.close();
@@ -1664,7 +1750,9 @@ function bindUIEvents() {
       setPrompt('Trazo cancelado. Modo edición activo.');
       return engine.render();
     }
-    if (implantManager.deselect() || fragmentManager.deselect()) engine.render();
+    if (implantManager.deselect() || arthroplastyManager.deselect() || fragmentManager.deselect()) {
+      engine.render();
+    }
   });
 }
 
