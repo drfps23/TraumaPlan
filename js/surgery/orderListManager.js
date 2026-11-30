@@ -1,912 +1,346 @@
 /**
- * TraumaPlan — Solicitud de Material a Casa Comercial (orderListManager.js)
- * Genera pedidos realistas de quirófano estructurados por:
- * - Plan A (Principal): Set / Sistema completo (todos los tamaños, diámetros y longitudes)
- * - Plan B (Alternativo / Respaldo): Segundo sistema de respaldo intraoperatorio
- * - Biomaterial: Titanio / Acero quirúrgico (316L) / Según disponibilidad
- * - Referencia orientativa opcional de la planificación (sin pedir piezas sueltas)
- * - Exportación directa a WhatsApp, Portapapeles o Hoja Imprimible / PDF
+ * TraumaPlan — Generador de Solicitud a Casa Comercial (orderListManager.js)
+ * Traduce implantes de osteosíntesis y prótesis de Artroplastia Pro a sets completos,
+ * biomaterial, insumos complementarios (injerto óseo, PMMA, cerclajes), Plan A y Plan B,
+ * listos para copiar, enviar por WhatsApp o imprimir en PDF.
  */
 
-import { getImplantDimensionsMm } from './implantCatalog.js';
-import { escapeHtml } from '../core/patientManager.js';
+import { mapProsthesisToCommercialSet } from '../arthroplasty/arthroplastyPanel.js';
 
-const ORDER_STYLES = `
-  .tp-ord-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1565;
-    background: rgba(4, 7, 12, 0.86);
-    backdrop-filter: blur(5px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 14px;
-  }
-
-  .tp-ord-overlay.hidden {
-    display: none;
-  }
-
-  .tp-ord-modal {
-    width: min(720px, 100%);
-    max-height: 90dvh;
-    background: #101723;
-    border: 1px solid #364b6b;
-    border-radius: 14px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    color: #f1f5f9;
-  }
-
-  .tp-ord-head {
-    padding: 14px 16px;
-    border-bottom: 1px solid #253349;
-    background: #0c121d;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .tp-ord-head h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 800;
-    color: #34d399;
-  }
-
-  .tp-ord-head p {
-    margin: 2px 0 0;
-    font-size: 12px;
-    color: #94a3b8;
-  }
-
-  .tp-ord-body {
-    padding: 14px 16px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .tp-ord-box {
-    background: #0b111b;
-    border: 1px solid #223046;
-    border-radius: 10px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-  }
-
-  .tp-ord-sec-title {
-    margin: 0;
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.55px;
-    color: #38bdf8;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .tp-ord-sec-title.plan-b {
-    color: #fbbf24;
-  }
-
-  .tp-ord-grid-2 {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr;
-    gap: 9px;
-  }
-
-  .tp-ord-grid-equal {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-  }
-
-  .tp-ord-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .tp-ord-field label {
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #cbd5e1;
-  }
-
-  .tp-ord-field select,
-  .tp-ord-field input,
-  .tp-ord-textarea {
-    width: 100%;
-    box-sizing: border-box;
-    background: #131c2b;
-    border: 1px solid #2c3e58;
-    border-radius: 7px;
-    color: #f1f5f9;
-    padding: 7px 10px;
-    font-size: 12.5px;
-    font-family: inherit;
-    outline: none;
-  }
-
-  .tp-ord-field select:focus,
-  .tp-ord-field input:focus,
-  .tp-ord-textarea:focus {
-    border-color: #38bdf8;
-  }
-
-  .tp-ord-textarea {
-    min-height: 52px;
-    resize: vertical;
-  }
-
-  .tp-ord-set-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .tp-ord-set-item {
-    padding: 8px 10px;
-    background: #121c2d;
-    border: 1px solid #23324a;
-    border-left: 3px solid #10b981;
-    border-radius: 7px;
-    font-size: 12.5px;
-  }
-
-  .tp-ord-set-item strong {
-    color: #f8fafc;
-    display: block;
-  }
-
-  .tp-ord-set-sub {
-    display: block;
-    font-size: 11px;
-    color: #94a3b8;
-    margin-top: 2px;
-  }
-
-  .tp-ord-empty {
-    padding: 11px 12px;
-    text-align: center;
-    font-size: 12px;
-    color: #94a3b8;
-    border: 1px dashed #2c3e58;
-    border-radius: 8px;
-  }
-
-  .tp-ord-checks {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 7px 12px;
-  }
-
-  .tp-ord-check {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    color: #e2e8f0;
-    cursor: pointer;
-  }
-
-  .tp-ord-check input {
-    accent-color: #10b981;
-    width: 15px;
-    height: 15px;
-    cursor: pointer;
-  }
-
-  .tp-ord-preview {
-    background: #070b12;
-    border: 1px solid #253349;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: #cbd5e1;
-    white-space: pre-wrap;
-    word-break: break-word;
-    max-height: 200px;
-    overflow-y: auto;
-  }
-
-  .tp-ord-foot {
-    padding: 12px 16px;
-    border-top: 1px solid #253349;
-    background: #0c121d;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .tp-ord-actions {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex-wrap: wrap;
-  }
-
-  .tp-ord-btn-wa {
-    background: #16a34a;
-    border: 1px solid #22c55e;
-    color: #ffffff;
-    border-radius: 7px;
-    padding: 7px 12px;
-    font-size: 12.5px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .tp-ord-btn-wa:hover:not(:disabled) {
-    background: #15803d;
-  }
-
-  .tp-ord-btn-wa:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  @media (max-width: 580px) {
-    .tp-ord-grid-2,
-    .tp-ord-grid-equal,
-    .tp-ord-checks {
-      grid-template-columns: 1fr;
-    }
-  }
-`;
-
-const COMMERCIAL_SET_CATALOG = [
-  { id: '', label: '— Ninguno / Sin seleccionar —', defaultSystem: '' },
-  { id: 'set_philos', label: 'Set completo Placa Húmero Proximal (PHILOS) — todos los tamaños', defaultSystem: 'Sistema 3.5 mm' },
-  { id: 'set_clavicle', label: 'Set completo Placas Anatómicas de Clavícula (S) — todos los tamaños', defaultSystem: 'Sistema 3.5 mm' },
-  { id: 'set_hook', label: 'Set completo Placas Gancho Clavicular — todas las profundidades y longitudes', defaultSystem: 'Sistema 3.5 mm' },
-  { id: 'set_dvr', label: 'Set completo Placas Volares de Radio Distal (DVR ángulo variable) — todos los tamaños', defaultSystem: 'Sistema 2.4 mm' },
-  { id: 'set_lcp_small', label: 'Set completo Placas LCP Pequeños Fragmentos (Rectas / T / L) — todos los tamaños', defaultSystem: 'Sistema 3.5 mm' },
-  { id: 'set_lcp_large', label: 'Set completo Placas LCP Grandes Fragmentos — todos los tamaños', defaultSystem: 'Sistema 4.5 / 5.0 mm' },
-  { id: 'set_liss', label: 'Set completo Placa Anatómica Condilar / LISS (Fémur distal o Tibia proximal) — todos los tamaños', defaultSystem: 'Sistema 4.5 / 5.0 mm' },
-  { id: 'set_dhs', label: 'Set completo Sistema DHS (135°) — placas tubo y tornillos deslizantes todas las longitudes', defaultSystem: 'Sistema 4.5 mm' },
-  { id: 'set_nail_tibia', label: 'Set completo Clavo Endomedular de Tibia — todos los diámetros, longitudes y bloqueos', defaultSystem: 'Clavo Tibia (todos los Ø)' },
-  { id: 'set_nail_femur', label: 'Set completo Clavo Endomedular Femoral Estándar — todos los diámetros, longitudes y bloqueos', defaultSystem: 'Clavo Fémur (todos los Ø)' },
-  { id: 'set_nail_ceph', label: 'Set completo Clavo Cefalomedular (corto y largo) — todos los diámetros y tornillos/láminas cefálicas', defaultSystem: 'Clavo Cefalomedular' },
-  { id: 'set_cannulated', label: 'Set completo Tornillos Canulados / Esponjosos — todas las longitudes', defaultSystem: 'Sistema 4.0 / 6.5 / 7.3 mm' },
-  { id: 'set_tension_band', label: 'Set Banda de Tensión / Obenque (Agujas K + alambre de cerclaje + pinzas/tensores)', defaultSystem: 'Cerclaje 1.0–1.2 mm' },
-  { id: 'set_ext_fix', label: 'Set completo Fijador Externo Monolateral — barras, rótulas y pines de Schanz', defaultSystem: 'Pines Ø4.0 / 5.0 / 6.0 mm' },
-  { id: 'set_mini', label: 'Set completo Mini Fragmentos (Mano / Pie / Tobillo)', defaultSystem: 'Sistema 2.0 / 2.4 / 2.7 mm' }
+const PLAN_B_CATALOG = [
+  { group: 'Trauma · Placas y Tornillos', items: [
+    'Set completo Placas LCP 3.5 mm (pequeños fragmentos) + tornillos',
+    'Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos',
+    'Set completo Placa Condilar / LISS (fémur distal / tibia proximal)',
+    'Set completo Placa Húmero Proximal (PHILOS)',
+    'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
+    'Set completo Placa Volar Radio Distal (DVR ángulo variable)',
+    'Set de Banda de Tensión (agujas K 1.6/2.0 mm + alambre 1.2 mm + tornillos)',
+    'Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas'
+  ]},
+  { group: 'Trauma · Clavos y Fijación Externa', items: [
+    'Set completo Clavo Endomedular de Fémur (todos los Ø y longitudes)',
+    'Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)',
+    'Set completo Clavo Cefalomedular corto y largo (Der./Izq.)',
+    'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)'
+  ]},
+  { group: 'Artroplastia Pro (Prótesis)', items: [
+    'Set completo Hemiartroplastia Monopolar Thompson (cementada)',
+    'Set completo Hemiartroplastia Monopolar Austin-Moore (no cementada)',
+    'Set completo Hemiartroplastia Bipolar de Cadera (todas las copas y tallas)',
+    'Set completo ATC No Cementada (cotilos press-fit + cabezas + vástagos)',
+    'Set completo ATC Cementada (+ cemento PMMA con antibiótico)',
+    'Set completo Revisión de Cadera (vástagos largos estriados + cotilo revisión)',
+    'Set completo Prótesis Total de Rodilla (PTR) Primaria / Revisión',
+    'Set completo Prótesis de Hombro (Hemi / Total Anatómica / Inversa RSA)'
+  ]}
 ];
 
-function mapImplantToCommercialSet(imp) {
-  const sys = imp.system ? `Sistema ${imp.system} mm` : '';
-  const side = imp.flipped === -1 ? 'Izquierda' : 'Derecha';
+const EXTRA_SUPPLIES = [
+  { id: 'graft', label: 'Injerto óseo (aloinjerto / chips / matriz o sustituto óseo)' },
+  { id: 'pmma', label: 'Cemento óseo PMMA con antibiótico + restrictor/mezclador' },
+  { id: 'cerclage', label: 'Alambres de cerclaje / cables metálicos + tensor' },
+  { id: 'power', label: 'Motor quirúrgico / sierra oscilante / fresado flexible' },
+  { id: 'carm', label: 'Intensificador de imágenes (Arco en C) + mesa radiolúcida' }
+];
 
-  switch (imp.type) {
-    case 'plate_philos':
-      return {
-        key: `philos_${imp.system}`,
-        setName: 'Set completo de Placas Anatómicas de Húmero Proximal (PHILOS) — todos los tamaños',
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Incluye tornillería bloqueada y cortical de todas las longitudes'
-      };
-    case 'plate_clavicle':
-      return {
-        key: `clav_${imp.system}_${side}`,
-        setName: `Set completo de Placas Anatómicas de Clavícula en S (${side}) — todos los tamaños`,
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Tornillería bloqueada y cortical de todas las longitudes'
-      };
-    case 'plate_hook':
-      return {
-        key: `hook_${imp.system}_${side}`,
-        setName: `Set completo de Placas Gancho Clavicular (${side}) — todas las profundidades y tamaños`,
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Incluye ganchos de prueba y tornillería completa'
-      };
-    case 'plate_dvr':
-      return {
-        key: `dvr_${imp.system}_${side}`,
-        setName: `Set completo de Placas Volares de Radio Distal DVR (${side}, ángulo variable) — todos los tamaños`,
-        system: sys || 'Sistema 2.4 mm',
-        detail: 'Tornillería bloqueada de ángulo variable y cortical completa'
-      };
-    case 'lcp_straight':
-      return {
-        key: `lcp_str_${imp.system}`,
-        setName: 'Set completo de Placas Rectas LCP — todos los tamaños y longitudes',
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Tornillería cortical y bloqueada de todas las longitudes'
-      };
-    case 'lcp_t':
-      return {
-        key: `lcp_t_${imp.system}`,
-        setName: 'Set completo de Placas en T (LCP-T) — todos los tamaños',
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Tornillería bloqueada y cortical completa'
-      };
-    case 'lcp_l':
-      return {
-        key: `lcp_l_${imp.system}_${side}`,
-        setName: `Set completo de Placas en L (LCP-L, ${side}) — todos los tamaños`,
-        system: sys || 'Sistema 3.5 mm',
-        detail: 'Tornillería bloqueada y cortical completa'
-      };
-    case 'plate_liss':
-      return {
-        key: `liss_${imp.system}_${side}`,
-        setName: `Set completo de Placas Anatómicas Condilares / LISS (${side}) — todos los tamaños`,
-        system: sys || 'Sistema 4.5 / 5.0 mm',
-        detail: 'Tornillería bloqueada y cortical completa de todas las longitudes'
-      };
-    case 'plate_dhs':
-      return {
-        key: 'dhs_135',
-        setName: 'Set completo Sistema DHS (135°) — placas tubo de todos los tamaños y tornillos deslizantes todas las longitudes',
-        system: 'Sistema 4.5 mm',
-        detail: 'Incluye guías angulares, fresado triple y tornillería cortical 4.5 mm completa'
-      };
-    case 'tension_band':
-      return {
-        key: `obenque_${imp.obenqueMode || 'kwire'}`,
-        setName:
-          imp.obenqueMode === 'screw'
-            ? 'Set de Banda de Tensión / Obenque con Tornillos Canulados (todas las longitudes) + Alambre de cerclaje'
-            : 'Set de Banda de Tensión / Obenque (Agujas de Kirschner de distintos calibres + Alambre de cerclaje 1.0–1.2 mm)',
-        system: imp.obenqueMode === 'screw' ? 'Canulados 4.0 / 4.5 mm + Cerclaje' : 'Cerclaje + Agujas K',
-        detail: 'Con instrumental de tensión y corte de alambre'
-      };
-    case 'nail_tibia':
-      return {
-        key: 'nail_tibia',
-        setName: 'Set completo de Clavo Endomedular de Tibia — todos los diámetros y longitudes',
-        system: 'Sistema Clavo Tibia (bloqueos proximales y distales completos)',
-        detail: 'Incluye arco guía, fresas medulares y pernos de bloqueo de todas las longitudes'
-      };
-    case 'nail_femur_std':
-      return {
-        key: 'nail_femur_std',
-        setName: 'Set completo de Clavo Endomedular Femoral — todos los diámetros y longitudes',
-        system: 'Sistema Clavo Fémur (bloqueos proximales 120°/transverso y distales)',
-        detail: 'Incluye arco guía, fresas medulares y pernos de bloqueo completos'
-      };
-    case 'nail_cephalomedullary':
-      return {
-        key: `nail_ceph_${imp.cephalicCount || 1}`,
-        setName: `Set completo de Clavo Cefalomedular (cortos y largos, ${imp.cephalicCount === 2 ? 'doble tornillo cefálico' : 'tornillo/lámina cefálica'}) — todos los diámetros y longitudes`,
-        system: 'Sistema Clavo Cefalomedular',
-        detail: 'Con tornillería cefálica y pernos de bloqueo distal de todas las longitudes'
-      };
-    case 'ext_fixator':
-      return {
-        key: `ext_fix_${imp.pinDiameterMm || 5}`,
-        setName: 'Set completo de Fijador Externo Monolateral — barras de varias longitudes, rótulas/clamps y pines de Schanz',
-        system: `Pines Ø${imp.pinDiameterMm || 5.0} mm (todas las longitudes)`,
-        detail: 'Con llaves de apriete y guías de perforación'
-      };
-    case 'screw_cortical':
-      return {
-        key: `screw_cort_${imp.diameterMm}`,
-        setName: 'Set completo de Tornillos Corticales — todas las longitudes',
-        system: `Sistema ${imp.diameterMm} mm`,
-        detail: 'Con brocas, macho y medidor de profundidad'
-      };
-    case 'screw_cancellous_partial':
-    case 'screw_cancellous_full':
-      return {
-        key: `screw_canc_${imp.diameterMm}`,
-        setName: 'Set completo de Tornillos Esponjosos / Canulados (rosca parcial y completa) — todas las longitudes',
-        system: `Sistema ${imp.diameterMm} mm`,
-        detail: 'Con agujas guía, broca canulada y arandelas'
-      };
-    default:
-      return null;
-  }
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&').replace(/</g, '<')
+    .replace(/>/g, '>').replace(/"/g, '"');
 }
 
-function buildDetectedSetsAndRefs(implants = [], measurements = []) {
-  const setMap = new Map();
-  const orientRefs = [];
+function mapTraumaImplantToSet(imp) {
+  if (!imp || !imp.type) return null;
+  const sys = imp.systemMm ? `${imp.systemMm} mm` : '';
+  const holes = imp.holes ? `${imp.holes} orificios` : '';
+  const len = imp.lengthMm ? `~${Math.round(imp.lengthMm)} mm` : '';
+  const dia = imp.diameterMm ? `Ø${imp.diameterMm} mm` : '';
+  const det = [sys, holes, dia, len].filter(Boolean).join(' · ');
 
-  (implants || []).forEach((imp) => {
-    if (!imp || !imp.type) return;
-    const mapped = mapImplantToCommercialSet(imp);
-    if (mapped && !setMap.has(mapped.key)) {
-      setMap.set(mapped.key, mapped);
-    }
+  const map = {
+    lcp_straight: ['Set completo Placas Rectas Bloqueadas (LCP) — todas las longitudes y tornillos', sys || 'LCP'],
+    plate_clavicle: ['Set completo Placas Anatómicas de Clavícula (Der./Izq.) + tornillos 3.5/2.7 mm', 'Clavícula'],
+    plate_hook: ['Set completo Placa Gancho Clavicular (12/15/18 mm, Der./Izq.)', 'Gancho Clavicular'],
+    plate_dhs: ['Set completo Sistema DHS (130°–140°, tornillos deslizantes y placas 4.5 mm)', 'Sistema DHS'],
+    plate_dvr: ['Set completo Placa Volar Radio Distal (DVR ángulo variable, Der./Izq.)', 'Radio Distal'],
+    lcp_t: ['Set completo Placas Bloqueadas en T (LCP-T) + tornillos bloqueados/corticales', sys || 'LCP-T'],
+    lcp_l: ['Set completo Placas Bloqueadas en L (LCP-L) + tornillos bloqueados/corticales', sys || 'LCP-L'],
+    plate_philos: ['Set completo Placa Húmero Proximal (PHILOS) + tornillos bloqueados y calcar', 'PHILOS'],
+    plate_liss: ['Set completo Placa Condilar Bloqueada (LISS) — Der./Izq. y todas las longitudes', 'Condilar / LISS'],
+    tension_band: ['Set Banda de Tensión (Obenque): Agujas K (1.6/2.0 mm), tornillos 4.0/4.5 mm y alambre 1.0–1.2 mm', 'Obenque'],
+    screw_cortical: ['Caja de Tornillos Corticales (todas las longitudes + brocas y machuelos)', dia || 'Corticales'],
+    screw_cancellous_partial: ['Caja de Tornillos Esponjosos Rosca Parcial (canulados/macizos + arandelas)', dia || 'Esponjosos'],
+    screw_cancellous_full: ['Caja de Tornillos Esponjosos Rosca Completa (todas las longitudes + arandelas)', dia || 'Esponjosos'],
+    nail_tibia: ['Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes + bloqueos + fresas)', 'Clavo Tibia'],
+    nail_femur_std: ['Set completo Clavo Endomedular Femoral Estándar (todos los Ø y longitudes + fresas)', 'Clavo Fémur'],
+    nail_cephalomedullary: ['Set completo Clavo Cefalomedular corto y largo (Der./Izq. + tornillos cefálicos)', 'Cefalomedular'],
+    ext_fixator: ['Set completo Fijador Externo Monolateral (barras, rótulas y pines Schanz 4–6 mm)', 'Fijador Externo']
+  };
 
-    // Referencia orientativa breve (no pedido por unidad) para verificar disponibilidad en la caja
-    const dims = getImplantDimensionsMm(imp);
-    const scale = imp.sizeScale || 1.0;
-    const len = Math.round(dims.lengthMm * scale);
-    if (imp.type.startsWith('nail_')) {
-      orientRefs.push(`Clavo estimado en planificación: ~Ø${imp.diameterMm} mm × ${Math.round(len / 10) * 10} mm`);
-    } else if (imp.type === 'plate_dhs') {
-      orientRefs.push(`Placa DHS estimada: ~${imp.holes} orificios (135°)`);
-    } else if (imp.type.startsWith('lcp_') || imp.type.startsWith('plate_')) {
-      orientRefs.push(`Placa estimada (${imp.system || 3.5} mm): ~${imp.holes} orificios diáfisis (~${len} mm)`);
-    }
-  });
-
-  (measurements || []).forEach((m) => {
-    if (m.tool?.id === 'surg_canal_diameter' && m.result?.displayValue) {
-      orientRefs.push(`Istmo de canal medular medido: ${m.result.displayValue}`);
-    }
-  });
-
+  const entry = map[imp.type] || [`Set completo ${imp.label || imp.type}`, 'Osteosíntesis'];
   return {
-    detectedSets: Array.from(setMap.values()),
-    orientRefs
+    key: `tr_${imp.type}_${sys || 'std'}`,
+    setName: entry[0],
+    system: entry[1],
+    detail: det ? `Ref. orientativa: ${det}` : ''
   };
 }
 
-function copyTextFallback(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch {
-    ok = false;
-  }
-  ta.remove();
-  return ok;
-}
-
 export class OrderListManager {
-  constructor(callbacks = {}) {
-    this.getContext = callbacks.getContext || (() => null);
-    this.onStatus = callbacks.onStatus || (() => {});
-    this.currentContext = null;
-
-    this._injectStyles();
+  constructor({ getContext, onStatus } = {}) {
+    this.getContext = getContext || (() => ({}));
+    this.onStatus = onStatus || (() => {});
+    this.planBItems = [];
+    this.biomaterial = 'Titanio (Ti-6Al-4V)';
+    this.selectedExtras = new Set(['carm']);
+    this.notes = '';
     this._buildModal();
-    this._bindEvents();
-  }
-
-  _injectStyles() {
-    if (document.getElementById('tp-ord-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'tp-ord-styles';
-    style.textContent = ORDER_STYLES;
-    document.head.appendChild(style);
-  }
-
-  _buildCatalogOptionsHtml() {
-    return COMMERCIAL_SET_CATALOG.map(
-      (item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`
-    ).join('');
   }
 
   _buildModal() {
     this.overlay = document.createElement('div');
-    this.overlay.className = 'tp-ord-overlay hidden';
-    this.overlay.setAttribute('role', 'dialog');
-    this.overlay.setAttribute('aria-modal', 'true');
-
-    const catalogOpts = this._buildCatalogOptionsHtml();
-
+    this.overlay.className = 'modal-overlay';
+    this.overlay.id = 'order-list-modal';
     this.overlay.innerHTML = `
-      <div class="tp-ord-modal">
-        <div class="tp-ord-head">
+      <div class="modal-card" style="width:min(720px,96vw);max-height:90vh;display:flex;flex-direction:column;">
+        <div class="modal-header">
           <div>
-            <h3>📋 Solicitud a Casa Comercial (Sistemas y Planes)</h3>
-            <p id="tp-ord-subtitle">Pedido por set completo (todos los tamaños/diámetros), biomaterial, Plan A y Plan B</p>
+            <h3 style="margin:0;color:#6ee7b7;">📋 Solicitud a Casa Comercial</h3>
+            <p class="modal-subtitle">Sets completos por sistema (Trauma y Artroplastia), biomaterial, Plan A y Plan B</p>
           </div>
-          <button type="button" class="icon-btn" id="tp-ord-close" aria-label="Cerrar">×</button>
+          <button type="button" class="icon-btn" id="ord-close" aria-label="Cerrar">×</button>
         </div>
-
-        <div class="tp-ord-body">
-          <!-- BLOQUE 1: PLAN A (PRINCIPAL) Y BIOMATERIAL -->
-          <div class="tp-ord-box">
-            <h4 class="tp-ord-sec-title">
-              <span>1. Plan A — Sistema Principal Solicitado</span>
-            </h4>
-
-            <div id="tp-ord-detected-container"></div>
-
-            <div class="tp-ord-grid-equal">
-              <div class="tp-ord-field">
-                <label for="tp-ord-material">Material del Implante</label>
-                <select id="tp-ord-material">
-                  <option value="Titanio">Titanio</option>
-                  <option value="Acero quirúrgico (316L)">Acero quirúrgico (316L)</option>
-                  <option value="Titanio o Acero (según disponibilidad)">Titanio o Acero (según disponibilidad)</option>
-                </select>
-              </div>
-              <div class="tp-ord-field">
-                <label for="tp-ord-plana-extra-sys">Sistema / Calibre adicional (si amerita)</label>
-                <input type="text" id="tp-ord-plana-extra-sys" placeholder="Ej. Sistema 3.5 mm / 4.5 mm / Todos los Ø" maxlength="80" />
-              </div>
-            </div>
-
-            <div class="tp-ord-field">
-              <label for="tp-ord-plana-manual">Agregar o especificar Set Principal (Plan A)</label>
-              <select id="tp-ord-plana-manual">
-                ${catalogOpts}
+        <div style="overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:4px;">
+              <span style="color:#94a3b8;font-weight:700;">Biomaterial preferido</span>
+              <select id="ord-bio" style="background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:7px 8px;">
+                <option value="Titanio (Ti-6Al-4V)">Titanio (Ti-6Al-4V)</option>
+                <option value="Acero Inoxidable Quirúrgico (316L)">Acero Inoxidable (316L)</option>
+                <option value="CoCr / Titanio (Artroplastia)">Aleación CoCr / Titanio (Prótesis)</option>
+                <option value="Según disponibilidad de casa comercial">Indistinto / Según disponibilidad</option>
               </select>
-            </div>
-          </div>
-
-          <!-- BLOQUE 2: PLAN B (ALTERNATIVO / RESPALDO) -->
-          <div class="tp-ord-box">
-            <h4 class="tp-ord-sec-title plan-b">
-              <span>2. Plan B — Sistema Alternativo / Respaldo en Quirófano</span>
-            </h4>
-
-            <div class="tp-ord-grid-2">
-              <div class="tp-ord-field">
-                <label for="tp-ord-planb-select">Set de Respaldo (Plan B)</label>
-                <select id="tp-ord-planb-select">
-                  ${catalogOpts}
-                </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;">
+              <span style="color:#94a3b8;font-weight:700;">Añadir Plan B (Respaldo)</span>
+              <div style="display:flex;gap:5px;">
+                <select id="ord-planb-sel" style="flex:1;min-width:0;background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:7px 6px;"></select>
+                <button type="button" id="ord-planb-add" class="btn btn-secondary btn-xs">+ Plan B</button>
               </div>
-              <div class="tp-ord-field">
-                <label for="tp-ord-planb-sys">Sistema / Material Plan B</label>
-                <input type="text" id="tp-ord-planb-sys" placeholder="Ej. Sistema 4.5 mm / Titanio" maxlength="80" />
-              </div>
-            </div>
-
-            <div class="tp-ord-field">
-              <label for="tp-ord-planb-custom">Especificación libre de Plan B (opcional)</label>
-              <input type="text" id="tp-ord-planb-custom" placeholder="Ej. Set de fijación externa de rescate o placa de sostén medial..." maxlength="140" />
-            </div>
+            </label>
           </div>
 
-          <!-- BLOQUE 3: INSTRUMENTAL Y NOTAS -->
-          <div class="tp-ord-box">
-            <h4 class="tp-ord-sec-title">3. Instrumental, Referencia y Notas para la Casa Comercial</h4>
-            <div class="tp-ord-checks">
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-kit" checked /> Caja de instrumental completo del sistema</label>
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-power" /> Motor / perforador y sierra oscilante</label>
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-reamers" /> Juego de fresas medulares flexibles</label>
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-carm" /> Confirmar arco en C (fluoroscopia)</label>
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-graft" /> Injerto / sustituto óseo</label>
-              <label class="tp-ord-check"><input type="checkbox" id="tp-ord-inc-refs" checked /> Incluir referencia orientativa de planificación</label>
-            </div>
-            <textarea id="tp-ord-notes" class="tp-ord-textarea" placeholder="Fecha y hora tentativa de cirugía, clínica/hospital, seguro o indicaciones para el representante..." maxlength="500"></textarea>
+          <div id="ord-planb-chips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+
+          <div style="background:#0c1320;border:1px solid #1f2e45;border-radius:8px;padding:9px 10px;">
+            <div style="color:#7dd3fc;font-weight:700;margin-bottom:6px;">Insumos complementarios e instrumental</div>
+            <div id="ord-extras" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;"></div>
           </div>
 
-          <!-- BLOQUE 4: VISTA PREVIA DEL MENSAJE -->
-          <div class="tp-ord-box">
-            <h4 class="tp-ord-sec-title">4. Vista Previa de Solicitud (WhatsApp / Texto)</h4>
-            <div id="tp-ord-preview" class="tp-ord-preview"></div>
+          <label style="display:flex;flex-direction:column;gap:4px;">
+            <span style="color:#94a3b8;font-weight:700;">Observaciones quirúrgicas adicionales</span>
+            <textarea id="ord-notes" rows="2" placeholder="Ej.: Paciente osteoporótico, confirmar disponibilidad de tornillos de bloqueo largos y cemento con gentamicina..." style="background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:7px 9px;resize:vertical;font-family:inherit;"></textarea>
+          </label>
+
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <span style="color:#94a3b8;font-weight:700;">Vista previa del pedido (editable antes de enviar)</span>
+            <textarea id="ord-preview" rows="10" style="background:#070c14;border:1px solid #253650;border-radius:8px;color:#e2e8f0;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.45;resize:vertical;"></textarea>
           </div>
         </div>
-
-        <div class="tp-ord-foot">
-          <button type="button" class="btn btn-ghost btn-sm" id="tp-ord-print">🖨️ Imprimir / PDF</button>
-          <div class="tp-ord-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="tp-ord-copy">📋 Copiar Solicitud</button>
-            <button type="button" class="tp-ord-btn-wa" id="tp-ord-wa">💬 Enviar WhatsApp</button>
+        <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <button type="button" id="ord-copy" class="btn btn-ghost btn-sm">📋 Copiar</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="ord-wa" class="btn btn-secondary btn-sm" style="border-color:rgba(34,197,94,0.55);color:#86efac;">WhatsApp</button>
+            <button type="button" id="ord-pdf" class="btn btn-primary btn-sm">🖨️ Imprimir / PDF</button>
           </div>
         </div>
-      </div>
-    `;
+      </div>`;
 
     document.body.appendChild(this.overlay);
+    this._populateStaticControls();
+    this._bindEvents();
+  }
 
-    this.el = {
-      close: this.overlay.querySelector('#tp-ord-close'),
-      subtitle: this.overlay.querySelector('#tp-ord-subtitle'),
-      detectedContainer: this.overlay.querySelector('#tp-ord-detected-container'),
-      material: this.overlay.querySelector('#tp-ord-material'),
-      planAExtraSys: this.overlay.querySelector('#tp-ord-plana-extra-sys'),
-      planAManual: this.overlay.querySelector('#tp-ord-plana-manual'),
-      planBSelect: this.overlay.querySelector('#tp-ord-planb-select'),
-      planBSys: this.overlay.querySelector('#tp-ord-planb-sys'),
-      planBCustom: this.overlay.querySelector('#tp-ord-planb-custom'),
-      kit: this.overlay.querySelector('#tp-ord-kit'),
-      power: this.overlay.querySelector('#tp-ord-power'),
-      reamers: this.overlay.querySelector('#tp-ord-reamers'),
-      carm: this.overlay.querySelector('#tp-ord-carm'),
-      graft: this.overlay.querySelector('#tp-ord-graft'),
-      incRefs: this.overlay.querySelector('#tp-ord-inc-refs'),
-      notes: this.overlay.querySelector('#tp-ord-notes'),
-      preview: this.overlay.querySelector('#tp-ord-preview'),
-      printBtn: this.overlay.querySelector('#tp-ord-print'),
-      copyBtn: this.overlay.querySelector('#tp-ord-copy'),
-      waBtn: this.overlay.querySelector('#tp-ord-wa')
-    };
+  _populateStaticControls() {
+    const sel = this.overlay.querySelector('#ord-planb-sel');
+    sel.innerHTML = PLAN_B_CATALOG.map((grp) =>
+      `<optgroup label="${escHtml(grp.group)}">${grp.items.map((it) => `<option value="${escHtml(it)}">${escHtml(it)}</option>`).join('')}</optgroup>`
+    ).join('');
+
+    const extrasBox = this.overlay.querySelector('#ord-extras');
+    extrasBox.innerHTML = EXTRA_SUPPLIES.map((ex) => `
+      <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;color:#cbd5e1;font-size:11.5px;">
+        <input type="checkbox" data-extra-id="${ex.id}" ${this.selectedExtras.has(ex.id) ? 'checked' : ''} />
+        <span>${escHtml(ex.label)}</span>
+      </label>`).join('');
   }
 
   _bindEvents() {
-    this.el.close.addEventListener('click', () => this.close());
-    this.overlay.addEventListener('click', (e) => {
-      if (e.target === this.overlay) this.close();
+    this.overlay.addEventListener('click', (e) => { if (e.target === this.overlay) this.close(); });
+    this.overlay.querySelector('#ord-close').addEventListener('click', () => this.close());
+
+    this.overlay.querySelector('#ord-bio').addEventListener('change', (e) => {
+      this.biomaterial = e.target.value;
+      this._refreshPreview();
     });
 
-    const refresh = () => this._renderOrder();
-
-    this.el.planAManual.addEventListener('change', () => {
-      const found = COMMERCIAL_SET_CATALOG.find((c) => c.id === this.el.planAManual.value);
-      if (found && found.defaultSystem && !this.el.planAExtraSys.value.trim()) {
-        this.el.planAExtraSys.value = found.defaultSystem;
-      }
-      refresh();
-    });
-
-    this.el.planBSelect.addEventListener('change', () => {
-      const found = COMMERCIAL_SET_CATALOG.find((c) => c.id === this.el.planBSelect.value);
-      if (found) {
-        this.el.planBSys.value = found.defaultSystem || '';
-      }
-      refresh();
-    });
-
-    [
-      this.el.material,
-      this.el.kit,
-      this.el.power,
-      this.el.reamers,
-      this.el.carm,
-      this.el.graft,
-      this.el.incRefs
-    ].forEach((el) => el.addEventListener('change', refresh));
-
-    [this.el.planAExtraSys, this.el.planBSys, this.el.planBCustom, this.el.notes].forEach((el) =>
-      el.addEventListener('input', refresh)
-    );
-
-    this.el.copyBtn.addEventListener('click', () => this._copyOrderText());
-    this.el.waBtn.addEventListener('click', () => this._openWhatsApp());
-    this.el.printBtn.addEventListener('click', () => this._printOrder());
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.isOpen()) {
-        this.close();
+    this.overlay.querySelector('#ord-planb-add').addEventListener('click', () => {
+      const val = this.overlay.querySelector('#ord-planb-sel').value;
+      if (val && !this.planBItems.includes(val)) {
+        this.planBItems.push(val);
+        this._renderPlanBChips();
+        this._refreshPreview();
       }
     });
+
+    this.overlay.querySelectorAll('input[data-extra-id]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) this.selectedExtras.add(cb.dataset.extraId);
+        else this.selectedExtras.delete(cb.dataset.extraId);
+        this._refreshPreview();
+      });
+    });
+
+    this.overlay.querySelector('#ord-notes').addEventListener('input', (e) => {
+      this.notes = e.target.value;
+      this._refreshPreview();
+    });
+
+    this.overlay.querySelector('#ord-copy').addEventListener('click', async () => {
+      const txt = this.overlay.querySelector('#ord-preview').value;
+      try {
+        await navigator.clipboard.writeText(txt);
+        this.onStatus('Solicitud copiada al portapapeles.');
+      } catch {
+        this.overlay.querySelector('#ord-preview').select();
+        document.execCommand('copy');
+        this.onStatus('Solicitud copiada.');
+      }
+    });
+
+    this.overlay.querySelector('#ord-wa').addEventListener('click', () => {
+      const txt = this.overlay.querySelector('#ord-preview').value;
+      window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+    });
+
+    this.overlay.querySelector('#ord-pdf').addEventListener('click', () => this._printPdf());
   }
 
-  open() {
-    this.currentContext = this.getContext();
-    this._renderOrder();
-    this.overlay.classList.remove('hidden');
+  _renderPlanBChips() {
+    const box = this.overlay.querySelector('#ord-planb-chips');
+    if (this.planBItems.length === 0) { box.innerHTML = ''; return; }
+    box.innerHTML = this.planBItems.map((it, idx) => `
+      <span style="display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fde68a;font-size:11px;">
+        <span>Plan B: ${escHtml(it)}</span>
+        <button type="button" data-rm-planb="${idx}" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:800;">×</button>
+      </span>`).join('');
+    box.querySelectorAll('[data-rm-planb]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.planBItems.splice(Number(btn.dataset.rmPlanb), 1);
+        this._renderPlanBChips();
+        this._refreshPreview();
+      });
+    });
   }
 
-  close() {
-    this.overlay.classList.add('hidden');
+  _collectPlanASets(ctx) {
+    const grouped = new Map();
+    const pushItem = (entry) => {
+      if (!entry) return;
+      if (!grouped.has(entry.key)) {
+        grouped.set(entry.key, { setName: entry.setName, system: entry.system, details: [] });
+      }
+      if (entry.detail) grouped.get(entry.key).details.push(entry.detail);
+    };
+    (ctx.implants || []).forEach((imp) => pushItem(mapTraumaImplantToSet(imp)));
+    (ctx.prostheses || []).forEach((pr) => pushItem(mapProsthesisToCommercialSet(pr)));
+    return Array.from(grouped.values());
   }
 
-  isOpen() {
-    return !this.overlay.classList.contains('hidden');
-  }
-
-  _buildMessageText(detectedSets, orientRefs) {
-    const ctx = this.currentContext || {};
+  _buildOrderText() {
+    const ctx = this.getContext();
     const pat = ctx.patient || {};
     const set = ctx.settings || {};
-    const dateStr = new Date().toLocaleDateString('es-ES');
-    const biomaterial = this.el.material.value;
-    const extraSysA = this.el.planAExtraSys.value.trim();
+    const setsA = this._collectPlanASets(ctx);
+    const canalM = (ctx.measurements || []).find((m) => m.tool?.id === 'surg_canal_diameter');
+    const dateStr = new Date().toLocaleDateString('es-VE', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-    const lines = [];
-    lines.push('*SOLICITUD A CASA COMERCIAL — TraumaPlan*');
-    lines.push(`Fecha: ${dateStr}`);
-    if (set.surgeonName) lines.push(`Especialista: ${set.surgeonName}`);
-    if (set.institution) lines.push(`Centro: ${set.institution}`);
-    if (ctx.regionName) {
-      lines.push(`Región: ${ctx.regionName}${pat.laterality && pat.laterality !== 'N/A' ? ` (${pat.laterality})` : ''}`);
-    }
-    if (pat.name) {
-      const idBit = pat.idNumber ? ` · ID: ${pat.idNumber}` : '';
-      const ageBit = pat.age ? ` · ${pat.age}` : '';
-      lines.push(`Paciente: ${pat.name}${idBit}${ageBit}`);
-    }
-    if (pat.diagnosis) lines.push(`Diagnóstico: ${pat.diagnosis}`);
+    const lines = [
+      'SOLICITUD DE INSTRUMENTAL E IMPLANTES — CASA COMERCIAL',
+      `Fecha: ${dateStr} · Región: ${ctx.regionName || 'Traumatología'}`,
+      set.surgeonName ? `Cirujano: ${set.surgeonName}${set.institution ? ` · ${set.institution}` : ''}` : null,
+      pat.name ? `Paciente: ${pat.name}${pat.age ? ` (${pat.age})` : ''}${pat.laterality && pat.laterality !== 'N/A' ? ` · Lado: ${pat.laterality}` : ''}` : null,
+      pat.diagnosis ? `Diagnóstico: ${pat.diagnosis}` : null,
+      `Biomaterial solicitado: ${this.biomaterial}`,
+      '',
+      'PLAN A — SISTEMAS PRINCIPALES (SETS COMPLETOS):'
+    ].filter((l) => l !== null);
 
-    // PLAN A (PRINCIPAL)
-    const manualA = COMMERCIAL_SET_CATALOG.find((c) => c.id === this.el.planAManual.value);
-    const planALines = [];
-
-    detectedSets.forEach((s) => {
-      planALines.push(`• ${s.setName}`);
-      if (s.system) planALines.push(`  - Sistema: ${s.system}`);
-    });
-
-    if (manualA && manualA.id) {
-      planALines.push(`• ${manualA.label}`);
-      if (extraSysA) planALines.push(`  - Sistema: ${extraSysA}`);
-    } else if (extraSysA && detectedSets.length === 0) {
-      planALines.push(`• Sistema solicitado: ${extraSysA}`);
-    } else if (extraSysA && detectedSets.length > 0) {
-      planALines.push(`• Especificación de sistema adicional: ${extraSysA}`);
+    if (setsA.length === 0) {
+      lines.push('  • (Sin implantes/prótesis en el lienzo — añadir manualmente o seleccionar Plan B)');
+    } else {
+      setsA.forEach((s, i) => {
+        lines.push(`  ${i + 1}. ${s.setName}`);
+        if (s.system) lines.push(`     Sistema: ${s.system}`);
+        if (s.details.length) lines.push(`     ${s.details.join(' | ')}`);
+      });
     }
 
-    if (planALines.length > 0) {
-      lines.push('');
-      lines.push('*PLAN A (PRINCIPAL):*');
-      lines.push(`Material preferido: ${biomaterial}`);
-      planALines.forEach((l) => lines.push(l));
+    if (canalM?.result?.displayValue) {
+      lines.push(`  • Referencia endomedular medida (istmo): ${canalM.result.displayValue}`);
     }
 
-    // PLAN B (ALTERNATIVO / RESPALDO)
-    const planBItem = COMMERCIAL_SET_CATALOG.find((c) => c.id === this.el.planBSelect.value);
-    const planBSys = this.el.planBSys.value.trim();
-    const planBCustom = this.el.planBCustom.value.trim();
-
-    if ((planBItem && planBItem.id) || planBCustom) {
-      lines.push('');
-      lines.push('*PLAN B (ALTERNATIVO / RESPALDO EN QUIRÓFANO):*');
-      if (planBItem && planBItem.id) {
-        lines.push(`• ${planBItem.label}`);
-      }
-      if (planBSys) {
-        lines.push(`  - Sistema / Material: ${planBSys}`);
-      }
-      if (planBCustom) {
-        lines.push(`• ${planBCustom}`);
-      }
+    if (this.planBItems.length > 0) {
+      lines.push('', 'PLAN B — RESPALDO INTRAOPERATORIO:');
+      this.planBItems.forEach((it, i) => lines.push(`  ${i + 1}. ${it}`));
     }
 
-    // REFERENCIA ORIENTATIVA OPCIONAL
-    if (this.el.incRefs.checked && orientRefs.length > 0) {
-      lines.push('');
-      lines.push('*REFERENCIA ORIENTATIVA DE PLANIFICACIÓN (verificar disponibilidad en el set):*');
-      orientRefs.forEach((r) => lines.push(`• ${r}`));
-    }
-
-    // INSTRUMENTAL Y EQUIPOS
-    const extras = [];
-    if (this.el.kit.checked) extras.push('Caja de instrumental completo correspondiente al sistema');
-    if (this.el.power.checked) extras.push('Motor / perforador quirúrgico y sierra');
-    if (this.el.reamers.checked) extras.push('Juego completo de fresas medulares flexibles');
-    if (this.el.carm.checked) extras.push('Requiere arco en C (fluoroscopia)');
-    if (this.el.graft.checked) extras.push('Injerto / sustituto óseo disponible');
-
+    const extras = EXTRA_SUPPLIES.filter((ex) => this.selectedExtras.has(ex.id));
     if (extras.length > 0) {
-      lines.push('');
-      lines.push('*INSTRUMENTAL Y REQUERIMIENTOS:*');
-      extras.forEach((ex) => lines.push(`• ${ex}`));
+      lines.push('', 'INSUMOS COMPLEMENTARIOS E INSTRUMENTAL:');
+      extras.forEach((ex) => lines.push(`  • ${ex.label}`));
     }
 
-    const customNote = this.el.notes.value.trim();
-    if (customNote) {
-      lines.push('');
-      lines.push('*NOTAS ADICIONALES:*');
-      lines.push(customNote);
+    if (this.notes.trim()) {
+      lines.push('', `OBSERVACIONES: ${this.notes.trim()}`);
     }
 
+    lines.push('', 'Nota: Todas las dimensiones son orientativas de planificación 2D; favor proveer set completo con rangos de tallas y longitudes.');
     return lines.join('\n');
   }
 
-  _renderOrder() {
-    const ctx = this.currentContext || {};
-    const { detectedSets, orientRefs } = buildDetectedSetsAndRefs(
-      ctx.implants || [],
-      ctx.measurements || []
+  _refreshPreview() {
+    this.overlay.querySelector('#ord-preview').value = this._buildOrderText();
+  }
+
+  _printPdf() {
+    const txt = this.overlay.querySelector('#ord-preview').value;
+    const win = window.open('', '_blank');
+    if (!win) { this.onStatus('Permita ventanas emergentes para imprimir el pedido en PDF.'); return; }
+    win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Solicitud Casa Comercial — TraumaPlan</title>
+      <style>body{font-family:Arial,sans-serif;padding:28px;color:#0f172a;max-width:780px;margin:auto}h2{margin:0 0 12px;border-bottom:2px solid #0284c7;padding-bottom:6px;color:#0369a1}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.6;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:16px}</style>
+      </head><body><h2>TraumaPlan · Solicitud a Casa Comercial</h2><pre>${escHtml(txt)}</pre></body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+  }
+
+  open() {
+    const ctx = this.getContext();
+    const hasCemented = (ctx.prostheses || []).some(
+      (p) => p.type === 'hip_thompson' || p.type === 'hip_tha_cemented' || p.type === 'knee_tka' || p.cementedVariant
     );
-
-    if (detectedSets.length === 0) {
-      this.el.detectedContainer.innerHTML = `
-        <div class="tp-ord-empty">
-          No hay plantillas colocadas aún en la placa. Puede insertar un implante en <strong>Cirugía</strong> o seleccionar el <strong>Set Principal (Plan A)</strong> manualmente abajo.
-        </div>
-      `;
-    } else {
-      this.el.detectedContainer.innerHTML = `
-        <ul class="tp-ord-set-list">
-          ${detectedSets
-            .map(
-              (s) => `
-            <li class="tp-ord-set-item">
-              <strong>${escapeHtml(s.setName)}</strong>
-              <span class="tp-ord-set-sub">${escapeHtml(s.system)}${s.detail ? ` · ${escapeHtml(s.detail)}` : ''}</span>
-            </li>
-          `
-            )
-            .join('')}
-        </ul>
-      `;
+    if (hasCemented) {
+      this.selectedExtras.add('pmma');
+      const cb = this.overlay.querySelector('input[data-extra-id="pmma"]');
+      if (cb) cb.checked = true;
     }
-
-    const hasContent =
-      detectedSets.length > 0 ||
-      Boolean(this.el.planAManual.value) ||
-      Boolean(this.el.planAExtraSys.value.trim()) ||
-      Boolean(this.el.planBSelect.value) ||
-      Boolean(this.el.planBCustom.value.trim()) ||
-      Boolean(this.el.notes.value.trim());
-
-    this.el.subtitle.textContent = detectedSets.length
-      ? `${detectedSets.length} sistema${detectedSets.length === 1 ? '' : 's'} detectado${detectedSets.length === 1 ? '' : 's'} en Plan A · Puede añadir Plan B de respaldo`
-      : 'Seleccione el Set Principal (Plan A), biomaterial y Plan B de respaldo';
-
-    const msg = this._buildMessageText(detectedSets, orientRefs);
-    this.lastText = msg;
-    this.el.preview.textContent = msg;
-
-    this.el.copyBtn.disabled = !hasContent;
-    this.el.waBtn.disabled = !hasContent;
-    this.el.printBtn.disabled = !hasContent;
+    this._renderPlanBChips();
+    this._refreshPreview();
+    this.overlay.classList.add('active');
   }
 
-  async _copyOrderText() {
-    if (!this.lastText) return;
-    let copied = false;
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      try {
-        await navigator.clipboard.writeText(this.lastText);
-        copied = true;
-      } catch {
-        copied = copyTextFallback(this.lastText);
-      }
-    } else {
-      copied = copyTextFallback(this.lastText);
-    }
-
-    if (copied) {
-      const oldLabel = this.el.copyBtn.textContent;
-      this.el.copyBtn.textContent = '✓ Copiado';
-      setTimeout(() => {
-        this.el.copyBtn.textContent = oldLabel;
-      }, 1800);
-      this.onStatus('Solicitud a casa comercial copiada. Lista para pegar en WhatsApp.');
-    } else {
-      this.onStatus('No se pudo copiar automáticamente; seleccione el texto en la vista previa.');
-    }
-  }
-
-  _openWhatsApp() {
-    if (!this.lastText) return;
-    const url = `https://wa.me/?text=${encodeURIComponent(this.lastText)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-    this.onStatus('Abriendo WhatsApp con la solicitud de sets lista...');
-  }
-
-  _printOrder() {
-    if (!this.lastText) return;
-    const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <title>Solicitud a Casa Comercial — TraumaPlan</title>
-  <style>
-    @page { size: A4; margin: 16mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; line-height: 1.55; font-size: 12.5px; }
-    h1 { font-size: 18px; color: #0369a1; border-bottom: 2px solid #0284c7; padding-bottom: 8px; margin-bottom: 14px; }
-    pre { white-space: pre-wrap; font-family: inherit; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; font-size: 12.5px; }
-    .foot { margin-top: 20px; font-size: 10px; color: #64748b; }
-  </style>
-</head>
-<body>
-  <h1>TraumaPlan — Solicitud de Sistemas a Casa Comercial</h1>
-  <pre>${escapeHtml(this.lastText.replace(/\*/g, ''))}</pre>
-  <div class="foot">Solicitud de sistemas completos generada localmente en TraumaPlan. Las medidas definitivas se confirman intraoperatoriamente.</div>
-</body>
-</html>`;
-
-    const win = window.open('', '_blank', 'width=800,height=720');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(() => {
-        try {
-          win.print();
-        } catch {
-          // Usuario puede imprimir manualmente
-        }
-      }, 300);
-    }
-  }
+  close() { this.overlay.classList.remove('active'); }
+  isOpen() { return this.overlay.classList.contains('active'); }
 }
