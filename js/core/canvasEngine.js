@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Motor del Lienzo Radiográfico (CanvasEngine)
  * Carga 100% local, zoom/pan libre, rotación sincronizada (90° y ajuste fino),
- * brillo/contraste/inversión y evento dedicado para menú contextual (clic derecho).
+ * brillo/contraste/inversión, menú contextual y gestión táctil blindada para iOS/Android.
  */
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -40,14 +40,21 @@ export class CanvasEngine {
     this.contrast = 100;
     this.inverted = false;
 
-    // Estado de navegación (pan / pinch)
+    // Estado de navegación y gestos táctiles (pan / pinch / selección)
     this.isPanning = false;
+    this.isPinching = false;
     this.spacePressed = false;
+    this.panPointerId = null;
+    this.primaryDragPointerId = null;
     this.lastPanX = 0;
     this.lastPanY = 0;
     this.activePointers = new Map();
     this.lastPinchDist = null;
     this.lastPinchCenter = null;
+
+    if (this.canvas) {
+      this.canvas.style.touchAction = 'none';
+    }
 
     this._bindEvents();
     this.resize();
@@ -68,6 +75,7 @@ export class CanvasEngine {
         this.contrast = 100;
         this.inverted = false;
         this.rotationDeg = 0;
+        this._resetPointerState();
         this.resize();
         this.fitToScreen();
         this.callbacks.onRotationChange(this.rotationDeg);
@@ -101,7 +109,6 @@ export class CanvasEngine {
     this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Mantener centrada la vista si el panel cambia de tamaño
     if (this.image && prevW && prevH) {
       this.centerX += (this.width - prevW) / 2;
       this.centerY += (this.height - prevH) / 2;
@@ -131,7 +138,7 @@ export class CanvasEngine {
   }
 
   zoomAt(factor, screenX = this.width / 2, screenY = this.height / 2) {
-    if (!this.image) return;
+    if (!this.image || !Number.isFinite(factor) || factor <= 0) return;
     const nextScale = Math.min(this.maxScale, Math.max(this.minScale, this.scale * factor));
     if (nextScale === this.scale) return;
 
@@ -176,7 +183,7 @@ export class CanvasEngine {
 
   /**
    * Permite a app.js iniciar un desplazamiento fluido de la radiografía
-   * cuando el usuario arrastra con clic izquierdo en una zona libre.
+   * cuando el usuario arrastra en una zona libre sin implantes ni puntos.
    */
   startPan(screenPt) {
     this.isPanning = true;
@@ -256,7 +263,7 @@ export class CanvasEngine {
       );
       ctx.restore();
 
-      // Capa de calibración, mediciones, cuadros movibles y editor de puntos
+      // Capa de calibración, mediciones, implantes, prótesis y editor de puntos
       ctx.save();
       this.callbacks.onRenderOverlay(ctx, this);
       ctx.restore();
@@ -264,6 +271,16 @@ export class CanvasEngine {
   }
 
   /* ==================== EVENTOS DE RATÓN, TÁCTIL Y DRAG ==================== */
+
+  _resetPointerState() {
+    this.activePointers.clear();
+    this.isPanning = false;
+    this.isPinching = false;
+    this.panPointerId = null;
+    this.primaryDragPointerId = null;
+    this.lastPinchDist = null;
+    this.lastPinchCenter = null;
+  }
 
   _bindEvents() {
     if (typeof ResizeObserver !== 'undefined') {
@@ -273,9 +290,14 @@ export class CanvasEngine {
       window.addEventListener('resize', () => this.resize());
     }
 
-    // Tecla Espacio para mover la imagen en cualquier momento
+    window.addEventListener('blur', () => {
+      this.spacePressed = false;
+      this._resetPointerState();
+    });
+
+    // Tecla Espacio para mover la imagen en PC
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+      if (e.code === 'Space' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
         this.spacePressed = true;
         this.canvas.style.cursor = 'grab';
       }
@@ -285,9 +307,27 @@ export class CanvasEngine {
       if (e.code === 'Space') {
         this.spacePressed = false;
         this.isPanning = false;
+        this.panPointerId = null;
         this.canvas.style.cursor = 'default';
       }
     });
+
+    // Evita que iOS Safari / Android Chrome secuestren el gesto táctil para hacer scroll o zoom de página
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (this.image && e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    this.canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (this.image && e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
 
     // Clic derecho dedicado al menú contextual de mediciones
     this.canvas.addEventListener('contextmenu', (e) => {
@@ -320,17 +360,36 @@ export class CanvasEngine {
     // Punteros unificados (ratón y táctil)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.image) return;
-
-      // Clic derecho se maneja exclusivamente en contextmenu
       if (e.button === 2) return;
 
-      this.canvas.setPointerCapture(e.pointerId);
-      const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
-      this.activePointers.set(e.pointerId, screenPt);
+      // Limpia punteros incompatibles (evita mezclar ratón/táctil o punteros atascados)
+      if (e.pointerType === 'mouse') {
+        this.activePointers.clear();
+        this.isPinching = false;
+      } else {
+        for (const [pid, info] of this.activePointers.entries()) {
+          if (info.type !== e.pointerType) this.activePointers.delete(pid);
+        }
+      }
 
-      // Dos dedos en táctil: iniciar pinch-zoom y desplazamiento
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch (_) {}
+
+      const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
+      this.activePointers.set(e.pointerId, { x: screenPt.x, y: screenPt.y, type: e.pointerType });
+
+      // Dos dedos en táctil: iniciar pinch-zoom y cancelar cualquier arrastre previo de 1 dedo
       if (this.activePointers.size === 2) {
-        this.isPanning = true;
+        if (!this.isPinching && this.primaryDragPointerId !== null) {
+          const imgPt = this.screenToImage(screenPt.x, screenPt.y);
+          this.callbacks.onPointerUp({ screenPt, imgPt, originalEvent: e });
+        }
+        this.isPinching = true;
+        this.isPanning = false;
+        this.panPointerId = null;
+        this.primaryDragPointerId = null;
+
         const pts = Array.from(this.activePointers.values());
         this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         this.lastPinchCenter = {
@@ -340,14 +399,28 @@ export class CanvasEngine {
         return;
       }
 
+      if (this.activePointers.size > 2) return;
+
+      this.isPinching = false;
+      this.isPanning = false;
+      this.panPointerId = null;
+
       // Botón central (rueda) o Barra Espaciadora = Pan directo
       if (e.button === 1 || this.spacePressed) {
+        this.panPointerId = e.pointerId;
         this.startPan(screenPt);
         return;
       }
 
+      this.primaryDragPointerId = e.pointerId;
       const imgPt = this.screenToImage(screenPt.x, screenPt.y);
       this.callbacks.onPointerDown({ screenPt, imgPt, originalEvent: e });
+
+      // Si app.js decidió hacer pan de la radiografía (zona libre), asociar este puntero al pan
+      if (this.isPanning) {
+        this.panPointerId = e.pointerId;
+        this.primaryDragPointerId = null;
+      }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
@@ -355,11 +428,12 @@ export class CanvasEngine {
       const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
 
       if (this.activePointers.has(e.pointerId)) {
-        this.activePointers.set(e.pointerId, screenPt);
+        this.activePointers.set(e.pointerId, { x: screenPt.x, y: screenPt.y, type: e.pointerType });
       }
 
       // Pinch zoom con 2 dedos
-      if (this.activePointers.size === 2) {
+      if (this.isPinching) {
+        if (this.activePointers.size < 2) return;
         const pts = Array.from(this.activePointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const center = {
@@ -367,7 +441,7 @@ export class CanvasEngine {
           y: (pts[0].y + pts[1].y) / 2
         };
 
-        if (this.lastPinchDist && this.lastPinchCenter) {
+        if (this.lastPinchDist && this.lastPinchDist > 4 && dist > 4 && this.lastPinchCenter) {
           this.centerX += center.x - this.lastPinchCenter.x;
           this.centerY += center.y - this.lastPinchCenter.y;
           this.zoomAt(dist / this.lastPinchDist, center.x, center.y);
@@ -379,6 +453,7 @@ export class CanvasEngine {
       }
 
       if (this.isPanning) {
+        if (this.panPointerId !== null && e.pointerId !== this.panPointerId) return;
         this.centerX += screenPt.x - this.lastPanX;
         this.centerY += screenPt.y - this.lastPanY;
         this.lastPanX = screenPt.x;
@@ -387,31 +462,63 @@ export class CanvasEngine {
         return;
       }
 
+      if (e.pointerType === 'touch' && this.primaryDragPointerId !== null && e.pointerId !== this.primaryDragPointerId) {
+        return;
+      }
+
       const imgPt = this.screenToImage(screenPt.x, screenPt.y);
       this.callbacks.onPointerMove({ screenPt, imgPt, originalEvent: e });
     });
 
     const endPointer = (e) => {
+      if (e.type === 'lostpointercapture' && !this.activePointers.has(e.pointerId)) {
+        return;
+      }
+
+      try {
+        if (this.canvas.hasPointerCapture && this.canvas.hasPointerCapture(e.pointerId)) {
+          this.canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+
       this.activePointers.delete(e.pointerId);
+
       if (this.activePointers.size < 2) {
         this.lastPinchDist = null;
         this.lastPinchCenter = null;
       }
 
-      if (this.isPanning) {
-        this.isPanning = false;
-        this.canvas.style.cursor = this.spacePressed ? 'grab' : 'default';
+      if (this.isPinching) {
+        if (this.activePointers.size === 0) {
+          this.isPinching = false;
+          this.isPanning = false;
+          this.panPointerId = null;
+          this.canvas.style.cursor = this.spacePressed ? 'grab' : 'default';
+        }
         return;
       }
 
-      if (!this.image) return;
-      const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
-      const imgPt = this.screenToImage(screenPt.x, screenPt.y);
-      this.callbacks.onPointerUp({ screenPt, imgPt, originalEvent: e });
+      if (this.isPanning) {
+        if (this.panPointerId === null || e.pointerId === this.panPointerId || this.activePointers.size === 0) {
+          this.isPanning = false;
+          this.panPointerId = null;
+          this.canvas.style.cursor = this.spacePressed ? 'grab' : 'default';
+        }
+        return;
+      }
+
+      if (this.primaryDragPointerId === e.pointerId || e.pointerType === 'mouse') {
+        this.primaryDragPointerId = null;
+        if (!this.image) return;
+        const screenPt = this.getCanvasCoords(e.clientX, e.clientY);
+        const imgPt = this.screenToImage(screenPt.x, screenPt.y);
+        this.callbacks.onPointerUp({ screenPt, imgPt, originalEvent: e });
+      }
     };
 
     this.canvas.addEventListener('pointerup', endPointer);
     this.canvas.addEventListener('pointercancel', endPointer);
+    this.canvas.addEventListener('lostpointercapture', endPointer);
 
     // Arrastrar y soltar (Drag & Drop) radiografía al lienzo
     if (this.stage) {
