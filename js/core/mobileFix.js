@@ -1,10 +1,16 @@
 /**
- * TraumaPlan — Adaptación Móvil, Barras Deslizables, Scroll Táctil e Ícono de Inicio (mobileFix.js)
- * Ajustado a las clases exactas de index.html (.topbar, #clinical-phase-bar,
- * #dock-drawer, .dock-drawer-body, footer.bottom-bar).
+ * TraumaPlan — Adaptación Móvil, Barras Deslizables, Cajón Compacto,
+ * Modo Fantasma e Ícono de Inicio (mobileFix.js)
+ * Módulo autocontenido: mantiene intacta la experiencia en PC y optimiza
+ * pantallas táctiles (iPhone / Android).
  */
 
 const MOBILE_FIX_CSS = `
+  /* En PC la barra móvil rápida permanece oculta */
+  .tp-mob-sheet-bar {
+    display: none;
+  }
+
   /* Evita scroll/rebote de página al arrastrar sobre la radiografía */
   #trauma-canvas {
     touch-action: none !important;
@@ -38,6 +44,11 @@ const MOBILE_FIX_CSS = `
   }
 
   @media (max-width: 860px), (pointer: coarse) {
+    /* Recorta cualquier panel flotante dentro del área de la radiografía */
+    #canvas-stage {
+      overflow: hidden !important;
+    }
+
     /* 1. Barra superior limpia: logo + TraumaPlan a la izquierda, botones deslizables a la derecha */
     .topbar {
       display: flex !important;
@@ -168,25 +179,133 @@ const MOBILE_FIX_CSS = `
       max-width: calc(100vw - 66px) !important;
     }
 
-    /* 4. Cuadros movibles de Prótesis y Osteosíntesis compactos en celular */
+    /* 4. Cajón inferior compacto para Prótesis y Osteosíntesis (plegado por defecto en móvil) */
     .tp-art-panel,
     .tp-imp-panel {
-      width: min(214px, calc(100vw - 66px)) !important;
-      max-height: 50vh !important;
+      position: absolute !important;
+      left: 6px !important;
       right: 6px !important;
+      bottom: 6px !important;
+      top: auto !important;
+      transform: none !important;
+      margin: 0 !important;
+      width: auto !important;
+      max-width: calc(100% - 12px) !important;
+      max-height: 46vh !important;
+      border-radius: 12px !important;
+      z-index: 29 !important;
+      transition: opacity 0.16s ease !important;
     }
 
-    .tp-art-head,
-    .tp-imp-head {
-      touch-action: none !important;
-      padding: 7px 8px !important;
+    .tp-art-panel .tp-art-head,
+    .tp-imp-panel .tp-imp-head {
+      display: none !important;
     }
 
-    .tp-art-body,
-    .tp-imp-body {
+    .tp-art-panel .tp-art-body,
+    .tp-imp-panel .tp-imp-body {
+      display: none !important;
       overflow-y: auto !important;
+      overflow-x: hidden !important;
       -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-y: contain !important;
       touch-action: pan-y !important;
+      max-height: 36vh !important;
+      border-top: 1px solid #253349;
+    }
+
+    .tp-art-panel.tp-mob-expanded .tp-art-body,
+    .tp-imp-panel.tp-mob-expanded .tp-imp-body {
+      display: flex !important;
+    }
+
+    .tp-mob-sheet-bar {
+      display: flex !important;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 5px 6px;
+      background: rgba(15, 23, 36, 0.96);
+      border-radius: 11px;
+      touch-action: manipulation;
+    }
+
+    .tp-mob-sheet-title {
+      font-weight: 800;
+      font-size: 11.5px;
+      color: #fbbf24;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1 1 auto;
+      padding-left: 3px;
+    }
+
+    .tp-mob-sheet-btns {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .tp-mob-qbtn {
+      border: 1px solid #364b6b;
+      background: #182233;
+      color: #f1f5f9;
+      border-radius: 7px;
+      min-height: 30px;
+      min-width: 30px;
+      padding: 0 7px;
+      font-size: 11.5px;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .tp-mob-qbtn.scale-btn {
+      background: rgba(14, 165, 233, 0.16);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #7dd3fc;
+      font-size: 14px;
+      padding: 0 9px;
+    }
+
+    .tp-mob-qbtn.view-qbtn {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      font-size: 10.5px;
+    }
+
+    .tp-mob-qbtn.expand-qbtn.active {
+      background: rgba(245, 158, 11, 0.24);
+      border-color: #f59e0b;
+      color: #fde68a;
+    }
+
+    .tp-mob-qbtn.del-qbtn {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .tp-mob-scale-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: #94a3b8;
+      min-width: 32px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Efecto fantasma automático al arrastrar sobre la radiografía */
+    .tp-mob-ghost {
+      opacity: 0.14 !important;
+      pointer-events: none !important;
     }
 
     /* 5. Barra inferior deslizable a los lados sin cortar "Eliminar" */
@@ -358,10 +477,226 @@ function protectTouchContainers() {
   });
 }
 
+/* ============================================================
+   CAJÓN INFERIOR COMPACTO PARA PRÓTESIS Y OSTEOSÍNTESIS EN MÓVIL
+   ============================================================ */
+
+function findScaleSlider(panel) {
+  return (
+    panel.querySelector('input[data-range="sizeScale"]') ||
+    panel.querySelector('input[data-prop="sizeScale"]') ||
+    panel.querySelector('input[data-prop="scale"]') ||
+    panel.querySelector('.tp-imp-body input[type="range"], .tp-art-body input[type="range"]')
+  );
+}
+
+function findViewButton(panel) {
+  const direct = panel.querySelector('#tp-imp-view, #tp-adv-view, #tp-art-view, .view-btn');
+  if (direct) return direct;
+  const btns = panel.querySelectorAll('.tp-imp-body button, .tp-art-body button');
+  for (const b of btns) {
+    if (/vista/i.test(b.textContent || '')) return b;
+  }
+  return null;
+}
+
+function findDeleteButton(panel) {
+  return panel.querySelector(
+    '#tp-imp-del-head, #tp-art-del-head, .tp-imp-head .danger, .tp-art-head .danger'
+  );
+}
+
+function formatScaleLabel(slider) {
+  if (!slider) return '';
+  const val = parseFloat(slider.value);
+  if (!Number.isFinite(val)) return '';
+  const max = parseFloat(slider.max) || 3;
+  const pct = max <= 10 ? Math.round(val * 100) : Math.round(val);
+  return `${pct}%`;
+}
+
+function stepScaleSlider(panel, dir) {
+  const slider = findScaleSlider(panel);
+  if (!slider) return;
+  const cur = parseFloat(slider.value);
+  const min = parseFloat(slider.min);
+  const max = parseFloat(slider.max);
+  const baseStep = parseFloat(slider.step) || (max <= 10 ? 0.05 : 5);
+  const delta = max <= 10 ? Math.max(baseStep, 0.1) : Math.max(baseStep, 10);
+  const next = Math.max(min, Math.min(max, Math.round((cur + dir * delta) * 1000) / 1000));
+  slider.value = String(next);
+  slider.dispatchEvent(new Event('input', { bubbles: true }));
+  slider.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function syncMobileSheetBar(panel) {
+  const bar = panel.querySelector(':scope > .tp-mob-sheet-bar');
+  if (!bar) return;
+
+  // Si el panel se oculta al deseleccionar, volver a dejarlo plegado para la próxima vez
+  if (panel.classList.contains('hidden')) {
+    panel.classList.remove('tp-mob-expanded');
+    const expBtn = bar.querySelector('[data-mob-act="expand"]');
+    if (expBtn) {
+      expBtn.classList.remove('active');
+      expBtn.textContent = '⚙ ▴';
+    }
+    return;
+  }
+
+  const rawTitle = (panel.querySelector('.tp-imp-title, .tp-art-title')?.textContent || 'Implante')
+    .replace(/^[⠿⋮☰\s]+/, '')
+    .trim();
+  const titleEl = bar.querySelector('.tp-mob-sheet-title');
+  if (titleEl && titleEl.textContent !== rawTitle) {
+    titleEl.textContent = rawTitle;
+  }
+
+  const slider = findScaleSlider(panel);
+  const tagEl = bar.querySelector('.tp-mob-scale-tag');
+  const minusBtn = bar.querySelector('[data-mob-act="scale-"]');
+  const plusBtn = bar.querySelector('[data-mob-act="scale+"]');
+  const hasSlider = Boolean(slider);
+  if (minusBtn) minusBtn.style.display = hasSlider ? '' : 'none';
+  if (plusBtn) plusBtn.style.display = hasSlider ? '' : 'none';
+  if (tagEl) {
+    tagEl.style.display = hasSlider ? '' : 'none';
+    const nextLbl = formatScaleLabel(slider);
+    if (tagEl.textContent !== nextLbl) tagEl.textContent = nextLbl;
+  }
+
+  const realViewBtn = findViewButton(panel);
+  const qViewBtn = bar.querySelector('[data-mob-act="view"]');
+  if (qViewBtn) {
+    if (realViewBtn) {
+      qViewBtn.style.display = '';
+      const shortLbl = (realViewBtn.textContent || 'Vista').replace(/^Vista:\s*/i, '').trim();
+      if (qViewBtn.textContent !== shortLbl) qViewBtn.textContent = shortLbl;
+    } else {
+      qViewBtn.style.display = 'none';
+    }
+  }
+}
+
+function attachMobileSheetBar(panel) {
+  if (!panel || panel.dataset.tpMobSheet === '1') return;
+  panel.dataset.tpMobSheet = '1';
+
+  const bar = document.createElement('div');
+  bar.className = 'tp-mob-sheet-bar';
+  bar.dataset.noDrag = '1';
+  bar.innerHTML = `
+    <span class="tp-mob-sheet-title">Implante</span>
+    <div class="tp-mob-sheet-btns">
+      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale-" aria-label="Reducir tamaño">−</button>
+      <span class="tp-mob-scale-tag">100%</span>
+      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale+" aria-label="Aumentar tamaño">+</button>
+      <button type="button" class="tp-mob-qbtn view-qbtn" data-mob-act="view">AP</button>
+      <button type="button" class="tp-mob-qbtn expand-qbtn" data-mob-act="expand" aria-label="Más opciones">⚙ ▴</button>
+      <button type="button" class="tp-mob-qbtn del-qbtn" data-mob-act="del" aria-label="Eliminar">✕</button>
+    </div>
+  `;
+
+  bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+  bar.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+
+  bar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mob-act]');
+    if (!btn) return;
+    e.stopPropagation();
+    const act = btn.dataset.mobAct;
+    if (act === 'scale-') {
+      stepScaleSlider(panel, -1);
+      syncMobileSheetBar(panel);
+    } else if (act === 'scale+') {
+      stepScaleSlider(panel, 1);
+      syncMobileSheetBar(panel);
+    } else if (act === 'view') {
+      findViewButton(panel)?.click();
+    } else if (act === 'expand') {
+      const open = panel.classList.toggle('tp-mob-expanded');
+      btn.classList.toggle('active', open);
+      btn.textContent = open ? '⚙ ▾' : '⚙ ▴';
+    } else if (act === 'del') {
+      findDeleteButton(panel)?.click();
+    }
+  });
+
+  panel.insertBefore(bar, panel.firstChild);
+
+  const panelObs = new MutationObserver(() => syncMobileSheetBar(panel));
+  panelObs.observe(panel, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+  syncMobileSheetBar(panel);
+}
+
+function scanAndEnhancePanels() {
+  document.querySelectorAll('.tp-imp-panel, .tp-art-panel').forEach((panel) => {
+    attachMobileSheetBar(panel);
+  });
+}
+
+/* ============================================================
+   MODO FANTASMA AUTOMÁTICO AL ARRASTRAR SOBRE LA RADIOGRAFÍA
+   ============================================================ */
+
+function initGhostModeOnCanvasDrag() {
+  const canvas = document.getElementById('trauma-canvas');
+  if (!canvas || canvas.dataset.tpGhostReady === '1') return;
+  canvas.dataset.tpGhostReady = '1';
+
+  let dragStart = null;
+  let ghostActive = false;
+
+  const setGhost = (on) => {
+    if (ghostActive === on) return;
+    ghostActive = on;
+    document
+      .querySelectorAll('.tp-imp-panel, .tp-art-panel, .tp-frag-bar, #measurement-guide')
+      .forEach((el) => el.classList.toggle('tp-mob-ghost', on));
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!dragStart || e.pointerId !== dragStart.id) return;
+      if (!ghostActive && Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 5) {
+        setGhost(true);
+      }
+    },
+    { passive: true }
+  );
+
+  const endGhost = () => {
+    dragStart = null;
+    if (ghostActive) setGhost(false);
+  };
+
+  window.addEventListener('pointerup', endGhost);
+  window.addEventListener('pointercancel', endGhost);
+  window.addEventListener('blur', endGhost);
+}
+
 function initMobileFix() {
-  injectMobileCss();
-  ensureAppleTouchPngIcon();
-  protectTouchContainers();
+  try {
+    injectMobileCss();
+    ensureAppleTouchPngIcon();
+    protectTouchContainers();
+    scanAndEnhancePanels();
+    initGhostModeOnCanvasDrag();
+
+    const stage = document.getElementById('canvas-stage');
+    if (stage) {
+      const stageObs = new MutationObserver(() => scanAndEnhancePanels());
+      stageObs.observe(stage, { childList: true });
+    }
+  } catch (err) {
+    console.warn('[TraumaPlan] mobileFix:', err);
+  }
 }
 
 if (document.readyState === 'loading') {
