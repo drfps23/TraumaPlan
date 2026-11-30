@@ -1,12 +1,13 @@
 /**
  * TraumaPlan — Implantes Especiales (specialImplants.js)
  * Módulo independiente para:
- * - Placa Anatómica de Clavícula (curva en S, Izq/Der)
- * - Placa Gancho Clavicular (subacromial)
- * - Sistema DHS (Tornillo Dinámico de Cadera 135°)
- * - Banda de Tensión / Obenque (Agujas K o Tornillos canulados + alambre en 8)
+ * - Placa Anatómica de Clavícula (curva en S, Superior y Perfil)
+ * - Placa Gancho Clavicular (gancho subacromial anatómico)
+ * - Sistema DHS (Tornillo Dinámico de Cadera 130°–140° con cañón sincronizado)
+ * - Respaldo compatible de Banda de Tensión / Obenque
  */
 
+import { hexToRgba } from '../arthroplasty/prosthesisPrimitives.js';
 import { getPlateSystemSpec } from './screwConfig.js';
 
 export const SPECIAL_IMPLANT_TYPES = new Set([
@@ -205,63 +206,94 @@ export function buildSpecialImplantScrews(imp, dims, prevMap) {
 }
 
 /* ============================================================
-   DIBUJO VECTORIAL (FRENTE Y PERFIL)
+   DIBUJO VECTORIAL ANATÓMICO (FRENTE Y PERFIL) CON COLOR LIBRE
    ============================================================ */
 function drawClaviclePlate(ctx, imp, dims, strokeMm) {
   const { lengthMm: L, spec } = dims;
   const halfL = L / 2;
   const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#38bdf8';
 
   if (isProfile) {
     const halfT = spec.thicknessMm / 2;
-    drawRoundedRect(ctx, -halfT, -halfL, spec.thicknessMm, L, halfT * 0.8);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+    drawRoundedRect(ctx, -halfT, -halfL, spec.thicknessMm, L, halfT * 0.85);
+    ctx.fillStyle = hexToRgba(col, 0.32);
     ctx.fill();
-    ctx.strokeStyle = imp.color;
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 1.5;
     ctx.stroke();
+
+    // Marcas de paso de tornillo en el canto de la placa
+    const startY = -halfL + spec.marginMm;
+    ctx.strokeStyle = hexToRgba(col, 0.85);
+    ctx.lineWidth = strokeMm * 1.05;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      ctx.beginPath();
+      ctx.moveTo(-halfT, y);
+      ctx.lineTo(halfT, y);
+      ctx.stroke();
+    }
     return;
   }
 
-  // Vista superior en S anatómica (curva medial anterior y lateral posterior)
-  const w = spec.widthMm;
+  // Vista superior en S anatómica con extremos redondeados y ancho uniforme
+  const halfW = spec.widthMm / 2;
   const amp = Math.min(7.5, L * 0.085);
-  const steps = 28;
-  const curveX = (t) => Math.sin((t - 0.5) * Math.PI * 1.6) * amp;
+  const steps = 36;
+  const freq = Math.PI * 1.6;
+  const curveX = (t) => Math.sin((t - 0.5) * freq) * amp;
+  const curveDxDt = (t) => Math.cos((t - 0.5) * freq) * amp * freq;
 
-  ctx.beginPath();
+  const leftPts = [];
+  const rightPts = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const y = -halfL + t * L;
-    const x = curveX(t) - w / 2;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    const x = curveX(t);
+    const tx = curveDxDt(t);
+    const ty = L;
+    const mag = Math.hypot(tx, ty) || 1;
+    const nx = ty / mag;
+    const ny = -tx / mag;
+    // Ahusamiento suave en extremos atraumáticos
+    const cap = t < 0.05 ? Math.sqrt(t / 0.05) : t > 0.95 ? Math.sqrt((1 - t) / 0.05) : 1;
+    const w = halfW * (0.42 + 0.58 * cap);
+    leftPts.push({ x: x - nx * w, y: y - ny * w });
+    rightPts.push({ x: x + nx * w, y: y + ny * w });
   }
-  for (let i = steps; i >= 0; i--) {
-    const t = i / steps;
-    const y = -halfL + t * L;
-    const x = curveX(t) + w / 2;
-    ctx.lineTo(x, y);
+
+  ctx.beginPath();
+  ctx.moveTo(leftPts[0].x, leftPts[0].y);
+  leftPts.forEach((p) => ctx.lineTo(p.x, p.y));
+  for (let i = rightPts.length - 1; i >= 0; i--) {
+    ctx.lineTo(rightPts[i].x, rightPts[i].y);
   }
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.fillStyle = hexToRgba(col, 0.25);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
+  // Orificios combinados LCP rotados según la tangente de la S
   const startY = -halfL + spec.marginMm;
   for (let i = 0; i < imp.holes; i++) {
     const y = startY + i * spec.pitchMm;
     const t = (y + halfL) / L;
+    const angle = Math.atan2(L, curveDxDt(t)) - Math.PI / 2;
+    ctx.save();
+    ctx.translate(curveX(t), y);
+    ctx.rotate(angle);
     ctx.beginPath();
-    ctx.ellipse(curveX(t), y, spec.holeR, spec.holeR * 1.25, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(3, 10, 20, 0.74)';
+    ctx.ellipse(0, 0, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
     ctx.fill();
-    ctx.strokeStyle = '#e0f2fe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -269,60 +301,90 @@ function drawHookPlate(ctx, imp, dims, strokeMm) {
   const { lengthMm: L, hookZoneMm, spec } = dims;
   const halfL = L / 2;
   const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#22d3ee';
 
   if (isProfile) {
-    // Vista lateral/AP real de clavícula: cuerpo + escalón descendente del gancho subacromial
+    // Vista AP/Perfil real: contorno continuo cerrado con escalón y gancho subacromial atraumático
     const t = spec.thicknessMm;
+    const ht = t / 2;
     const hookDrop = 16;
-    const hookReach = 15;
+    const yStep = -halfL + hookZoneMm - 3;
+    const yTip = -halfL + 2;
+    const rBend = ht * 1.1;
+
     ctx.beginPath();
-    ctx.moveTo(0, halfL);
-    ctx.lineTo(0, -halfL + hookZoneMm - 4);
-    ctx.lineTo(-hookDrop, -halfL + hookZoneMm - 6);
-    ctx.lineTo(-hookDrop, -halfL + 2);
-    ctx.lineWidth = t;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = imp.color;
+    // Arista derecha del cuerpo medial hacia el escalón
+    ctx.moveTo(ht, halfL - ht);
+    ctx.lineTo(ht, yStep - ht + rBend);
+    ctx.quadraticCurveTo(ht, yStep - ht, ht - rBend, yStep - ht);
+    // Tramo superior del escalón hacia el gancho
+    ctx.lineTo(-hookDrop + ht + rBend, yStep - ht);
+    ctx.quadraticCurveTo(-hookDrop + ht, yStep - ht, -hookDrop + ht, yStep - ht - rBend);
+    // Cara interna del gancho subacromial
+    ctx.lineTo(-hookDrop + ht, yTip + ht);
+    // Punta atraumática redondeada bajo el acromion
+    ctx.quadraticCurveTo(-hookDrop, yTip - ht * 1.1, -hookDrop - ht, yTip + ht);
+    // Cara externa del gancho hacia el codo inferior
+    ctx.lineTo(-hookDrop - ht, yStep + ht - rBend);
+    ctx.quadraticCurveTo(-hookDrop - ht, yStep + ht, -hookDrop - ht + rBend, yStep + ht);
+    // Tramo inferior del escalón volviendo a la clavícula
+    ctx.lineTo(-ht - rBend, yStep + ht);
+    ctx.quadraticCurveTo(-ht, yStep + ht, -ht, yStep + ht + rBend);
+    // Arista izquierda del cuerpo medial y punta medial redondeada
+    ctx.lineTo(-ht, halfL - ht);
+    ctx.quadraticCurveTo(0, halfL + ht * 0.7, ht, halfL - ht);
+    ctx.closePath();
+
+    ctx.fillStyle = hexToRgba(col, 0.32);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.5;
     ctx.stroke();
 
-    ctx.lineWidth = strokeMm * 1.2;
-    ctx.strokeStyle = '#cffafe';
-    ctx.stroke();
-
-    // Contorno superior del gancho
-    ctx.beginPath();
-    ctx.moveTo(-hookDrop, -halfL + 2);
-    ctx.lineTo(-hookDrop - 1, -halfL + 2 - hookReach * 0.25);
-    ctx.strokeStyle = imp.color;
-    ctx.lineWidth = t * 0.9;
-    ctx.stroke();
+    // Marcas de orificios mediales en el perfil
+    const startY = -halfL + hookZoneMm + spec.marginMm;
+    ctx.strokeStyle = hexToRgba(col, 0.85);
+    ctx.lineWidth = strokeMm * 1.05;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      ctx.beginPath();
+      ctx.moveTo(-ht, y);
+      ctx.lineTo(ht, y);
+      ctx.stroke();
+    }
     return;
   }
 
-  // Vista superior de la placa gancho
+  // Vista superior de la placa gancho con transición continua al brazo posterior
   const halfW = spec.widthMm / 2;
-  drawRoundedRect(ctx, -halfW, -halfL + hookZoneMm * 0.45, spec.widthMm, L - hookZoneMm * 0.45, halfW * 0.8);
-  ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
-  ctx.fill();
-  ctx.strokeStyle = imp.color;
-  ctx.lineWidth = strokeMm * 1.5;
-  ctx.stroke();
+  const yNeck = -halfL + hookZoneMm * 0.62;
+  const hookW = spec.widthMm * 0.52;
 
-  // Gancho lateral estrecho desplazado posteriormente
-  drawRoundedRect(ctx, -halfW * 0.95, -halfL, spec.widthMm * 0.55, hookZoneMm * 0.65, 2.5);
-  ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
+  ctx.beginPath();
+  ctx.moveTo(-halfW, -halfL + 2.5);
+  ctx.quadraticCurveTo(-halfW, -halfL, -halfW + hookW * 0.5, -halfL);
+  ctx.quadraticCurveTo(-halfW + hookW, -halfL, -halfW + hookW, -halfL + 2.5);
+  ctx.lineTo(-halfW + hookW, yNeck - 3);
+  ctx.quadraticCurveTo(-halfW + hookW, yNeck + 2, halfW, yNeck + 5);
+  ctx.lineTo(halfW, halfL - halfW * 0.8);
+  ctx.quadraticCurveTo(halfW, halfL, 0, halfL);
+  ctx.quadraticCurveTo(-halfW, halfL, -halfW, halfL - halfW * 0.8);
+  ctx.closePath();
+
+  ctx.fillStyle = hexToRgba(col, 0.25);
   ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
   const startY = -halfL + hookZoneMm + spec.marginMm;
   for (let i = 0; i < imp.holes; i++) {
     const y = startY + i * spec.pitchMm;
     ctx.beginPath();
-    ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.3, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(3, 10, 20, 0.74)';
+    ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
     ctx.fill();
-    ctx.strokeStyle = '#cffafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -332,62 +394,102 @@ function drawDhsPlate(ctx, imp, dims, strokeMm) {
   const { lengthMm: L, barrelZoneMm, spec } = dims;
   const halfL = L / 2;
   const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#a855f7';
 
   if (isProfile) {
     // Vista lateral de fémur: placa DHS vista de frente
     const halfW = spec.widthMm / 2;
-    drawRoundedRect(ctx, -halfW, -halfL, spec.widthMm, L, halfW * 0.7);
-    ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+    drawRoundedRect(ctx, -halfW, -halfL, spec.widthMm, L, halfW * 0.72);
+    ctx.fillStyle = hexToRgba(col, 0.25);
     ctx.fill();
-    ctx.strokeStyle = imp.color;
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 1.5;
     ctx.stroke();
 
-    // Orificio del cañón proximal
+    // Orificio proximal del cañón + anillo biselado
     ctx.beginPath();
-    ctx.arc(0, -halfL + 18, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.4)';
+    ctx.arc(0, -halfL + 18, 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(col, 0.36);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, -halfL + 18, 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
     ctx.fill();
     ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = strokeMm;
     ctx.stroke();
 
     const startY = -halfL + barrelZoneMm + spec.marginMm;
     for (let i = 0; i < imp.holes; i++) {
       const y = startY + i * spec.pitchMm;
       ctx.beginPath();
-      ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.35, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.38, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(3, 10, 20, 0.78)';
       ctx.fill();
-      ctx.strokeStyle = '#f3e8ff';
+      ctx.strokeStyle = col;
       ctx.lineWidth = strokeMm;
       ctx.stroke();
     }
     return;
   }
 
-  // Vista AP de cadera: placa lateral de canto + cañón tubular a 135°
+  // Vista AP de cadera: placa lateral de canto + cañón tubular sincronizado con ángulo DHS (130°–140°)
   const plateX = -10;
   const thick = 5.4;
-  drawRoundedRect(ctx, plateX - thick / 2, -halfL, thick, L, thick * 0.45);
-  ctx.fillStyle = 'rgba(168, 85, 247, 0.34)';
-  ctx.fill();
-  ctx.strokeStyle = imp.color;
-  ctx.lineWidth = strokeMm * 1.5;
-  ctx.stroke();
+  const halfT = thick / 2;
+  const lagScrew = (imp.screws || []).find((s) => s.id === 'dhs_lag');
+  const angleOffsetDeg = lagScrew?.angleOffsetDeg || 0;
+  const bRad = ((-45 + angleOffsetDeg) * Math.PI) / 180;
+  const bLen = 38;
 
-  // Cañón deslizante a 135° (38 mm estándar)
-  const bLen = 36;
-  const bRad = -Math.PI / 4;
+  // Cañón deslizante a 135° (±5°) con canal interno punteado
   ctx.save();
   ctx.translate(plateX, -halfL + 18);
   ctx.rotate(bRad);
-  drawRoundedRect(ctx, -2, -6.2, bLen, 12.4, 3);
-  ctx.fillStyle = 'rgba(168, 85, 247, 0.32)';
+  drawRoundedRect(ctx, -2.2, -6.3, bLen, 12.6, 2.8);
+  ctx.fillStyle = hexToRgba(col, 0.30);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
+
+  // Canal deslizante interno del tornillo cefálico
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(col, 0.72);
+  ctx.lineWidth = strokeMm * 0.9;
+  ctx.setLineDash([strokeMm * 3, strokeMm * 2]);
+  ctx.beginPath();
+  ctx.moveTo(1, -3.5);
+  ctx.lineTo(bLen - 2, -3.5);
+  ctx.moveTo(1, 3.5);
+  ctx.lineTo(bLen - 2, 3.5);
+  ctx.stroke();
   ctx.restore();
+  ctx.restore();
+
+  // Placa diafisaria lateral de canto
+  drawRoundedRect(ctx, plateX - halfT, -halfL, thick, L, halfT * 0.55);
+  ctx.fillStyle = hexToRgba(col, 0.34);
+  ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
+  ctx.stroke();
+
+  // Marcas de los orificios corticales 4.5 mm
+  const startY = -halfL + barrelZoneMm + spec.marginMm;
+  ctx.strokeStyle = hexToRgba(col, 0.85);
+  ctx.lineWidth = strokeMm * 1.05;
+  for (let i = 0; i < imp.holes; i++) {
+    const y = startY + i * spec.pitchMm;
+    ctx.beginPath();
+    ctx.moveTo(plateX - halfT, y);
+    ctx.lineTo(plateX + halfT, y);
+    ctx.stroke();
+  }
 }
 
 function drawTensionBand(ctx, imp, dims, strokeMm) {
@@ -395,19 +497,16 @@ function drawTensionBand(ctx, imp, dims, strokeMm) {
   const halfL = L / 2;
   const isProfile = imp.viewMode === 'profile';
   const isScrew = imp.obenqueMode === 'screw';
+  const col = imp.color || '#38bdf8';
   const pinD = isScrew ? 4.0 : 2.0;
-
-  // Separación de las 2 agujas K o 2 tornillos canulados
   const xs = isProfile ? [-1.8, 1.8] : [-9.5, 9.5];
 
   xs.forEach((px, idx) => {
     ctx.save();
-    ctx.strokeStyle = isScrew ? '#fbbf24' : '#e2e8f0';
-    ctx.fillStyle = isScrew ? 'rgba(251, 191, 36, 0.32)' : 'rgba(226, 232, 240, 0.42)';
+    ctx.strokeStyle = col;
+    ctx.fillStyle = hexToRgba(col, 0.32);
     ctx.lineWidth = strokeMm * 1.3;
-
     if (isScrew) {
-      // Tornillo canulado paralelo
       drawRoundedRect(ctx, px - pinD * 0.85, -halfL, pinD * 1.7, 5, 2);
       ctx.fill();
       ctx.stroke();
@@ -415,17 +514,7 @@ function drawTensionBand(ctx, imp, dims, strokeMm) {
       ctx.rect(px - pinD * 0.42, -halfL + 5, pinD * 0.84, L - 9);
       ctx.fill();
       ctx.stroke();
-      // Rosca parcial distal
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = strokeMm * 0.9;
-      for (let y = halfL - L * 0.32; y < halfL - 4; y += 2.6) {
-        ctx.beginPath();
-        ctx.moveTo(px - pinD * 0.65, y);
-        ctx.lineTo(px + pinD * 0.65, y + 0.8);
-        ctx.stroke();
-      }
     } else {
-      // Aguja de Kirschner con extremo proximal doblado en gancho
       ctx.beginPath();
       ctx.moveTo(px + (idx === 0 ? -4 : 4), -halfL + 6);
       ctx.quadraticCurveTo(px + (idx === 0 ? -3 : 3), -halfL - 2, px, -halfL + 2);
@@ -437,17 +526,13 @@ function drawTensionBand(ctx, imp, dims, strokeMm) {
     ctx.restore();
   });
 
-  // Alambre de banda de tensión en forma de 8 (Obenque)
   ctx.save();
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = '#fde047';
   ctx.lineWidth = Math.max(1.3, strokeMm * 1.7);
   ctx.lineJoin = 'round';
-
   const topY = -halfL + 3;
   const botY = halfL - 10;
-
   if (!isProfile) {
-    // Vista AP: figura en 8 simétrica cruzando el foco + bucle distal
     ctx.beginPath();
     ctx.moveTo(xs[0] - 2, topY);
     ctx.lineTo(xs[1] + 2, topY);
@@ -455,28 +540,13 @@ function drawTensionBand(ctx, imp, dims, strokeMm) {
     ctx.lineTo(xs[1] + 3, botY);
     ctx.closePath();
     ctx.stroke();
-
-    // Nudo / torsión lateral del alambre
-    ctx.beginPath();
-    ctx.arc(xs[1] + 4.5, 0, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fill();
   } else {
-    // Vista Perfil: asa posterior/anterior por detrás de las puntas y túnel óseo distal
     const surfX = -11;
     ctx.beginPath();
     ctx.moveTo(2, topY);
     ctx.quadraticCurveTo(surfX - 2, topY - 2, surfX, topY + 10);
     ctx.lineTo(surfX, botY - 8);
     ctx.quadraticCurveTo(surfX, botY + 3, 2, botY);
-    ctx.stroke();
-
-    // Túnel óseo transversal distal
-    ctx.beginPath();
-    ctx.arc(2, botY, 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = '#090d14';
-    ctx.fill();
-    ctx.strokeStyle = '#7dd3fc';
     ctx.stroke();
   }
   ctx.restore();
