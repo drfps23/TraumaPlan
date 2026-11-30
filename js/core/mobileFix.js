@@ -2,7 +2,7 @@
  * TraumaPlan — Adaptación Móvil, Barras Deslizables, Cajón Compacto,
  * Modo Fantasma e Ícono de Inicio (mobileFix.js)
  * Módulo autocontenido: mantiene intacta la experiencia en PC y optimiza
- * pantallas táctiles (iPhone / Android).
+ * pantallas táctiles (iPhone / Android) sin bloquear el hilo principal.
  */
 
 const MOBILE_FIX_CSS = `
@@ -43,7 +43,7 @@ const MOBILE_FIX_CSS = `
     padding-bottom: 56px !important;
   }
 
-  @media (max-width: 860px), (pointer: coarse) {
+  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
     /* Recorta cualquier panel flotante dentro del área de la radiografía */
     #canvas-stage {
       overflow: hidden !important;
@@ -529,17 +529,17 @@ function stepScaleSlider(panel, dir) {
   slider.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function syncMobileSheetBar(panel) {
-  const bar = panel.querySelector(':scope > .tp-mob-sheet-bar');
-  if (!bar) return;
+function syncMobileSheetBar(panel, bar) {
+  if (!panel || !bar) return;
 
-  // Si el panel se oculta al deseleccionar, volver a dejarlo plegado para la próxima vez
   if (panel.classList.contains('hidden')) {
-    panel.classList.remove('tp-mob-expanded');
+    if (panel.classList.contains('tp-mob-expanded')) {
+      panel.classList.remove('tp-mob-expanded');
+    }
     const expBtn = bar.querySelector('[data-mob-act="expand"]');
     if (expBtn) {
-      expBtn.classList.remove('active');
-      expBtn.textContent = '⚙ ▴';
+      if (expBtn.classList.contains('active')) expBtn.classList.remove('active');
+      if (expBtn.textContent !== '⚙ ▴') expBtn.textContent = '⚙ ▴';
     }
     return;
   }
@@ -557,10 +557,11 @@ function syncMobileSheetBar(panel) {
   const minusBtn = bar.querySelector('[data-mob-act="scale-"]');
   const plusBtn = bar.querySelector('[data-mob-act="scale+"]');
   const hasSlider = Boolean(slider);
-  if (minusBtn) minusBtn.style.display = hasSlider ? '' : 'none';
-  if (plusBtn) plusBtn.style.display = hasSlider ? '' : 'none';
+  const disp = hasSlider ? '' : 'none';
+  if (minusBtn && minusBtn.style.display !== disp) minusBtn.style.display = disp;
+  if (plusBtn && plusBtn.style.display !== disp) plusBtn.style.display = disp;
   if (tagEl) {
-    tagEl.style.display = hasSlider ? '' : 'none';
+    if (tagEl.style.display !== disp) tagEl.style.display = disp;
     const nextLbl = formatScaleLabel(slider);
     if (tagEl.textContent !== nextLbl) tagEl.textContent = nextLbl;
   }
@@ -569,10 +570,10 @@ function syncMobileSheetBar(panel) {
   const qViewBtn = bar.querySelector('[data-mob-act="view"]');
   if (qViewBtn) {
     if (realViewBtn) {
-      qViewBtn.style.display = '';
+      if (qViewBtn.style.display !== '') qViewBtn.style.display = '';
       const shortLbl = (realViewBtn.textContent || 'Vista').replace(/^Vista:\s*/i, '').trim();
       if (qViewBtn.textContent !== shortLbl) qViewBtn.textContent = shortLbl;
-    } else {
+    } else if (qViewBtn.style.display !== 'none') {
       qViewBtn.style.display = 'none';
     }
   }
@@ -600,6 +601,15 @@ function attachMobileSheetBar(panel) {
   bar.addEventListener('pointerdown', (e) => e.stopPropagation());
   bar.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
 
+  let rafId = 0;
+  const scheduleSync = () => {
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0;
+      syncMobileSheetBar(panel, bar);
+    });
+  };
+
   bar.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-mob-act]');
     if (!btn) return;
@@ -607,12 +617,13 @@ function attachMobileSheetBar(panel) {
     const act = btn.dataset.mobAct;
     if (act === 'scale-') {
       stepScaleSlider(panel, -1);
-      syncMobileSheetBar(panel);
+      scheduleSync();
     } else if (act === 'scale+') {
       stepScaleSlider(panel, 1);
-      syncMobileSheetBar(panel);
+      scheduleSync();
     } else if (act === 'view') {
       findViewButton(panel)?.click();
+      scheduleSync();
     } else if (act === 'expand') {
       const open = panel.classList.toggle('tp-mob-expanded');
       btn.classList.toggle('active', open);
@@ -622,11 +633,21 @@ function attachMobileSheetBar(panel) {
     }
   });
 
+  panel.addEventListener('input', scheduleSync);
   panel.insertBefore(bar, panel.firstChild);
 
-  const panelObs = new MutationObserver(() => syncMobileSheetBar(panel));
-  panelObs.observe(panel, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
-  syncMobileSheetBar(panel);
+  const panelObs = new MutationObserver((mutations) => {
+    const hasExternalChange = mutations.some((m) => !bar.contains(m.target));
+    if (hasExternalChange) scheduleSync();
+  });
+  panelObs.observe(panel, {
+    attributes: true,
+    attributeFilter: ['class'],
+    childList: true,
+    subtree: true
+  });
+
+  scheduleSync();
 }
 
 function scanAndEnhancePanels() {
