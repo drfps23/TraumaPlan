@@ -1,8 +1,8 @@
 /**
- * TraumaPlan — Motor Universal de Cuadros Flotantes Movibles (draggablePanels.js)
- * Permite mover con clic izquierdo (o dedo en móvil) cualquier cuadro flotante,
- * barra contextual de prótesis/implantes/fragmentos, guía clínica, menú de estilo
- * de mediciones y ventanas modales sin bloquear controles internos.
+ * TraumaPlan — Motor Universal de Cuadros Flotantes Movibles y UX Táctil (draggablePanels.js)
+ * Permite mover con clic izquierdo o dedo cualquier cuadro flotante (prótesis, implantes,
+ * fragmentos, guía clínica, menú de mediciones y modales), evita scroll accidental en iOS/Android,
+ * mantiene los paneles dentro de la pantalla al rotar el dispositivo e inyecta mejoras táctiles.
  */
 
 const INTERACTIVE_SELECTOR =
@@ -14,21 +14,132 @@ const EXCLUDED_STAGE_IDS = new Set([
   'prompt-pill'
 ]);
 
+const MOBILE_UX_STYLES = `
+  /* Evitar selección de texto y menú contextual nativo de iOS sobre el lienzo y paneles */
+  #trauma-canvas,
+  .tp-art-panel,
+  .tp-imp-panel,
+  .tp-frag-bar {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .tp-art-head,
+  .tp-imp-head,
+  .tp-frag-bar,
+  #measurement-guide {
+    touch-action: none;
+  }
+
+  .tp-art-body,
+  .tp-imp-body {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Ajustes táctiles para pantallas móviles (iPhone / Android) */
+  @media (max-width: 640px), (pointer: coarse) {
+    .tp-art-panel,
+    .tp-imp-panel {
+      width: min(218px, calc(100vw - 68px)) !important;
+      max-height: 52vh !important;
+      top: max(8px, env(safe-area-inset-top)) !important;
+      right: 8px !important;
+    }
+
+    .tp-art-head,
+    .tp-imp-head {
+      padding: 8px 9px !important;
+    }
+
+    .tp-art-btn,
+    .tp-imp-btn,
+    .tp-frag-btn {
+      min-height: 28px;
+      padding: 4px 8px !important;
+      font-size: 11px !important;
+    }
+
+    .tp-art-sel,
+    .tp-imp-sel {
+      min-height: 28px;
+      font-size: 12px !important;
+    }
+
+    .tp-art-swatch,
+    .tp-imp-swatch {
+      width: 20px !important;
+      height: 20px !important;
+    }
+
+    .tp-art-color-input,
+    .tp-imp-color-input {
+      width: 24px !important;
+      height: 24px !important;
+    }
+
+    .tp-art-range,
+    .tp-imp-range {
+      height: 22px;
+    }
+  }
+`;
+
 let globalObserverInitialized = false;
+const trackedDraggables = new Set();
+
+function injectMobileUxStyles() {
+  if (document.getElementById('tp-mobile-ux-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'tp-mobile-ux-styles';
+  style.textContent = MOBILE_UX_STYLES;
+  document.head.appendChild(style);
+}
+
+function clampElementToViewport(el) {
+  if (!el || el.dataset.userDragged !== '1') return;
+  if (el.classList.contains('hidden')) return;
+
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none') return;
+
+  const isFixed = style.position === 'fixed';
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+
+  let curLeft = parseFloat(el.style.left);
+  let curTop = parseFloat(el.style.top);
+  if (Number.isNaN(curLeft) || Number.isNaN(curTop)) return;
+
+  let maxLeft = Math.max(6, window.innerWidth - rect.width - 6);
+  let maxTop = Math.max(6, window.innerHeight - rect.height - 6);
+
+  if (!isFixed) {
+    const parent = el.offsetParent || document.body;
+    maxLeft = Math.max(6, parent.clientWidth - rect.width - 6);
+    maxTop = Math.max(6, parent.clientHeight - rect.height - 6);
+  }
+
+  el.style.left = `${Math.round(Math.max(6, Math.min(maxLeft, curLeft)))}px`;
+  el.style.top = `${Math.round(Math.max(6, Math.min(maxTop, curTop)))}px`;
+}
 
 /**
- * Convierte un elemento flotante en arrastrable con clic izquierdo.
+ * Convierte un elemento flotante en arrastrable con clic izquierdo o dedo.
  * @param {HTMLElement} el Elemento que se desplazará.
  * @param {object} opts { handle?: HTMLElement, onDragEnd?: Function }
  */
 export function makeElementDraggable(el, opts = {}) {
   if (!el || el.dataset.tpDraggable === '1') return;
   el.dataset.tpDraggable = '1';
+  trackedDraggables.add(el);
 
   const handle = opts.handle || el;
   if (!handle.style.cursor) {
     handle.style.cursor = opts.handle ? 'grab' : 'move';
   }
+  handle.style.touchAction = 'none';
 
   let drag = null;
 
@@ -38,15 +149,16 @@ export function makeElementDraggable(el, opts = {}) {
     const dy = e.clientY - drag.startY;
 
     if (!drag.active) {
-      if (Math.hypot(dx, dy) < 3) return;
+      if (Math.hypot(dx, dy) < 4) return;
       drag.active = true;
-      // Fijar coordenadas explícitas left/top para evitar saltos al soltar right/bottom/transform
       el.style.right = 'auto';
       el.style.bottom = 'auto';
       el.style.transform = 'none';
       el.style.margin = '0';
       if (opts.handle) handle.style.cursor = 'grabbing';
     }
+
+    if (e.cancelable) e.preventDefault();
 
     const nextLeft = Math.max(
       drag.minLeft,
@@ -76,9 +188,7 @@ export function makeElementDraggable(el, opts = {}) {
   };
 
   handle.addEventListener('pointerdown', (e) => {
-    // Solo botón izquierdo en ratón (0) o toque primario
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // No interferir con botones, sliders, selects, inputs ni textos editables
     if (e.target.closest(INTERACTIVE_SELECTOR)) return;
 
     e.stopPropagation();
@@ -114,7 +224,7 @@ export function makeElementDraggable(el, opts = {}) {
       active: false
     };
 
-    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
   });
@@ -128,7 +238,6 @@ function isFloatingOverlayBox(el) {
   }
   const style = window.getComputedStyle(el);
   if (style.position !== 'fixed' && style.position !== 'absolute') return false;
-  // Descartar capas de pantalla completa
   const rect = el.getBoundingClientRect();
   if (rect.width > window.innerWidth * 0.9 && rect.height > window.innerHeight * 0.9) {
     return false;
@@ -137,11 +246,9 @@ function isFloatingOverlayBox(el) {
 }
 
 function scanAndBindDraggables() {
-  // 1. Guía clínica flotante sobre el lienzo
   const guide = document.getElementById('measurement-guide');
   if (guide) makeElementDraggable(guide);
 
-  // 2. Cualquier barra o cuadro flotante dentro de #canvas-stage (implantes, fragmentos, prótesis)
   const stage = document.getElementById('canvas-stage');
   if (stage) {
     Array.from(stage.children).forEach((child) => {
@@ -157,7 +264,6 @@ function scanAndBindDraggables() {
     });
   }
 
-  // 3. Menús contextuales flotantes en document.body (ej. menú de color/texto de mediciones)
   Array.from(document.body.children).forEach((child) => {
     if (!(child instanceof HTMLElement)) return;
     if (child.id === 'app' || child.classList.contains('app-shell')) return;
@@ -166,7 +272,6 @@ function scanAndBindDraggables() {
     }
   });
 
-  // 4. Tarjetas modales movibles desde su encabezado (.modal-header)
   document.querySelectorAll('.modal-card').forEach((card) => {
     const header = card.querySelector('.modal-header');
     if (header && card.dataset.tpDraggable !== '1') {
@@ -176,11 +281,8 @@ function scanAndBindDraggables() {
   });
 }
 
-/**
- * Activa el arrastre universal en toda la aplicación y observa paneles nuevos
- * creados dinámicamente (menú de clic derecho, barras de implantes, etc.).
- */
 export function initGlobalFloatingDraggables() {
+  injectMobileUxStyles();
   if (globalObserverInitialized) return;
   globalObserverInitialized = true;
 
@@ -195,4 +297,10 @@ export function initGlobalFloatingDraggables() {
   if (stage) {
     observer.observe(stage, { childList: true, subtree: false });
   }
+
+  const reclampAll = () => {
+    trackedDraggables.forEach((el) => clampElementToViewport(el));
+  };
+  window.addEventListener('resize', reclampAll);
+  window.addEventListener('orientationchange', () => setTimeout(reclampAll, 150));
 }
