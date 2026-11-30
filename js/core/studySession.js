@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Gestor de Sesión Clínica, DICOM y Proyecciones (studySession.js)
  * Centraliza la carga de radiografías y estudios DICOM (.dcm / CD hospitalario),
- * fases Pre-Op / Post-Op, proyecciones AP / Lateral, Perfiles y archivos .trauma.
+ * fases Pre-Op / Post-Op, proyecciones AP / Lateral, Perfiles, .trauma y prótesis.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from '../data/anatomyIcons.js';
@@ -24,6 +24,7 @@ export class StudySessionManager {
     this.historyManager = deps.historyManager;
     this.fragmentManager = deps.fragmentManager;
     this.implantManager = deps.implantManager;
+    this.arthroplastyManager = deps.arthroplastyManager || null;
     this.pointEditor = deps.pointEditor;
     this.contextMenu = deps.contextMenu;
     this.clinicalGuideModal = deps.clinicalGuideModal;
@@ -47,22 +48,12 @@ export class StudySessionManager {
 
   mergeDicomPatientMetadata(meta) {
     if (!meta) return;
-    const current = this.patientManager.getPatient();
-    const updated = { ...current };
+    const updated = { ...this.patientManager.getPatient() };
     let changed = false;
 
-    if (!updated.name && meta.patientName) {
-      updated.name = meta.patientName;
-      changed = true;
-    }
-    if (!updated.idNumber && meta.patientId) {
-      updated.idNumber = meta.patientId;
-      changed = true;
-    }
-    if (!updated.age && meta.patientAge) {
-      updated.age = meta.patientAge;
-      changed = true;
-    }
+    if (!updated.name && meta.patientName) { updated.name = meta.patientName; changed = true; }
+    if (!updated.idNumber && meta.patientId) { updated.idNumber = meta.patientId; changed = true; }
+    if (!updated.age && meta.patientAge) { updated.age = meta.patientAge; changed = true; }
     if ((!updated.sex || updated.sex === 'No especificado') && meta.patientSex) {
       updated.sex = meta.patientSex;
       changed = true;
@@ -72,9 +63,7 @@ export class StudySessionManager {
       changed = true;
     }
 
-    if (changed) {
-      this.patientManager.setPatient(updated);
-    }
+    if (changed) this.patientManager.setPatient(updated);
   }
 
   async handleSelectedRxFile(file) {
@@ -131,6 +120,7 @@ export class StudySessionManager {
     this.pointEditor.clear();
     this.fragmentManager.clearAll();
     this.implantManager.clearAll();
+    this.arthroplastyManager?.clearAll();
     this.contextMenu.close();
     this.clinicalGuideModal.close();
     this.dockMenu.close();
@@ -187,9 +177,12 @@ export class StudySessionManager {
 
     const prevFragId = this.fragmentManager.selectedId;
     const prevImpId = this.implantManager.selectedId;
+    const prevArtId = this.arthroplastyManager ? this.arthroplastyManager.selectedId : null;
+
     this.pointEditor.clear();
     this.fragmentManager.deselect();
     this.implantManager.deselect();
+    this.arthroplastyManager?.deselect();
     this.engine.render();
 
     let previewUrl = null;
@@ -205,6 +198,9 @@ export class StudySessionManager {
     } else if (prevImpId !== null) {
       this.implantManager.selectedId = prevImpId;
       this.implantManager._syncToolbar();
+    } else if (prevArtId !== null && this.arthroplastyManager) {
+      this.arthroplastyManager.selectedId = prevArtId;
+      this.arthroplastyManager.toolbar.sync(this.arthroplastyManager.getSelected());
     }
     this.engine.render();
     return previewUrl;
@@ -218,6 +214,11 @@ export class StudySessionManager {
       this.state.currentImageDataUrl = extractImageDataUrl(imgEl);
     }
 
+    const traumaSummary = this.implantManager.getClinicalSummaryList();
+    const arthroSummary = this.arthroplastyManager
+      ? this.arthroplastyManager.getClinicalSummaryList()
+      : [];
+
     return {
       imageFileName: this.state.currentImageFileName || 'radiografia.jpg',
       imageDataUrl: this.state.currentImageDataUrl,
@@ -228,7 +229,8 @@ export class StudySessionManager {
       measurements: serializeMeasurements(this.state.measurements),
       fragments: this.fragmentManager.exportData(),
       implants: this.implantManager.exportData(),
-      implantsSummary: this.implantManager.getClinicalSummaryList()
+      prostheses: this.arthroplastyManager ? this.arthroplastyManager.exportData() : [],
+      implantsSummary: [...traumaSummary, ...arthroSummary]
     };
   }
 
@@ -287,6 +289,7 @@ export class StudySessionManager {
     this.pointEditor.clear();
     this.fragmentManager.clearAll();
     this.implantManager.clearAll();
+    this.arthroplastyManager?.clearAll();
     this.contextMenu.close();
     this.clinicalGuideModal.close();
     this.onDeactivateTool();
@@ -306,15 +309,10 @@ export class StudySessionManager {
     const activePhase = this.patientManager.getActivePhase();
     const activeProj = this.dualView.getActiveProjection();
 
-    const hasPre =
-      (activePhase === 'preop' && this.engine.hasImage()) || this.dualView.hasAnyInPhase('preop');
-    const hasPost =
-      (activePhase === 'postop' && this.engine.hasImage()) || this.dualView.hasAnyInPhase('postop');
-
-    const hasAp =
-      (activeProj === 'ap' && this.engine.hasImage()) || this.dualView.hasSlotImage(activePhase, 'ap');
-    const hasLat =
-      (activeProj === 'lat' && this.engine.hasImage()) || this.dualView.hasSlotImage(activePhase, 'lat');
+    const hasPre = (activePhase === 'preop' && this.engine.hasImage()) || this.dualView.hasAnyInPhase('preop');
+    const hasPost = (activePhase === 'postop' && this.engine.hasImage()) || this.dualView.hasAnyInPhase('postop');
+    const hasAp = (activeProj === 'ap' && this.engine.hasImage()) || this.dualView.hasSlotImage(activePhase, 'ap');
+    const hasLat = (activeProj === 'lat' && this.engine.hasImage()) || this.dualView.hasSlotImage(activePhase, 'lat');
 
     if (this.dom.phasePreopBtn && this.dom.phasePostopBtn) {
       this.dom.phasePreopBtn.className = activePhase === 'preop' ? 'btn btn-primary btn-xs' : 'btn btn-ghost btn-xs';
@@ -454,6 +452,7 @@ export class StudySessionManager {
 
       this.fragmentManager.importData(record.fragments || []);
       this.implantManager.importData(record.implants || []);
+      this.arthroplastyManager?.importData(record.prostheses || []);
     } finally {
       this.historyManager.isRestoring = false;
     }
@@ -471,9 +470,10 @@ export class StudySessionManager {
       this.dualView.refreshReferencePane(phase, proj);
     }
 
+    const totalImp = this.implantManager.getCount() + (this.arthroplastyManager?.getCount() || 0);
     const phaseName = phase === 'postop' ? 'Post-Op' : 'Pre-Op';
     this.onPrompt(
-      `${projectionLabel(proj)} ${phaseName} cargada (${this.state.measurements.length} med. · ${this.fragmentManager.fragments.length} frag. · ${this.implantManager.getCount()} imp.).`
+      `${projectionLabel(proj)} ${phaseName} cargada (${this.state.measurements.length} med. · ${this.fragmentManager.fragments.length} frag. · ${totalImp} imp.).`
     );
   }
 
@@ -511,6 +511,7 @@ export class StudySessionManager {
       measurements: currentSnap.measurements,
       fragments: currentSnap.fragments,
       implants: currentSnap.implants,
+      prostheses: currentSnap.prostheses || [],
       unit: this.calibration.getUnit(),
       activePhase,
       activeProjection: this.dualView.getActiveProjection(),
@@ -602,7 +603,7 @@ export class StudySessionManager {
     const phaseLabel = phase === 'postop' ? 'Post-Op' : 'Pre-Op';
     const projLabel = projectionLabel(proj);
 
-    if (!window.confirm(`¿Eliminar la radiografía ${projLabel} (${phaseLabel}) junto con todas sus mediciones e implantes?`)) {
+    if (!window.confirm(`¿Eliminar la radiografía ${projLabel} (${phaseLabel}) junto con todas sus mediciones, implantes y prótesis?`)) {
       return;
     }
 
