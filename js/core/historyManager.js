@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Gestor de Historial Secuencial (historyManager.js)
  * Centraliza la serialización de mediciones y la pila paso a paso de Deshacer
- * (puntos en curso, mediciones, calibración, fragmentos e implantes).
+ * (puntos en curso, mediciones, calibración, fragmentos, implantes y prótesis).
  */
 
 import { getClinicalGuide } from '../data/clinicalGuides.js';
@@ -80,6 +80,7 @@ export class HistoryManager {
     this.calibration = deps.calibration;
     this.fragmentManager = deps.fragmentManager;
     this.implantManager = deps.implantManager;
+    this.arthroplastyManager = deps.arthroplastyManager || null;
     this.pointEditor = deps.pointEditor;
     this.contextMenu = deps.contextMenu;
     this.settingsManager = deps.settingsManager;
@@ -100,6 +101,7 @@ export class HistoryManager {
       measurements: serializeMeasurements(this.state.measurements),
       fragments: this.fragmentManager.exportData(),
       implants: this.implantManager.exportData(),
+      prostheses: this.arthroplastyManager ? this.arthroplastyManager.exportData() : [],
       colorCounter: this.state.colorCounter
     });
   }
@@ -146,7 +148,6 @@ export class HistoryManager {
   }
 
   undo() {
-    // 1. Si hay un recorte, calibración o trazo en progreso, deshacer el último punto
     if (this.fragmentManager.isCutting && this.fragmentManager.undoCutPoint()) {
       return;
     }
@@ -174,7 +175,6 @@ export class HistoryManager {
       return;
     }
 
-    // 2. Confirmar cualquier cambio pendiente antes de retroceder
     if (this.commitTimer) {
       clearTimeout(this.commitTimer);
       this.commitTimer = null;
@@ -186,7 +186,6 @@ export class HistoryManager {
       return;
     }
 
-    // 3. Restaurar el paso inmediatamente anterior
     const prevRaw = this.undoStack.pop();
     try {
       const prev = JSON.parse(prevRaw);
@@ -211,6 +210,7 @@ export class HistoryManager {
 
       this.fragmentManager.importData(prev.fragments || []);
       this.implantManager.importData(prev.implants || []);
+      this.arthroplastyManager?.importData(prev.prostheses || []);
 
       this.lastCommittedSnapshot = prevRaw;
     } finally {
