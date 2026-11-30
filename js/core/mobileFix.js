@@ -1,11 +1,11 @@
 /**
- * TraumaPlan — Adaptación Móvil, Scroll Táctil e Ícono de Inicio (mobileFix.js)
- * Módulo autocontenido: reorganiza la barra superior en pantallas chicas, desbloquea
- * el scroll vertical en Cirugía/Medir/Datos y genera el PNG 180x180 para iOS/Android.
+ * TraumaPlan — Adaptación Móvil, Barras Deslizables, Scroll Táctil e Ícono de Inicio (mobileFix.js)
+ * Ajustado a las clases exactas de index.html (.topbar, #clinical-phase-bar,
+ * #dock-drawer, .dock-drawer-body, footer.bottom-bar).
  */
 
 const MOBILE_FIX_CSS = `
-  /* Evita rebote de página al arrastrar sobre la radiografía */
+  /* Evita scroll/rebote de página al arrastrar sobre la radiografía */
   #trauma-canvas {
     touch-action: none !important;
     -webkit-touch-callout: none;
@@ -13,21 +13,33 @@ const MOBILE_FIX_CSS = `
     user-select: none;
   }
 
-  /* Desbloquea scroll vertical suave en Cirugía, Medir y Resultados */
-  #surgical-tools-list,
-  #module-tools-list,
-  #results-list,
-  .tp-mob-scroll-pane {
+  /* Garantiza scroll vertical fluido dentro de Cirugía, Medir, Imagen y Datos */
+  #dock-drawer {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 16px) !important;
+    overflow: hidden !important;
+  }
+  #dock-drawer.hidden {
+    display: none !important;
+  }
+  #dock-drawer .dock-drawer-header {
+    flex: 0 0 auto !important;
+  }
+  #dock-drawer .dock-drawer-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior-y: contain !important;
     touch-action: pan-y !important;
+    padding-bottom: 56px !important;
   }
 
-  @media (max-width: 820px), (pointer: coarse) {
-    /* Encabezado superior: título limpio a la izquierda + íconos compactos desplazables a la derecha */
-    .tp-mob-header {
+  @media (max-width: 860px), (pointer: coarse) {
+    /* 1. Barra superior limpia: logo + TraumaPlan a la izquierda, botones deslizables a la derecha */
+    .topbar {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
@@ -36,118 +48,127 @@ const MOBILE_FIX_CSS = `
       padding: max(6px, env(safe-area-inset-top)) 8px 6px 8px !important;
       height: auto !important;
       min-height: 46px !important;
+      width: 100% !important;
       max-width: 100vw !important;
       box-sizing: border-box !important;
       overflow: hidden !important;
     }
 
-    .tp-mob-brand {
+    .topbar-left {
       display: flex !important;
       align-items: center !important;
       gap: 5px !important;
       flex: 0 0 auto !important;
-      min-width: 0 !important;
       max-width: 44vw !important;
       overflow: hidden !important;
     }
 
-    #go-home-btn {
+    .topbar .brand {
       display: inline-flex !important;
       align-items: center !important;
       gap: 5px !important;
-      padding: 3px 5px !important;
-      font-size: 13.5px !important;
-      font-weight: 800 !important;
-      white-space: nowrap !important;
       flex-shrink: 0 !important;
     }
 
-    #go-home-btn svg,
-    .brand-logo-slot svg {
+    .topbar .brand-name {
+      font-size: 14px !important;
+      font-weight: 800 !important;
+      white-space: nowrap !important;
+    }
+
+    .topbar .logo-topbar svg {
       width: 22px !important;
       height: 22px !important;
-      flex-shrink: 0 !important;
+      display: block !important;
     }
 
     #active-module-pill,
     #active-profile-pill {
       font-size: 10px !important;
       padding: 2px 6px !important;
-      max-width: 72px !important;
+      max-width: 70px !important;
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       white-space: nowrap !important;
-      flex-shrink: 1 !important;
     }
 
-    .tp-mob-actions {
+    .topbar-actions {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
       justify-content: flex-start !important;
-      gap: 4px !important;
+      gap: 5px !important;
       flex: 1 1 auto !important;
+      flex-shrink: 1 !important;
       min-width: 0 !important;
       overflow-x: auto !important;
       overflow-y: hidden !important;
       -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-x: contain !important;
       touch-action: pan-x !important;
       scrollbar-width: none !important;
-      padding-right: 4px !important;
+      padding-right: 10px !important;
     }
 
-    .tp-mob-actions::-webkit-scrollbar,
-    .tp-mob-subbar::-webkit-scrollbar {
+    .topbar-actions::-webkit-scrollbar,
+    #clinical-phase-bar::-webkit-scrollbar,
+    footer.bottom-bar::-webkit-scrollbar {
       display: none !important;
     }
 
-    .tp-mob-actions > button,
-    .tp-mob-actions .btn {
+    .topbar-actions .btn {
       flex: 0 0 auto !important;
       white-space: nowrap !important;
       font-size: 11px !important;
-      line-height: 1.1 !important;
-      padding: 5px 7px !important;
-      min-height: 30px !important;
-      border-radius: 7px !important;
+      padding: 5px 8px !important;
+      min-height: 29px !important;
     }
 
-    /* Sub-barra (Preop/Postop, AP/Lat, Unidad, Pedido, Candado) */
-    .tp-mob-subbar {
+    .topbar-actions .privacy-pill {
+      display: none !important;
+    }
+
+    /* 2. Franja clínica en 1 sola fila deslizable horizontalmente */
+    #clinical-phase-bar {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
-      gap: 4px !important;
+      justify-content: flex-start !important;
+      width: 100% !important;
+      max-width: 100vw !important;
+      box-sizing: border-box !important;
       overflow-x: auto !important;
       overflow-y: hidden !important;
       -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-x: contain !important;
       touch-action: pan-x !important;
       scrollbar-width: none !important;
-      padding: 4px 8px !important;
-      max-width: 100vw !important;
-      box-sizing: border-box !important;
+      padding: 5px 14px 5px 8px !important;
+      gap: 6px !important;
     }
 
-    .tp-mob-subbar > * {
+    #clinical-phase-bar > div {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      flex: 0 0 auto !important;
+      gap: 5px !important;
+    }
+
+    #clinical-phase-bar button {
       flex: 0 0 auto !important;
       white-space: nowrap !important;
-    }
-
-    .tp-mob-subbar button {
       font-size: 11px !important;
       padding: 4px 8px !important;
-      min-height: 28px !important;
     }
 
-    /* Paneles del dock lateral izquierdo: altura limitada y scroll libre */
-    #surgical-tools-list,
-    #module-tools-list,
-    #results-list {
-      max-height: calc(100dvh - 155px) !important;
-      padding-bottom: 56px !important;
+    /* 3. Drawer lateral adaptado al ancho del teléfono */
+    #dock-drawer {
+      width: min(295px, calc(100vw - 66px)) !important;
+      max-width: calc(100vw - 66px) !important;
     }
 
-    /* Cuadros movibles de Prótesis y Osteosíntesis más compactos en móvil */
+    /* 4. Cuadros movibles de Prótesis y Osteosíntesis compactos en celular */
     .tp-art-panel,
     .tp-imp-panel {
       width: min(214px, calc(100vw - 66px)) !important;
@@ -167,6 +188,50 @@ const MOBILE_FIX_CSS = `
       -webkit-overflow-scrolling: touch !important;
       touch-action: pan-y !important;
     }
+
+    /* 5. Barra inferior deslizable a los lados sin cortar "Eliminar" */
+    footer.bottom-bar {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      width: 100% !important;
+      max-width: 100vw !important;
+      box-sizing: border-box !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-x: contain !important;
+      touch-action: pan-x !important;
+      scrollbar-width: none !important;
+      gap: 6px !important;
+      padding: 6px 16px max(6px, env(safe-area-inset-bottom)) 8px !important;
+    }
+
+    footer.bottom-bar .bottom-bar-group {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      flex: 0 0 auto !important;
+      gap: 5px !important;
+    }
+
+    footer.bottom-bar .bottom-bar-group:last-child {
+      padding-right: 12px !important;
+    }
+
+    footer.bottom-bar button,
+    footer.bottom-bar label,
+    footer.bottom-bar span {
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+    }
+
+    footer.bottom-bar .btn {
+      font-size: 11px !important;
+      padding: 5px 9px !important;
+      min-height: 30px !important;
+    }
   }
 `;
 
@@ -178,10 +243,6 @@ function injectMobileCss() {
   document.head.appendChild(style);
 }
 
-/**
- * Genera un PNG 180x180 nítido en memoria y lo asigna a apple-touch-icon y favicon
- * para que iOS (Safari -> Añadir a pantalla de inicio) muestre siempre el ícono real.
- */
 function ensureAppleTouchPngIcon() {
   try {
     const size = 180;
@@ -191,14 +252,12 @@ function ensureAppleTouchPngIcon() {
     const ctx = c.getContext('2d');
     if (!ctx) return;
 
-    // Fondo azul marino quirúrgico
     const grad = ctx.createLinearGradient(0, 0, size, size);
     grad.addColorStop(0, '#0f172a');
     grad.addColorStop(1, '#070d18');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Aro exterior e interior estilo goniómetro
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -213,7 +272,6 @@ function ensureAppleTouchPngIcon() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Retícula quirúrgica
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -223,7 +281,6 @@ function ensureAppleTouchPngIcon() {
     ctx.lineTo(158, 90);
     ctx.stroke();
 
-    // Placa LCP vertical central con 4 orificios dorados
     const px = 76;
     const py = 36;
     const pw = 28;
@@ -257,94 +314,54 @@ function ensureAppleTouchPngIcon() {
     });
 
     const pngUrl = c.toDataURL('image/png');
-
     let appleLink = document.querySelector('link[rel="apple-touch-icon"]');
     if (!appleLink) {
       appleLink = document.createElement('link');
       appleLink.rel = 'apple-touch-icon';
-      appleLink.sizes = '180x180';
       document.head.appendChild(appleLink);
     }
+    appleLink.setAttribute('sizes', '180x180');
     appleLink.href = pngUrl;
-
-    let favLink = document.querySelector('link[rel="icon"]');
-    if (!favLink) {
-      favLink = document.createElement('link');
-      favLink.rel = 'icon';
-      document.head.appendChild(favLink);
-    }
-    favLink.type = 'image/png';
-    favLink.href = pngUrl;
   } catch (err) {
     console.warn('[TraumaPlan] icon:', err);
   }
 }
 
-function tagMobileHeaderAndScrollPanes() {
-  try {
-    // 1. Identificar barra superior y separar bloque de marca vs botones
-    const homeBtn = document.getElementById('go-home-btn');
-    const header = homeBtn ? homeBtn.closest('header, nav, .topbar, .app-header') : document.querySelector('header');
-    if (header) {
-      header.classList.add('tp-mob-header');
-      Array.from(header.children).forEach((child) => {
-        if (!(child instanceof HTMLElement)) return;
-        if (child === homeBtn || child.contains(homeBtn)) {
-          child.classList.add('tp-mob-brand');
-        } else if (child.querySelector('button')) {
-          child.classList.add('tp-mob-actions');
-        }
-      });
-    }
-
-    // 2. Identificar sub-barra de fases/proyecciones si existe fuera del header
-    const phaseBtn = document.getElementById('phase-preop-btn') || document.getElementById('open-order-btn');
-    if (phaseBtn) {
-      const sub = phaseBtn.closest('div, section, nav');
-      if (sub && sub !== header && !sub.contains(header)) {
-        sub.classList.add('tp-mob-subbar');
-      }
-    }
-
-    // 3. Desbloquear scroll táctil vertical en los paneles de Cirugía, Medir y Datos
-    const listIds = ['surgical-tools-list', 'module-tools-list', 'results-list'];
-    listIds.forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-
-      const unlockScroll = (node) => {
-        if (!node || node.dataset.tpScrollUnlocked === '1') return;
-        node.dataset.tpScrollUnlocked = '1';
-        node.classList.add('tp-mob-scroll-pane');
-        node.dataset.noDrag = '1';
-        // Evita que un listener padre de touchmove/pointerdown bloquee el desplazamiento vertical
-        node.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-        node.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
-      };
-
-      unlockScroll(el);
-
-      // También proteger el contenedor del panel lateral (drawer) para que draggablePanels no lo capture
-      let p = el.parentElement;
-      for (let i = 0; i < 2 && p; i++) {
-        if (p.id === 'workspace-view' || p === document.body) break;
-        p.dataset.tpDraggable = '1';
-        p.dataset.noDrag = '1';
-        unlockScroll(p);
-        p = p.parentElement;
-      }
-    });
-  } catch (err) {
-    console.warn('[TraumaPlan] mobileFix:', err);
+function protectTouchContainers() {
+  const drawer = document.getElementById('dock-drawer');
+  const rail = document.getElementById('dock-rail');
+  if (rail) {
+    rail.dataset.tpDraggable = '1';
+    rail.dataset.noDrag = '1';
   }
+  if (drawer) {
+    drawer.dataset.tpDraggable = '1';
+    drawer.dataset.noDrag = '1';
+  }
+
+  const touchScrollSelectors = [
+    '#dock-drawer .dock-drawer-body',
+    '.topbar-actions',
+    '#clinical-phase-bar',
+    'footer.bottom-bar'
+  ];
+
+  touchScrollSelectors.forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || el.dataset.tpTouchReady === '1') return;
+    el.dataset.tpTouchReady = '1';
+    el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    el.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
+    if (sel.includes('dock-drawer-body')) {
+      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+  });
 }
 
 function initMobileFix() {
   injectMobileCss();
   ensureAppleTouchPngIcon();
-  tagMobileHeaderAndScrollPanes();
-  // Re-aplicar después de que app.js inyecte botones dinámicos (Artroplastia y Húmero)
-  setTimeout(tagMobileHeaderAndScrollPanes, 400);
+  protectTouchContainers();
 }
 
 if (document.readyState === 'loading') {
