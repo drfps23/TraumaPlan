@@ -1,9 +1,9 @@
 /**
  * TraumaPlan Pro — Catálogo y Renderizador de Rodilla y Hombro (kneeShoulderRenderer.js)
- * Geometría anatómica continua sin piezas flotantes:
- * - PTR Rodilla (AP bicondílea con espina PE y Lateral curva J de 5 cortes)
- * - Hemiartroplastia y Total Anatómica de Hombro (calota + collarín + aleta lateral + glenoide)
- * - Inversa de Hombro RSA (copa humeral continua + glenosfera + metaglena + tornillos roscados Ø4.5)
+ * Siluetas radiográficas anatómicas a escala real en mm:
+ * - PTR Rodilla: AP (troclea asimétrica, cajón PS, quilla delta) y Lateral (curva J de 5 cortes)
+ * - Hemiartroplastia y Total Anatómica de Hombro: casquete esférico real (h ≈ 0.39·Ø), aleta lateral y glenoide concéntrica
+ * - Inversa de Hombro (RSA): glenosfera, metaglena con tornillo central Ø6.5 + tornillos periféricos Ø4.5 y vástago continuo
  */
 
 import {
@@ -13,8 +13,8 @@ import {
 } from './prosthesisPrimitives.js';
 
 const FALLBACK_PX_PER_MM = 4.0;
-const DEFAULT_RSA_SCREWS = [-24, 24, -8, 10];
-const RSA_HOLE_OFFSETS_MM = [-4.2, 4.2, -1.8, 1.8];
+const DEFAULT_RSA_SCREWS = [-24, 24, -10, 10];
+const RSA_HOLE_OFFSETS_MM = [-5.2, 5.2, -2.5, 2.5];
 
 export function ensureShoulderScrews(item, count) {
   const target = Math.max(0, Math.min(4, Number(count) || 0));
@@ -168,6 +168,41 @@ function getKneeDimsMm(item) {
   };
 }
 
+/**
+ * Calcula la geometría esférica real de una cabeza humeral anatómica en mm:
+ * base a = Ø/2, espesor h = 0.39·Ø, radio de curvatura verdadero R = (a²+h²)/(2h).
+ */
+function getAnatomicShoulderGeomMm(item) {
+  const headD = Number(item.headMm || 46);
+  const baseR = headD / 2;
+  const capH = headD * 0.39;
+  const sphereR = (baseR * baseR + capH * capH) / (2 * capH);
+  const sphereBack = sphereR - capH;
+  const theta = Math.asin(Math.min(0.999, baseR / sphereR));
+  const cutRad = ((Number(item.neckShaftDeg) || 135) - 90) * (Math.PI / 180);
+  const sinC = Math.sin(cutRad);
+  const cosC = Math.cos(cutRad);
+
+  // Centro de rotación esférico en coordenadas locales (sin rotar)
+  const corX = -sphereBack * cosC;
+  const corY = sphereBack * sinC;
+  const collarR = baseR * 0.84;
+  // Offset medial anatómico (~8.5 mm lateral al COR)
+  const stemAxisX = corX - 8.5;
+  const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0);
+  const stemW = Number(item.stemSize || 10) * Number(item.widthScale || 1.0);
+
+  return {
+    headD, baseR, capH, sphereR, sphereBack, theta,
+    cutRad, sinC, cosC, corX, corY, collarR,
+    stemAxisX, stemLen, stemW,
+    ax: -collarR * sinC, ay: -collarR * cosC,
+    bx: collarR * sinC, by: collarR * cosC,
+    glenoidBaseX: corX + sphereR + 1.8,
+    glenoidBaseY: corY
+  };
+}
+
 export function getKneeShoulderHandlesLocalMm(item) {
   const secDx = Number(item.secDx || 0);
   const secDy = Number(item.secDy || 0);
@@ -185,18 +220,15 @@ export function getKneeShoulderHandlesLocalMm(item) {
     return { stemRotate, secMove, secRotate, screws: [] };
   }
 
-  const headR = Number(item.headMm || 44) / 2;
-  const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0);
-
   if (item.type === 'shoulder_hemi' || item.type === 'shoulder_tsa') {
-    const sx = -headR * 0.45;
-    const stemRotate = { x: sx, y: headR * 0.65 + stemLen + 18 };
+    const g = getAnatomicShoulderGeomMm(item);
+    const stemRotate = { x: g.stemAxisX, y: g.by + g.stemLen + 18 };
     if (item.type === 'shoulder_hemi') {
       return { stemRotate, secMove: null, secRotate: null, screws: [] };
     }
-    const gx = headR * 0.94 + secDx;
-    const gy = -headR * 0.22 + secDy;
-    const rArm = headR * 0.85 + 9;
+    const gx = g.glenoidBaseX + secDx;
+    const gy = g.glenoidBaseY + secDy;
+    const rArm = g.baseR * 0.85 + 9;
     return {
       stemRotate,
       secMove: { x: gx, y: gy },
@@ -206,11 +238,16 @@ export function getKneeShoulderHandlesLocalMm(item) {
   }
 
   // shoulder_rsa
-  const sx = -headR - 4;
-  const stemRotate = { x: sx, y: headR * 1.1 + stemLen + 18 };
+  const glenoR = Number(item.headMm || 38) / 2;
+  const tiltRad = ((180 - Number(item.neckShaftDeg || 145)) * Math.PI) / 180;
+  const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0);
+  const sx = -(glenoR + 8) * Math.cos(tiltRad) - 2;
+  const botY = (glenoR + 8.5) * Math.sin(tiltRad) + glenoR * 0.78 * Math.cos(tiltRad);
+  const stemRotate = { x: sx, y: botY + stemLen + 18 };
+
   const cx = secDx;
   const cy = secDy;
-  const rArm = headR + 10;
+  const rArm = glenoR + 10;
   const secRotate = { x: cx + Math.sin(secRad) * rArm, y: cy - Math.cos(secRad) * rArm };
   const list = Array.isArray(item.secScrewsList) ? item.secScrewsList : [];
   const bxCenter = cx + Math.cos(secRad) * 4.5;
@@ -251,10 +288,10 @@ export function getKneeShoulderLocalBoundsMm(item) {
   const headR = Number(item.headMm || 44) / 2;
   const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0);
   return {
-    minX: -headR - 34,
-    maxX: headR + 30 + Math.max(0, Number(item.secDx || 0)),
+    minX: -headR - 32,
+    maxX: headR + 34 + Math.max(0, Number(item.secDx || 0)),
     minY: -headR - 14 + Math.min(0, Number(item.secDy || 0)),
-    maxY: headR + stemLen + 22,
+    maxY: headR + stemLen + 24,
     handleLocalPt: handles.stemRotate
   };
 }
@@ -288,19 +325,19 @@ function drawKneeAp(ctx, d, px, item, stroke, fill, lw, flip) {
   const trayH = d.trayMm * px;
   const keelH = d.keelMm * px;
 
-  // Componente femoral AP (cóndilos anatómicos + escudo troclear + cajón intercondíleo)
+  // Componente femoral AP: escudo troclear con ligera elevación lateral + cóndilos + cajón PS
   ctx.beginPath();
   ctx.moveTo(-fw, -8 * px);
-  ctx.bezierCurveTo(-fw * 1.04, -fh * 0.55, -fw * 0.88, -fh * 0.96, -fw * 0.58, -fh);
-  ctx.quadraticCurveTo(0, -fh * 0.92, fw * 0.58, -fh * 0.96);
-  ctx.bezierCurveTo(fw * 0.88, -fh * 0.92, fw * 1.04, -fh * 0.55, fw, -8 * px);
-  ctx.quadraticCurveTo(fw * 0.92, 1 * px, fw * 0.55, 0);
+  ctx.bezierCurveTo(-fw * 1.04, -fh * 0.52, -fw * 0.88, -fh * 0.98, -fw * 0.56, -fh * 1.04);
+  ctx.quadraticCurveTo(0, -fh * 0.88, fw * 0.54, -fh * 0.94);
+  ctx.bezierCurveTo(fw * 0.86, -fh * 0.88, fw * 1.04, -fh * 0.5, fw, -8 * px);
+  ctx.quadraticCurveTo(fw * 0.9, 1.5 * px, fw * 0.56, 0);
   ctx.lineTo(fw * 0.22, 0);
   ctx.lineTo(fw * 0.17, -14 * px);
   ctx.quadraticCurveTo(0, -16 * px, -fw * 0.17, -14 * px);
   ctx.lineTo(-fw * 0.22, 0);
-  ctx.lineTo(-fw * 0.55, 0);
-  ctx.quadraticCurveTo(-fw * 0.92, 1 * px, -fw, -8 * px);
+  ctx.lineTo(-fw * 0.56, 0);
+  ctx.quadraticCurveTo(-fw * 0.9, 1.5 * px, -fw, -8 * px);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -308,13 +345,14 @@ function drawKneeAp(ctx, d, px, item, stroke, fill, lw, flip) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Pivotes femorales distales internos (detalle anatómico punteado)
+  // Cajón intercondíleo interno y pivotes distales
   ctx.save();
-  ctx.strokeStyle = hexToRgba(stroke, 0.7);
+  ctx.strokeStyle = hexToRgba(stroke, 0.72);
   ctx.lineWidth = 1.2;
   ctx.setLineDash([3, 2]);
-  [-0.52, 0.52].forEach((f) => {
-    ctx.strokeRect(fw * f - 2.2 * px, -20 * px, 4.4 * px, 13 * px);
+  ctx.strokeRect(-fw * 0.17, -26 * px, fw * 0.34, 12 * px);
+  [-0.54, 0.54].forEach((f) => {
+    ctx.strokeRect(fw * f - 2.1 * px, -19 * px, 4.2 * px, 12 * px);
   });
   ctx.restore();
 
@@ -324,7 +362,7 @@ function drawKneeAp(ctx, d, px, item, stroke, fill, lw, flip) {
     ctx.strokeRect(-sw, -fh - 54 * px, sw * 2, 54 * px);
   }
 
-  // Componente tibial independiente (Polietileno con espina + Bandeja + Quilla delta)
+  // Componente tibial independiente (Polietileno con espina PS + Bandeja + Quilla delta)
   ctx.save();
   ctx.translate(d.secDx * px, (d.polyMm + d.secDy) * px);
   ctx.rotate((d.secAngleDeg * Math.PI) / 180);
@@ -332,12 +370,12 @@ function drawKneeAp(ctx, d, px, item, stroke, fill, lw, flip) {
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(-tw * 0.94, 0);
-  ctx.lineTo(-tw * 0.94, -polyH * 0.95);
-  ctx.quadraticCurveTo(-tw * 0.5, -polyH * 0.72, -tw * 0.14, -polyH);
+  ctx.lineTo(-tw * 0.94, -polyH * 0.96);
+  ctx.quadraticCurveTo(-tw * 0.52, -polyH * 0.72, -tw * 0.15, -polyH);
   ctx.lineTo(-tw * 0.1, -polyH - 7 * px);
   ctx.lineTo(tw * 0.1, -polyH - 7 * px);
-  ctx.lineTo(tw * 0.14, -polyH);
-  ctx.quadraticCurveTo(tw * 0.5, -polyH * 0.72, tw * 0.94, -polyH * 0.95);
+  ctx.lineTo(tw * 0.15, -polyH);
+  ctx.quadraticCurveTo(tw * 0.52, -polyH * 0.72, tw * 0.94, -polyH * 0.96);
   ctx.lineTo(tw * 0.94, 0);
   ctx.closePath();
   ctx.fillStyle = 'rgba(203, 213, 225, 0.18)';
@@ -418,14 +456,13 @@ function drawKneeLat(ctx, d, px, item, stroke, fill, lw, flip) {
   const keelH = d.keelMm * px;
   const totalSlopeRad = ((d.slopeDeg + d.secAngleDeg) * Math.PI) / 180;
 
-  // Componente femoral Lateral: curva J externa + 5 planos internos de resección + pivote
+  // Componente femoral Lateral: escudo anterior + curva J distal/posterior + 5 planos internos
   ctx.beginPath();
-  ctx.moveTo(-halfAp * 0.9, -fh);
-  ctx.bezierCurveTo(-halfAp * 1.06, -fh * 0.45, -halfAp * 0.92, -6 * px, -halfAp * 0.52, -1 * px);
-  ctx.bezierCurveTo(0, 2 * px, halfAp * 0.65, 2 * px, halfAp * 0.96, -12 * px);
-  ctx.bezierCurveTo(halfAp * 1.1, -24 * px, halfAp * 1.02, -fh * 0.64, halfAp * 0.72, -fh * 0.68);
+  ctx.moveTo(-halfAp * 0.88, -fh);
+  ctx.bezierCurveTo(-halfAp * 1.06, -fh * 0.44, -halfAp * 0.92, -5 * px, -halfAp * 0.5, -0.5 * px);
+  ctx.bezierCurveTo(0, 2 * px, halfAp * 0.66, 2 * px, halfAp * 0.98, -11 * px);
+  ctx.bezierCurveTo(halfAp * 1.12, -25 * px, halfAp * 1.04, -fh * 0.64, halfAp * 0.72, -fh * 0.68);
   ctx.lineTo(halfAp * 0.56, -fh * 0.62);
-  // 5 planos internos: posterior -> chaflán post -> distal -> chaflán ant -> anterior
   ctx.lineTo(halfAp * 0.56, -16 * px);
   ctx.lineTo(halfAp * 0.3, -8.5 * px);
   ctx.lineTo(-halfAp * 0.34, -8.5 * px);
@@ -438,13 +475,13 @@ function drawKneeLat(ctx, d, px, item, stroke, fill, lw, flip) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Pivote femoral distal interno
+  // Pivote femoral distal y cajón PS punteado
   ctx.beginPath();
   ctx.rect(-3 * px, -21 * px, 6 * px, 12.5 * px);
   ctx.fill();
   ctx.stroke();
 
-  // Componente tibial Lateral (Polietileno cóncavo + Bandeja + Quilla inclinada)
+  // Componente tibial Lateral (Polietileno cóncavo + Bandeja + Quilla)
   ctx.save();
   ctx.translate(d.secDx * px, (d.polyMm + d.secDy) * px);
   ctx.rotate(totalSlopeRad);
@@ -453,7 +490,7 @@ function drawKneeLat(ctx, d, px, item, stroke, fill, lw, flip) {
   ctx.beginPath();
   ctx.moveTo(-tibHalf * 0.94, 0);
   ctx.lineTo(-tibHalf * 0.94, -polyH * 1.05);
-  ctx.quadraticCurveTo(0, -polyH * 0.68, tibHalf * 0.94, -polyH * 0.98);
+  ctx.quadraticCurveTo(0, -polyH * 0.66, tibHalf * 0.94, -polyH * 0.98);
   ctx.lineTo(tibHalf * 0.94, 0);
   ctx.closePath();
   ctx.fillStyle = 'rgba(203, 213, 225, 0.18)';
@@ -474,8 +511,8 @@ function drawKneeLat(ctx, d, px, item, stroke, fill, lw, flip) {
 
   const kw = 6 * px;
   ctx.beginPath();
-  ctx.moveTo(-kw * 1.25, trayH);
-  ctx.lineTo(-kw * 0.7, trayH + keelH - 3 * px);
+  ctx.moveTo(-kw * 1.35, trayH);
+  ctx.lineTo(-kw * 0.72, trayH + keelH - 3 * px);
   ctx.quadraticCurveTo(0, trayH + keelH + 2 * px, kw * 0.65, trayH + keelH - 3 * px);
   ctx.lineTo(kw * 1.15, trayH);
   ctx.closePath();
@@ -502,39 +539,33 @@ function drawKneeLat(ctx, d, px, item, stroke, fill, lw, flip) {
 }
 
 /* ============================================================
-   2. HOMBRO (HEMI / TOTAL ANATÓMICA E INVERSA RSA CONTINUAS)
+   2. HOMBRO (HEMI / TOTAL ANATÓMICA E INVERSA RSA REALISTAS)
    ============================================================ */
 function drawShoulderAnatomic(ctx, px, item, stroke, fill, lw, isTotal) {
-  const headR = (Number(item.headMm || 46) / 2) * px;
-  const collarR = headR * 0.86;
-  const cutRad = ((Number(item.neckShaftDeg) || 135) - 90) * (Math.PI / 180);
-  const sinC = Math.sin(cutRad);
-  const cosC = Math.cos(cutRad);
+  const g = getAnatomicShoulderGeomMm(item);
+  const ax = g.ax * px;
+  const ay = g.ay * px;
+  const bx = g.bx * px;
+  const by = g.by * px;
+  const sx = g.stemAxisX * px;
+  const pw = Math.max(6.2, g.stemW * 0.72) * px;
+  const dw = Math.max(3.2, g.stemW * 0.38) * px;
+  const stemLenPx = g.stemLen * px;
+  const yTip = by + stemLenPx;
 
-  // Extremos exactos del plano de resección (superolateral A e inferomedial calcar B)
-  const ax = -collarR * sinC;
-  const ay = -collarR * cosC;
-  const bx = collarR * sinC;
-  const by = collarR * cosC;
-
-  const stemW = Number(item.stemSize || 10) * Number(item.widthScale || 1.0);
-  const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0) * px;
-  const sx = -headR * 0.45;
-  const pw = Math.max(6.5, stemW * 0.72) * px;
-  const dw = Math.max(3.2, stemW * 0.38) * px;
-  const yTip = by + stemLen;
-
-  // 1. Vástago + Metáfisis continua soldada 100% al plano A-B + Aleta lateral
+  // 1. Vástago + Metáfisis continua soldada al collarín A-B + Aleta lateral con orificios
   ctx.beginPath();
   ctx.moveTo(ax, ay);
   ctx.lineTo(bx, by);
-  // Curva del calcar medial hacia la diáfisis
-  ctx.bezierCurveTo(bx - 3 * px, by + 16 * px, sx + pw * 1.1, by + stemLen * 0.25, sx + pw * 0.85, by + stemLen * 0.38);
+  ctx.bezierCurveTo(
+    bx - 2.5 * px, by + 16 * px,
+    sx + pw * 1.12, by + stemLenPx * 0.24,
+    sx + pw * 0.86, by + stemLenPx * 0.36
+  );
   ctx.lineTo(sx + dw, yTip - dw * 1.2);
-  ctx.quadraticCurveTo(sx, yTip + dw * 0.8, sx - dw, yTip - dw * 1.2);
-  ctx.lineTo(sx - pw * 0.9, by + stemLen * 0.35);
-  // Aleta lateral metafisaria (para reinserción de troquíter/tuberosidades)
-  ctx.quadraticCurveTo(sx - pw * 1.38, by + 4 * px, ax - 3.5 * px, ay + 6 * px);
+  ctx.quadraticCurveTo(sx, yTip + dw * 0.85, sx - dw, yTip - dw * 1.2);
+  ctx.lineTo(sx - pw * 0.9, by + stemLenPx * 0.34);
+  ctx.quadraticCurveTo(sx - pw * 1.38, by + 3 * px, ax - 3.6 * px, ay + 5.5 * px);
   ctx.lineTo(ax, ay);
   ctx.closePath();
   ctx.fillStyle = fill;
@@ -543,30 +574,43 @@ function drawShoulderAnatomic(ctx, px, item, stroke, fill, lw, isTotal) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Orificios de sutura en la aleta lateral + textura porosa proximal
+  // Orificios de reinserción de tuberosidades + recubrimiento poroso proximal
   ctx.save();
   ctx.fillStyle = 'rgba(9, 13, 20, 0.82)';
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 1.1;
   [0.25, 0.55].forEach((t) => {
-    const hx = ax - 1.2 * px - t * 2.2 * px;
-    const hy = ay + 10 * px + t * 14 * px;
+    const hx = ax - 1.4 * px - t * 2.0 * px;
+    const hy = ay + 9.5 * px + t * 13 * px;
     ctx.beginPath();
-    ctx.arc(hx, hy, 1.5 * px, 0, Math.PI * 2);
+    ctx.arc(hx, hy, 1.45 * px, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   });
 
-  // Cono Morse interno (acoplamiento cabeza-vástago)
-  ctx.rotate(-cutRad);
+  // Textura porosa metafisaria
+  ctx.strokeStyle = hexToRgba(stroke, 0.42);
+  ctx.lineWidth = 1;
+  for (let y = by + 6 * px; y < by + stemLenPx * 0.32; y += Math.max(4, 3.6 * px)) {
+    ctx.beginPath();
+    ctx.moveTo(sx - pw * 0.55, y);
+    ctx.lineTo(sx + pw * 0.5, y + 2.5);
+    ctx.stroke();
+  }
+
+  // 2. Casquete esférico humeral anatómico real (arco circular verdadero de radio sphereR)
+  ctx.rotate(-g.cutRad);
+  const sphereRPx = g.sphereR * px;
+  const sphereBackPx = g.sphereBack * px;
+
+  // Cono Morse interno
   ctx.strokeStyle = hexToRgba(stroke, 0.65);
   ctx.setLineDash([3, 2]);
-  ctx.strokeRect(-9 * px, -4.5 * px, 9 * px, 9 * px);
+  ctx.strokeRect(-8.5 * px, -4.4 * px, 8.5 * px, 8.8 * px);
   ctx.setLineDash([]);
 
-  // 2. Calota humeral anatómica (espesor real ~0.78 R asentada exactamente sobre x'=0)
   ctx.beginPath();
-  ctx.ellipse(0, 0, headR * 0.78, headR, 0, -Math.PI / 2, Math.PI / 2);
+  ctx.arc(-sphereBackPx, 0, sphereRPx, -g.theta, g.theta);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -577,8 +621,8 @@ function drawShoulderAnatomic(ctx, px, item, stroke, fill, lw, isTotal) {
   // Línea guía de osteotomía del cuello anatómico
   if (item.showGuides) {
     ctx.beginPath();
-    ctx.moveTo(0, -headR * 1.32);
-    ctx.lineTo(0, headR * 1.32);
+    ctx.moveTo(0, -g.baseR * 1.3 * px);
+    ctx.lineTo(0, g.baseR * 1.3 * px);
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = 1.4;
     ctx.setLineDash([5, 4]);
@@ -587,24 +631,42 @@ function drawShoulderAnatomic(ctx, px, item, stroke, fill, lw, isTotal) {
   }
   ctx.restore();
 
-  // 3. Componente glenoideo anatómico (solo Prótesis Total)
+  // Cruz del Centro de Rotación (COR) esférico real
+  if (item.showGuides) {
+    ctx.save();
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(g.corX * px - 5, g.corY * px);
+    ctx.lineTo(g.corX * px + 5, g.corY * px);
+    ctx.moveTo(g.corX * px, g.corY * px - 5);
+    ctx.lineTo(g.corX * px, g.corY * px + 5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. Componente glenoideo anatómico concéntrico (solo Prótesis Total)
   if (isTotal) {
-    const gx = (Number(item.headMm || 46) / 2 * 0.94 + Number(item.secDx || 0)) * px;
-    const gy = (-Number(item.headMm || 46) / 2 * 0.22 + Number(item.secDy || 0)) * px;
+    const gx = (g.glenoidBaseX + Number(item.secDx || 0)) * px;
+    const gy = (g.glenoidBaseY + Number(item.secDy || 0)) * px;
+    const gh = g.baseR * 0.78 * px;
+    const gw = 5.5 * px;
+    const dishDepth = 3.2 * px;
+
     ctx.save();
     ctx.translate(gx, gy);
     ctx.rotate(((Number(item.secAngleDeg) || 0) * Math.PI) / 180);
-    const gh = headR * 0.82;
-    const gw = 5.5 * px;
+
+    // Glenoide de polietileno con superficie cóncava (discordancia radial) y quilla posterior
     ctx.beginPath();
-    ctx.moveTo(0, -gh);
-    ctx.quadraticCurveTo(3.5 * px, 0, 0, gh);
-    ctx.lineTo(gw, gh * 0.88);
-    ctx.lineTo(gw, 3.8 * px);
-    ctx.lineTo(gw + 14 * px, 2.6 * px);
-    ctx.lineTo(gw + 14 * px, -2.6 * px);
-    ctx.lineTo(gw, -3.8 * px);
-    ctx.lineTo(gw, -gh * 0.88);
+    ctx.moveTo(-dishDepth, -gh);
+    ctx.quadraticCurveTo(dishDepth * 0.85, 0, -dishDepth, gh);
+    ctx.lineTo(gw * 0.72, gh * 0.9);
+    ctx.quadraticCurveTo(gw, gh * 0.55, gw, 3.6 * px);
+    ctx.lineTo(gw + 13.5 * px, 2.5 * px);
+    ctx.lineTo(gw + 13.5 * px, -2.5 * px);
+    ctx.lineTo(gw, -3.6 * px);
+    ctx.quadraticCurveTo(gw, -gh * 0.55, gw * 0.72, -gh * 0.9);
     ctx.closePath();
     ctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
     ctx.fill();
@@ -612,12 +674,12 @@ function drawShoulderAnatomic(ctx, px, item, stroke, fill, lw, isTotal) {
     ctx.lineWidth = 1.7;
     ctx.stroke();
 
-    // Marcador radiopaco en la quilla glenoidea
+    // Marcador radiopaco en la quilla
     ctx.beginPath();
     ctx.moveTo(gw + 2 * px, 0);
-    ctx.lineTo(gw + 12 * px, 0);
+    ctx.lineTo(gw + 11.5 * px, 0);
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
   }
@@ -632,34 +694,49 @@ function drawShoulderReverse(ctx, handles, px, item, stroke, fill, lw, flip, isS
 
   const stemW = Number(item.stemSize || 10) * Number(item.widthScale || 1.0);
   const stemLen = Number(item.stemLengthMm || 115) * Number(item.lengthScale || 1.0) * px;
-  const sx = -glenoR - 4 * px;
-  const pw = Math.max(6.5, stemW * 0.72) * px;
+  const pw = Math.max(6.4, stemW * 0.72) * px;
   const dw = Math.max(3.2, stemW * 0.38) * px;
 
-  // Puntos exactos de la base posterior de la bandeja epifisaria (conectados al vástago sin hueco)
   const trayBack = glenoR + 8.5 * px;
   const trayHalf = glenoR * 0.78;
   const topX = -trayBack * cosT - trayHalf * sinT;
   const topY = trayBack * sinT - trayHalf * cosT;
   const botX = -trayBack * cosT + trayHalf * sinT;
   const botY = trayBack * sinT + trayHalf * cosT;
+  const sx = -trayBack * cosT - 2 * px;
   const yTip = botY + stemLen;
 
-  // 1. Vástago humeral + Metáfisis soldados directamente a la bandeja epifisaria
+  // 1. Vástago humeral + Metáfisis continua soldada a la bandeja epifisaria
   ctx.beginPath();
   ctx.moveTo(topX, topY);
   ctx.lineTo(botX, botY);
-  ctx.bezierCurveTo(botX - 2 * px, botY + 14 * px, sx + pw * 1.05, botY + stemLen * 0.22, sx + pw * 0.85, botY + stemLen * 0.35);
+  ctx.bezierCurveTo(
+    botX - 2 * px, botY + 14 * px,
+    sx + pw * 1.05, botY + stemLen * 0.22,
+    sx + pw * 0.85, botY + stemLen * 0.35
+  );
   ctx.lineTo(sx + dw, yTip - dw * 1.2);
-  ctx.quadraticCurveTo(sx, yTip + dw * 0.8, sx - dw, yTip - dw * 1.2);
+  ctx.quadraticCurveTo(sx, yTip + dw * 0.85, sx - dw, yTip - dw * 1.2);
   ctx.lineTo(sx - pw * 0.9, botY + stemLen * 0.32);
-  ctx.quadraticCurveTo(sx - pw * 1.25, topY + 20 * px, topX, topY);
+  ctx.quadraticCurveTo(sx - pw * 1.28, topY + 20 * px, topX, topY);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.strokeStyle = stroke;
   ctx.lineWidth = lw;
   ctx.stroke();
+
+  // Recubrimiento poroso metafisario
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(stroke, 0.42);
+  ctx.lineWidth = 1;
+  for (let y = botY + 6 * px; y < botY + stemLen * 0.3; y += Math.max(4, 3.6 * px)) {
+    ctx.beginPath();
+    ctx.moveTo(sx - pw * 0.55, y);
+    ctx.lineTo(sx + pw * 0.5, y + 2.5);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // 2. Bandeja epifisaria metálica + Inserto de polietileno cóncavo
   ctx.save();
@@ -685,7 +762,7 @@ function drawShoulderReverse(ctx, handles, px, item, stroke, fill, lw, flip, isS
   ctx.stroke();
   ctx.restore();
 
-  // 3. Glenosfera + Metaglena + Poste central ranurado (independientes)
+  // 3. Glenosfera + Metaglena + Tornillo central compresivo Ø6.5 mm (independientes)
   const cx = Number(item.secDx || 0) * px;
   const cy = Number(item.secDy || 0) * px;
   ctx.save();
@@ -701,24 +778,41 @@ function drawShoulderReverse(ctx, handles, px, item, stroke, fill, lw, flip, isS
   ctx.lineWidth = lw;
   ctx.stroke();
 
+  // Metaglena (baseplate)
   const bpW = 4.5 * px;
-  const bpH = glenoR * 0.74;
+  const bpH = glenoR * 0.72;
   ctx.fillRect(0, -bpH, bpW, bpH * 2);
   ctx.strokeRect(0, -bpH, bpW, bpH * 2);
 
-  // Poste central glenoideo con ranuras de anclaje
-  ctx.fillRect(bpW, -3.2 * px, 16 * px, 6.4 * px);
-  ctx.strokeRect(bpW, -3.2 * px, 16 * px, 6.4 * px);
-  ctx.beginPath();
-  [6, 10, 14].forEach((dx) => {
-    ctx.moveTo(bpW + dx * px, -3.2 * px);
-    ctx.lineTo(bpW + dx * px, 3.2 * px);
+  // Tornillo compresivo central real Ø6.5 × 26 mm
+  drawSurgicalScrew(ctx, bpW * 0.45, 0, bpW + 25 * px, 0, 6.2 * px, {
+    stroke,
+    fill: hexToRgba(stroke, 0.3),
+    lineWidth: lw
   });
-  ctx.lineWidth = 1;
-  ctx.stroke();
+
+  if (item.showGuides) {
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(5, 0);
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 5);
+    ctx.stroke();
+
+    // Límite inferior anti-scapular notching
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(-glenoR * 0.9, glenoR);
+    ctx.lineTo(glenoR * 1.1, glenoR);
+    ctx.stroke();
+  }
   ctx.restore();
 
-  // 4. Tornillos quirúrgicos reales con rosca (Ø4.5 mm) en la metaglena
+  // 4. Tornillos periféricos orientables Ø4.5 mm en la metaglena
   handles.screws.forEach((sc) => {
     const x1 = sc.baseX * px;
     const y1 = sc.baseY * px;
