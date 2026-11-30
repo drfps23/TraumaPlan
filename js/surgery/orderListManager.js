@@ -1,8 +1,8 @@
 /**
  * TraumaPlan — Generador de Solicitud a Casa Comercial (orderListManager.js)
- * Traduce implantes de osteosíntesis y prótesis de Artroplastia Pro a sets completos,
- * biomaterial, insumos complementarios (injerto óseo, PMMA, cerclajes), Plan A y Plan B,
- * listos para copiar, enviar por WhatsApp o imprimir en PDF.
+ * Traduce implantes de osteosíntesis (clásicos y avanzados) y prótesis de
+ * Artroplastia Pro a sets completos, biomaterial, insumos complementarios,
+ * Plan A y Plan B, listos para copiar, enviar por WhatsApp o imprimir en PDF.
  */
 
 import { mapProsthesisToCommercialSet } from '../arthroplasty/arthroplastyPanel.js';
@@ -13,12 +13,16 @@ const PLAN_B_CATALOG = [
     'Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos',
     'Set completo Placa Condilar / LISS (fémur distal / tibia proximal)',
     'Set completo Placa Húmero Proximal (PHILOS)',
+    'Set completo Placa Helicoidal de Húmero (MIPO 90° Der./Izq.) + tornillos 3.5 mm',
+    'Set completo Placas Condilares de Húmero Distal (Medial + Dorsolateral 3.5/2.7 mm)',
+    'Set completo Placas de Reconstrucción Maleables 3.5 mm + grifas de moldeo',
     'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
     'Set completo Placa Volar Radio Distal (DVR ángulo variable)',
-    'Set de Banda de Tensión (agujas K 1.6/2.0 mm + alambre 1.2 mm + tornillos)',
+    'Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)',
     'Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas'
   ]},
   { group: 'Trauma · Clavos y Fijación Externa', items: [
+    'Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos)',
     'Set completo Clavo Endomedular de Fémur (todos los Ø y longitudes)',
     'Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)',
     'Set completo Clavo Cefalomedular corto y largo (Der./Izq.)',
@@ -52,11 +56,35 @@ function escHtml(str) {
 
 function mapTraumaImplantToSet(imp) {
   if (!imp || !imp.type) return null;
-  const sys = imp.systemMm ? `${imp.systemMm} mm` : '';
+  const sysVal = imp.systemMm || imp.system;
+  const sys = sysVal ? `${sysVal} mm` : '';
+  const side = imp.flipped === -1 ? 'Izq.' : 'Der.';
   const holes = imp.holes ? `${imp.holes} orificios` : '';
-  const len = imp.lengthMm ? `~${Math.round(imp.lengthMm)} mm` : '';
+  const effLen = imp.lengthMm ? Math.round(imp.lengthMm * (imp.lengthScale || 1)) : 0;
+  const len = effLen ? `~${effLen} mm` : '';
   const dia = imp.diameterMm ? `Ø${imp.diameterMm} mm` : '';
-  const det = [sys, holes, dia, len].filter(Boolean).join(' · ');
+
+  if (imp.type === 'tension_band') {
+    const variant = imp.variant || (imp.obenqueMode === 'screw' ? 'olecranon_screw' : 'patella_k');
+    if (variant === 'olecranon_screw') {
+      return {
+        key: 'tr_tension_band_olec_screw',
+        setName: 'Set Banda de Tensión Olécranon: Tornillo Esponjoso Rosca Parcial Ø6.5 mm + arandela + alambre cerclaje 1.2 mm',
+        system: 'Obenque Olécranon (1 tornillo intramedular + banda en 8)',
+        detail: len ? `Ref. orientativa: tornillo Ø${imp.screwDiaMm || 6.5} × ${len}` : ''
+      };
+    }
+    const loc = variant === 'olecranon_k' ? 'Olécranon' : 'Rótula';
+    const widthTxt = variant === 'patella_k' && imp.widthMm ? ` · ancho ~${Math.round(imp.widthMm)} mm` : '';
+    return {
+      key: `tr_tension_band_${variant}`,
+      setName: `Set Banda de Tensión (${loc}): 2 Agujas de Kirschner 1.6/2.0 mm + alambre cerclaje 1.0–1.2 mm + pinza tensora`,
+      system: `Obenque ${loc} (2 Agujas K + cerclaje en 8)`,
+      detail: `Ref. orientativa: ${len || 'estándar'}${widthTxt}`
+    };
+  }
+
+  const det = [side, sys, holes, dia, len].filter(Boolean).join(' · ');
 
   const map = {
     lcp_straight: ['Set completo Placas Rectas Bloqueadas (LCP) — todas las longitudes y tornillos', sys || 'LCP'],
@@ -68,10 +96,14 @@ function mapTraumaImplantToSet(imp) {
     lcp_l: ['Set completo Placas Bloqueadas en L (LCP-L) + tornillos bloqueados/corticales', sys || 'LCP-L'],
     plate_philos: ['Set completo Placa Húmero Proximal (PHILOS) + tornillos bloqueados y calcar', 'PHILOS'],
     plate_liss: ['Set completo Placa Condilar Bloqueada (LISS) — Der./Izq. y todas las longitudes', 'Condilar / LISS'],
-    tension_band: ['Set Banda de Tensión (Obenque): Agujas K (1.6/2.0 mm), tornillos 4.0/4.5 mm y alambre 1.0–1.2 mm', 'Obenque'],
+    plate_humeral_helical: ['Set completo Placa Helicoidal de Húmero MIPO (90°, Der./Izq.) + tornillos bloqueados/corticales 3.5 mm', 'Helicoidal Húmero'],
+    plate_humerus_distal_medial: ['Set completo Placa Condilar Medial de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Húmero Distal Medial'],
+    plate_humerus_distal_lateral: ['Set completo Placa Condilar Dorsolateral de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Húmero Distal Lateral'],
+    plate_recon_malleable: ['Set completo Placas de Reconstrucción Maleables 3.5 mm (todas las longitudes) + grifas/pinzas de moldeo', 'Reconstrucción 3.5 mm'],
     screw_cortical: ['Caja de Tornillos Corticales (todas las longitudes + brocas y machuelos)', dia || 'Corticales'],
     screw_cancellous_partial: ['Caja de Tornillos Esponjosos Rosca Parcial (canulados/macizos + arandelas)', dia || 'Esponjosos'],
     screw_cancellous_full: ['Caja de Tornillos Esponjosos Rosca Completa (todas las longitudes + arandelas)', dia || 'Esponjosos'],
+    nail_humerus: ['Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos proximales/distales)', 'Clavo Húmero'],
     nail_tibia: ['Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes + bloqueos + fresas)', 'Clavo Tibia'],
     nail_femur_std: ['Set completo Clavo Endomedular Femoral Estándar (todos los Ø y longitudes + fresas)', 'Clavo Fémur'],
     nail_cephalomedullary: ['Set completo Clavo Cefalomedular corto y largo (Der./Izq. + tornillos cefálicos)', 'Cefalomedular'],
@@ -334,6 +366,12 @@ export class OrderListManager {
     if (hasCemented) {
       this.selectedExtras.add('pmma');
       const cb = this.overlay.querySelector('input[data-extra-id="pmma"]');
+      if (cb) cb.checked = true;
+    }
+    const hasTension = (ctx.implants || []).some((i) => i.type === 'tension_band');
+    if (hasTension) {
+      this.selectedExtras.add('cerclage');
+      const cb = this.overlay.querySelector('input[data-extra-id="cerclage"]');
       if (cb) cb.checked = true;
     }
     this._renderPlanBChips();
