@@ -1,7 +1,7 @@
 /**
  * TraumaPlan — Controlador Principal Modular (app.js)
- * Orquesta los 7 módulos anatómicos, trauma quirúrgico, Artroplastia Pro
- * (Cadera, Rodilla y Hombro), DICOM local, Visor Dual AP/Lateral y exportación.
+ * Orquesta los 7 módulos anatómicos, trauma quirúrgico (clásico y avanzado),
+ * Artroplastia Pro (Cadera, Rodilla y Hombro), DICOM local, Visor Dual y exportación.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -36,7 +36,7 @@ import { annotationTools } from './surgery/annotationTools.js';
 import { OrderListManager } from './surgery/orderListManager.js';
 import { coraTools } from './surgery/coraEngine.js';
 import { FragmentManager, FRAGMENT_CUT_TOOL } from './surgery/fragmentEngine.js';
-import { ImplantManager } from './surgery/implantEngine.js';
+import { ImplantManager, mountAdvancedTraumaButtons } from './surgery/implantEngine.js';
 import {
   findLatestCoraMeasurement,
   simulateOsteotomyFromCora
@@ -357,6 +357,28 @@ const arthroplastyManager = new ArthroplastyManager(dom.canvasStage, {
   onStatus: (msg) => setPrompt(msg)
 });
 
+function insertTraumaImplant(type) {
+  if (!engine.hasImage()) {
+    dockMenu.close();
+    setPrompt('Cargue primero una radiografía local para insertar plantillas de osteosíntesis.');
+    return;
+  }
+  deactivatePacsMode();
+  deactivateCurrentTool();
+  calibration.cancel();
+  dom.startCalibBtn.classList.remove('active');
+  fragmentManager.cancelCutting();
+  state.pendingReduceImplantId = null;
+  dom.cutFragmentBtn?.classList.remove('active');
+  fragmentManager.deselect();
+  arthroplastyManager.deselect();
+  pointEditor.clear();
+  contextMenu.close();
+  dockMenu.close();
+  implantManager.addImplant(type, engine, calibration);
+  historyManager.commit();
+}
+
 arthroplastyPanel = mountArthroplastyPanel(dom.surgicalToolsList, {
   onAddProsthesis: (type) => {
     if (!engine.hasImage()) {
@@ -383,6 +405,9 @@ arthroplastyPanel = mountArthroplastyPanel(dom.surgicalToolsList, {
     if (added) historyManager.commit();
   }
 });
+
+// Inyectar los nuevos implantes de Húmero y Reconstrucción Maleable en Cirugía
+mountAdvancedTraumaButtons(dom.surgicalToolsList, (type) => insertTraumaImplant(type));
 
 const engine = new CanvasEngine(dom.canvas, dom.canvasStage, {
   onImageLoaded: (_img, fileName) => studySession.handleEngineImageLoaded(fileName),
@@ -1597,26 +1622,7 @@ function bindUIEvents() {
   dom.reduceToImplantBtn?.addEventListener('click', () => triggerReduceToImplant(null));
 
   dom.addImplantBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (!engine.hasImage()) {
-        dockMenu.close();
-        setPrompt('Cargue primero una radiografía local para insertar plantillas de osteosíntesis.');
-        return;
-      }
-      deactivatePacsMode();
-      deactivateCurrentTool();
-      calibration.cancel();
-      dom.startCalibBtn.classList.remove('active');
-      fragmentManager.cancelCutting();
-      state.pendingReduceImplantId = null;
-      dom.cutFragmentBtn?.classList.remove('active');
-      fragmentManager.deselect();
-      arthroplastyManager.deselect();
-      contextMenu.close();
-      dockMenu.close();
-      implantManager.addImplant(btn.dataset.addImplant, engine, calibration);
-      historyManager.commit();
-    });
+    btn.addEventListener('click', () => insertTraumaImplant(btn.dataset.addImplant));
   });
 
   dom.clearSurgeryBtn?.addEventListener('click', () => {
