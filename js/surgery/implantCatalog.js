@@ -1,11 +1,11 @@
 /**
  * TraumaPlan — Catálogo Paramétrico de Osteosíntesis (Frente y Perfil)
- * Incluye placas (LCP, T, L, DVR Radio Distal, PHILOS, Condilar/LISS),
- * especiales (Clavícula en S, Placa Gancho, DHS 135°, Banda de Tensión/Obenque),
- * tornillos (cortical y esponjoso rosca parcial/completa), clavos (tibia, fémur estándar
- * tipo Expert LFN, cefalomedular 1 o 2 tornillos) y fijador externo monolateral.
+ * Placas (LCP, T, L, DVR, PHILOS, LISS), especiales (Clavícula, Gancho, DHS),
+ * tornillos roscados reales (cortical/esponjoso), clavos y fijador externo
+ * con soporte completo de color libre y roscas quirúrgicas en escala mm.
  */
 
+import { hexToRgba } from '../arthroplasty/prosthesisPrimitives.js';
 import {
   PLATE_SYSTEM_SPECS,
   getPlateSystemSpec,
@@ -41,6 +41,116 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + rad);
   ctx.quadraticCurveTo(x, y, x + rad, y);
   ctx.closePath();
+}
+
+/**
+ * Dibuja un tornillo quirúrgico real en espacio milimétrico local (0,0 -> +lengthMm, 0).
+ * Soporta rosca cortical, esponjosa (parcial/completa), tornillo cefálico y pin de Schanz.
+ */
+function drawThreadedScrewMm(ctx, lengthMm, diaMm, strokeMm, opts = {}) {
+  const len = Math.max(4, Number(lengthMm) || 24);
+  const d = Math.max(1.5, Number(diaMm) || 3.5);
+  const isCancellous = Boolean(opts.isCancellous);
+  const isPartial = Boolean(opts.isPartial);
+  const isSchanz = Boolean(opts.isSchanz);
+  const isSel = Boolean(opts.isSel);
+  const isHov = Boolean(opts.isHov);
+
+  const stroke = isSel ? '#ffffff' : opts.stroke || '#fbbf24';
+  const fill = isSel ? 'rgba(255, 255, 255, 0.36)' : hexToRgba(stroke, 0.28);
+  const lw = strokeMm * (isSel || isHov ? 1.45 : 1.1);
+
+  const rOut = Math.max(d * (isCancellous ? 0.56 : 0.5), strokeMm * 1.45);
+  const rCore = rOut * (isCancellous ? 0.54 : 0.68);
+  const rHead = rOut * (isCancellous ? 1.55 : 1.62);
+  const headLen = isSchanz ? 0 : Math.min(len * 0.16, Math.max(d * 0.72, 2.2));
+  const tipLen = Math.min(len * 0.16, Math.max(d * 0.85, 2.4));
+  const bodyEnd = Math.max(headLen + 1.5, len - tipLen);
+
+  const pitch = isCancellous
+    ? Math.max(1.7, d * 0.44, strokeMm * 2.2)
+    : Math.max(1.15, d * 0.35, strokeMm * 1.8);
+
+  const partialLen = Math.min(isCancellous ? 32 : 28, (bodyEnd - headLen) * 0.42);
+  const threadStart = isPartial
+    ? Math.max(headLen + 1.5, bodyEnd - partialLen)
+    : headLen + Math.max(0.8, pitch * 0.55);
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // 1. Cabeza anatómica de bajo perfil con ranura hexagonal (excepto pines de Schanz)
+  if (!isSchanz) {
+    ctx.beginPath();
+    ctx.moveTo(0, -rHead);
+    ctx.quadraticCurveTo(-headLen * 0.48, 0, 0, rHead);
+    ctx.lineTo(headLen, rCore);
+    ctx.lineTo(headLen, -rCore);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+
+    // Ranura hexagonal interna
+    ctx.beginPath();
+    ctx.moveTo(-headLen * 0.2, -rCore * 0.55);
+    ctx.lineTo(headLen * 0.48, -rCore * 0.55);
+    ctx.moveTo(-headLen * 0.2, rCore * 0.55);
+    ctx.lineTo(headLen * 0.48, rCore * 0.55);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(strokeMm * 0.65, lw * 0.55);
+    ctx.stroke();
+  }
+
+  // 2. Silueta continua del vástago con dientes de rosca y punta cónica autorroscante
+  ctx.beginPath();
+  ctx.moveTo(headLen, -rCore);
+  if (threadStart > headLen) {
+    ctx.lineTo(threadStart, -rCore);
+  }
+
+  let x = threadStart;
+  while (x + pitch <= bodyEnd) {
+    ctx.lineTo(x + pitch * 0.34, -rOut);
+    ctx.lineTo(x + pitch * 0.82, -rCore);
+    x += pitch;
+  }
+
+  ctx.lineTo(bodyEnd, -rCore * 0.9);
+  ctx.lineTo(len, 0);
+  ctx.lineTo(bodyEnd, rCore * 0.9);
+
+  while (x - pitch >= threadStart - 0.05) {
+    const prev = x - pitch;
+    ctx.lineTo(prev + pitch * 0.82, rCore);
+    ctx.lineTo(prev + pitch * 0.34, rOut);
+    x = prev;
+  }
+
+  ctx.lineTo(threadStart, rCore);
+  ctx.lineTo(headLen, rCore);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+
+  // 3. Líneas helicoidales transversales sobre el segmento roscado
+  ctx.beginPath();
+  for (let tx = threadStart + pitch * 0.34; tx < bodyEnd - pitch * 0.25; tx += pitch) {
+    ctx.moveTo(tx, -rOut * 0.92);
+    ctx.lineTo(tx + pitch * 0.42, rOut * 0.92);
+  }
+  ctx.strokeStyle = stroke;
+  ctx.globalAlpha *= 0.68;
+  ctx.lineWidth = Math.max(strokeMm * 0.55, lw * 0.52);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 /* ============================================================
@@ -116,12 +226,11 @@ export function getImplantDimensionsMm(imp) {
     const headWidthMm = spec.widthMm * (imp.type === 'lcp_t' ? 2.45 : 2.15);
     const headHeightMm = spec.widthMm * 1.15;
     const shaftLenMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-    const lengthMm = headHeightMm + shaftLenMm;
     return {
       widthMm: isProfile ? Math.max(spec.thicknessMm * 2.6, 8) : headWidthMm,
       shaftWidthMm: spec.widthMm,
       headHeightMm,
-      lengthMm,
+      lengthMm: headHeightMm + shaftLenMm,
       spec
     };
   }
@@ -132,12 +241,11 @@ export function getImplantDimensionsMm(imp) {
     const headHeightMm = 22.0;
     const shaftWidthMm = Math.max(8.5, spec.widthMm);
     const shaftLenMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-    const lengthMm = headHeightMm + shaftLenMm;
     return {
       widthMm: isProfile ? Math.max(spec.thicknessMm * 2.8, 8) : headWidthMm,
       shaftWidthMm,
       headHeightMm,
-      lengthMm,
+      lengthMm: headHeightMm + shaftLenMm,
       spec
     };
   }
@@ -147,12 +255,11 @@ export function getImplantDimensionsMm(imp) {
     const headWidthMm = spec.widthMm * 2.25;
     const headHeightMm = 42;
     const shaftLenMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-    const lengthMm = headHeightMm + shaftLenMm;
     return {
       widthMm: isProfile ? Math.max(spec.thicknessMm * 2.8, 10) : headWidthMm,
       shaftWidthMm: spec.widthMm,
       headHeightMm,
-      lengthMm,
+      lengthMm: headHeightMm + shaftLenMm,
       spec
     };
   }
@@ -162,21 +269,17 @@ export function getImplantDimensionsMm(imp) {
     const headWidthMm = spec.widthMm * 2.35;
     const headHeightMm = 48;
     const shaftLenMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
-    const lengthMm = headHeightMm + shaftLenMm;
     return {
       widthMm: isProfile ? Math.max(spec.thicknessMm * 3.0, 12) : headWidthMm,
       shaftWidthMm: spec.widthMm,
       headHeightMm,
-      lengthMm,
+      lengthMm: headHeightMm + shaftLenMm,
       spec
     };
   }
 
   if (imp.type.startsWith('screw_')) {
-    return {
-      widthMm: imp.diameterMm * 2.0,
-      lengthMm: imp.lengthMm
-    };
+    return { widthMm: imp.diameterMm * 2.0, lengthMm: imp.lengthMm };
   }
 
   if (imp.type === 'nail_cephalomedullary') {
@@ -187,17 +290,11 @@ export function getImplantDimensionsMm(imp) {
   }
 
   if (imp.type === 'nail_tibia' || imp.type === 'nail_femur_std') {
-    return {
-      widthMm: imp.diameterMm * 1.8,
-      lengthMm: imp.lengthMm
-    };
+    return { widthMm: imp.diameterMm * 1.8, lengthMm: imp.lengthMm };
   }
 
   if (imp.type === 'ext_fixator') {
-    return {
-      widthMm: isProfile ? 24 : 78,
-      lengthMm: imp.lengthMm
-    };
+    return { widthMm: isProfile ? 24 : 78, lengthMm: imp.lengthMm };
   }
 
   return { widthMm: 12, lengthMm: 100 };
@@ -214,6 +311,7 @@ function drawPlateProfile(ctx, imp, dims, strokeMm) {
   const halfT = thick / 2;
   const hasFlare = imp.type !== 'lcp_straight';
   const headZone = hasFlare ? (dims.headHeightMm || 26) : 0;
+  const col = imp.color || '#38bdf8';
 
   ctx.beginPath();
   if (hasFlare) {
@@ -231,9 +329,9 @@ function drawPlateProfile(ctx, imp, dims, strokeMm) {
   }
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.fillStyle = hexToRgba(col, 0.32);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -254,11 +352,12 @@ function drawStraightLcpFront(ctx, imp, dims, strokeMm) {
   const { widthMm: w, lengthMm: L, spec } = dims;
   const halfW = w / 2;
   const halfL = L / 2;
+  const col = imp.color || '#38bdf8';
 
   drawRoundedRectPath(ctx, -halfW, -halfL, w, L, halfW * 0.85);
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -269,7 +368,7 @@ function drawStraightLcpFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.38, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = '#e0f2fe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -281,6 +380,7 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
   const halfHeadW = headW / 2;
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
+  const col = imp.color || '#38bdf8';
 
   ctx.beginPath();
   ctx.moveTo(-halfHeadW + 2.5, -halfL);
@@ -296,31 +396,22 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
   ctx.quadraticCurveTo(-halfHeadW, -halfL, -halfHeadW + 2.5, -halfL);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
   const rHole = Math.max(1.3, spec.holeR * 0.85);
-  const distalRow = [
-    [-7.8, -halfL + 4.2],
-    [-2.6, -halfL + 5.2],
-    [2.6, -halfL + 6.4],
-    [7.8, -halfL + 7.8]
-  ];
-  const proxRow = [
-    [-5.6, -halfL + 11.4],
-    [0.0, -halfL + 12.6],
-    [5.6, -halfL + 13.8]
-  ];
+  const distalRow = [[-7.8, -halfL + 4.2], [-2.6, -halfL + 5.2], [2.6, -halfL + 6.4], [7.8, -halfL + 7.8]];
+  const proxRow = [[-5.6, -halfL + 11.4], [0.0, -halfL + 12.6], [5.6, -halfL + 13.8]];
 
   distalRow.forEach(([hx, hy]) => {
     ctx.beginPath();
     ctx.arc(hx, hy, rHole, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.78)';
     ctx.fill();
-    ctx.strokeStyle = '#7dd3fc';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 0.95;
     ctx.stroke();
   });
@@ -342,7 +433,7 @@ function drawDvrFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR * 0.95, spec.holeR * (i === 0 ? 1.85 : 1.25), 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.74)';
     ctx.fill();
-    ctx.strokeStyle = '#e0f2fe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -354,6 +445,7 @@ function drawTPlateFront(ctx, imp, dims, strokeMm) {
   const halfHeadW = headW / 2;
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
+  const col = imp.color || '#22d3ee';
 
   ctx.beginPath();
   ctx.moveTo(-halfHeadW + 2, -halfL);
@@ -368,9 +460,9 @@ function drawTPlateFront(ctx, imp, dims, strokeMm) {
   ctx.lineTo(-halfHeadW, -halfL + 2);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -383,7 +475,7 @@ function drawTPlateFront(ctx, imp, dims, strokeMm) {
     ctx.arc(hx, hy, spec.holeR * 0.9, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
     ctx.fill();
-    ctx.strokeStyle = '#cffafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -395,7 +487,7 @@ function drawTPlateFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = '#cffafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -407,6 +499,7 @@ function drawLPlateFront(ctx, imp, dims, strokeMm) {
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
   const armRight = -halfShaftW + headW;
+  const col = imp.color || '#06b6d4';
 
   ctx.beginPath();
   ctx.moveTo(-halfShaftW, -halfL + 2);
@@ -422,9 +515,9 @@ function drawLPlateFront(ctx, imp, dims, strokeMm) {
   ctx.quadraticCurveTo(-halfShaftW, halfL, -halfShaftW, halfL - halfShaftW * 0.8);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(6, 182, 212, 0.24)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -435,7 +528,7 @@ function drawLPlateFront(ctx, imp, dims, strokeMm) {
     ctx.arc(hx, hy, spec.holeR * 0.9, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
     ctx.fill();
-    ctx.strokeStyle = '#cffafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -447,7 +540,7 @@ function drawLPlateFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = '#cffafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -459,6 +552,7 @@ function drawPhilosFront(ctx, imp, dims, strokeMm) {
   const halfHeadW = headW / 2;
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
+  const col = imp.color || '#60a5fa';
 
   ctx.beginPath();
   ctx.moveTo(0, -halfL);
@@ -470,9 +564,9 @@ function drawPhilosFront(ctx, imp, dims, strokeMm) {
   ctx.bezierCurveTo(-halfHeadW * 1.05, -halfL + headH * 0.55, -halfHeadW, -halfL, 0, -halfL);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(96, 165, 250, 0.25)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -487,7 +581,7 @@ function drawPhilosFront(ctx, imp, dims, strokeMm) {
     ctx.arc(hx, hy, spec.holeR * 0.78, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
     ctx.fill();
-    ctx.strokeStyle = '#dbeafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 0.9;
     ctx.stroke();
   });
@@ -499,7 +593,7 @@ function drawPhilosFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = '#dbeafe';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
@@ -510,6 +604,7 @@ function drawLissCondylarFront(ctx, imp, dims, strokeMm) {
   const halfL = L / 2;
   const halfShaftW = shaftW / 2;
   const neckY = -halfL + headH;
+  const col = imp.color || '#818cf8';
 
   ctx.beginPath();
   ctx.moveTo(-halfShaftW, -halfL + 8);
@@ -520,9 +615,9 @@ function drawLissCondylarFront(ctx, imp, dims, strokeMm) {
   ctx.quadraticCurveTo(-halfShaftW, halfL, -halfShaftW, halfL - halfShaftW * 0.8);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(129, 140, 248, 0.25)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -536,7 +631,7 @@ function drawLissCondylarFront(ctx, imp, dims, strokeMm) {
     ctx.arc(hx, hy, spec.holeR * 0.82, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.78)';
     ctx.fill();
-    ctx.strokeStyle = '#e0e7ff';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 0.95;
     ctx.stroke();
   });
@@ -548,19 +643,20 @@ function drawLissCondylarFront(ctx, imp, dims, strokeMm) {
     ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.35, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = '#e0e7ff';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
   }
 }
 
 /* ============================================================
-   RENDERIZADOR DE TORNILLOS INDEPENDIENTES
+   RENDERIZADOR DE TORNILLOS INDEPENDIENTES (ROSCADOS REALES)
    ============================================================ */
 function drawScrew(ctx, imp, dims, strokeMm) {
   const d = imp.diameterMm;
   const L = dims.lengthMm;
   const halfL = L / 2;
+  const col = imp.color || '#fbbf24';
   const isCancellous = imp.type !== 'screw_cortical';
   const isPartial = imp.type === 'screw_cancellous_partial';
 
@@ -568,62 +664,40 @@ function drawScrew(ctx, imp, dims, strokeMm) {
     const headR = d * 0.95;
     ctx.beginPath();
     ctx.arc(0, 0, headR, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.fillStyle = hexToRgba(col, 0.34);
     ctx.fill();
-    ctx.strokeStyle = imp.color;
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 1.5;
     ctx.stroke();
 
+    // Hueco hexagonal central en vista axial
     ctx.beginPath();
-    ctx.arc(0, 0, headR * 0.45, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(3, 10, 20, 0.78)';
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const hx = Math.cos(a) * headR * 0.45;
+      const hy = Math.sin(a) * headR * 0.45;
+      if (i === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(3, 10, 20, 0.8)';
     ctx.fill();
-    ctx.strokeStyle = '#fef3c7';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
     return;
   }
 
-  const headR = d * 0.92;
-  const headH = Math.min(d * 0.95, L * 0.18);
-  const coreR = d * (isCancellous ? 0.31 : 0.37);
-  const outerR = d * (isCancellous ? 0.56 : 0.5);
-  const tipH = Math.min(d * 0.9, L * 0.16);
-
-  drawRoundedRectPath(ctx, -headR, -halfL, headR * 2, headH, headH * 0.45);
-  ctx.fillStyle = 'rgba(251, 191, 36, 0.36)';
-  ctx.fill();
-  ctx.strokeStyle = imp.color;
-  ctx.lineWidth = strokeMm * 1.4;
-  ctx.stroke();
-
-  const shaftTop = -halfL + headH;
-  const tipStart = halfL - tipH;
-  ctx.beginPath();
-  ctx.moveTo(-coreR, shaftTop);
-  ctx.lineTo(coreR, shaftTop);
-  ctx.lineTo(coreR, tipStart);
-  ctx.lineTo(0, halfL);
-  ctx.lineTo(-coreR, tipStart);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
-  ctx.fill();
-  ctx.strokeStyle = imp.color;
-  ctx.lineWidth = strokeMm * 1.3;
-  ctx.stroke();
-
-  const threadPitch = isCancellous ? Math.max(2.0, d * 0.52) : Math.max(1.2, d * 0.36);
-  const threadLen = isPartial ? Math.min(32, L * 0.42) : L;
-  const threadStartY = isPartial ? Math.max(shaftTop + 3, halfL - threadLen) : shaftTop + threadPitch * 0.7;
-
-  ctx.strokeStyle = '#fef3c7';
-  ctx.lineWidth = strokeMm * (isCancellous ? 1.15 : 0.9);
-  for (let y = threadStartY; y < tipStart; y += threadPitch) {
-    ctx.beginPath();
-    ctx.moveTo(-outerR, y - threadPitch * 0.18);
-    ctx.lineTo(outerR, y + threadPitch * 0.18);
-    ctx.stroke();
-  }
+  ctx.save();
+  ctx.translate(0, -halfL);
+  ctx.rotate(Math.PI / 2);
+  drawThreadedScrewMm(ctx, L, d, strokeMm, {
+    stroke: col,
+    isCancellous,
+    isPartial,
+    isSchanz: false
+  });
+  ctx.restore();
 }
 
 /* ============================================================
@@ -634,13 +708,12 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
   const L = dims.lengthMm;
   const halfL = L / 2;
   const halfD = d / 2;
+  const col = imp.color || '#a855f7';
   const isProfile = imp.viewMode === 'profile';
   const isTibia = imp.type === 'nail_tibia';
 
   const bendY = -halfL + L * (isTibia ? 0.22 : 0.16);
-  const proxOffsetX = isTibia
-    ? (isProfile ? d * 0.75 : 0)
-    : (isProfile ? 0 : -d * 0.32);
+  const proxOffsetX = isTibia ? (isProfile ? d * 0.75 : 0) : (isProfile ? 0 : -d * 0.32);
 
   ctx.beginPath();
   if (isProfile && !isTibia) {
@@ -660,9 +733,9 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
   }
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -672,14 +745,11 @@ function drawTibiaOrFemurNail(ctx, imp, dims, strokeMm) {
     ctx.translate(x, y);
     if (angleRad) ctx.rotate(angleRad);
     ctx.beginPath();
-    if (oval) {
-      ctx.ellipse(0, 0, lockR, lockR * 1.55, 0, 0, Math.PI * 2);
-    } else {
-      ctx.arc(0, 0, lockR, 0, Math.PI * 2);
-    }
+    if (oval) ctx.ellipse(0, 0, lockR, lockR * 1.55, 0, 0, Math.PI * 2);
+    else ctx.arc(0, 0, lockR, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(3, 10, 20, 0.82)';
     ctx.fill();
-    ctx.strokeStyle = '#f3e8ff';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm;
     ctx.stroke();
     ctx.restore();
@@ -711,6 +781,7 @@ function drawCephalomedullaryNail(ctx, imp, dims, strokeMm) {
   const halfD = d / 2;
   const proxHalfD = Math.max(halfD * 1.35, 7.8);
   const neckY = -halfL + 46;
+  const col = imp.color || '#e879f9';
 
   ctx.beginPath();
   ctx.moveTo(-proxHalfD, -halfL);
@@ -723,9 +794,9 @@ function drawCephalomedullaryNail(ctx, imp, dims, strokeMm) {
   ctx.lineTo(-proxHalfD, neckY);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(232, 121, 249, 0.24)';
+  ctx.fillStyle = hexToRgba(col, 0.24);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
@@ -734,7 +805,7 @@ function drawCephalomedullaryNail(ctx, imp, dims, strokeMm) {
   ctx.ellipse(0, halfL - Math.min(34, L * 0.14), lockR, lockR * 1.4, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(3, 10, 20, 0.82)';
   ctx.fill();
-  ctx.strokeStyle = '#fae8ff';
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm;
   ctx.stroke();
 }
@@ -749,44 +820,44 @@ function drawExternalFixator(ctx, imp, dims, strokeMm) {
   const pinCount = imp.pinCount || 4;
   const isProfile = imp.viewMode === 'profile';
   const barX = isProfile ? 0 : -28;
+  const col = imp.color || '#34d399';
 
   drawRoundedRectPath(ctx, barX - barW / 2, -halfL, barW, L, barW * 0.45);
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.26)';
+  ctx.fillStyle = hexToRgba(col, 0.26);
   ctx.fill();
-  ctx.strokeStyle = imp.color;
+  ctx.strokeStyle = col;
   ctx.lineWidth = strokeMm * 1.5;
   ctx.stroke();
 
-  const ys = (imp.screws && imp.screws.length > 0)
-    ? imp.screws.map((s) => s.originY)
-    : (() => {
-        const list = [];
-        const halfPins = Math.floor(pinCount / 2);
-        const gap = Math.min(24, (L * 0.32) / Math.max(1, halfPins));
-        for (let i = 0; i < halfPins; i++) list.push(-halfL + 22 + i * gap);
-        const rem = pinCount - halfPins;
-        for (let i = 0; i < rem; i++) list.push(halfL - 22 - (rem - 1 - i) * gap);
-        return list;
-      })();
+  const ys =
+    imp.screws && imp.screws.length > 0
+      ? imp.screws.map((s) => s.originY)
+      : (() => {
+          const list = [];
+          const halfPins = Math.floor(pinCount / 2);
+          const gap = Math.min(24, (L * 0.32) / Math.max(1, halfPins));
+          for (let i = 0; i < halfPins; i++) list.push(-halfL + 22 + i * gap);
+          const rem = pinCount - halfPins;
+          for (let i = 0; i < rem; i++) list.push(halfL - 22 - (rem - 1 - i) * gap);
+          return list;
+        })();
 
   ys.forEach((py) => {
     drawRoundedRectPath(ctx, barX - barW * 0.85, py - 6, barW * 1.7, 12, 3);
     ctx.fillStyle = 'rgba(15, 23, 36, 0.9)';
     ctx.fill();
-    ctx.strokeStyle = '#a7f3d0';
+    ctx.strokeStyle = col;
     ctx.lineWidth = strokeMm * 1.2;
     ctx.stroke();
   });
 }
 
 /* ============================================================
-   RENDERIZADOR DE TORNILLOS / BLOQUEOS CALIBRABLES INDIVIDUALES
+   TORNILLOS / BLOQUEOS CALIBRABLES INDIVIDUALES (ROSCADOS REALES)
    ============================================================ */
 export function shouldRenderScrew(imp, screw) {
   if (!screw) return false;
-  if (screw.role === 'schanz_pin' || screw.role === 'cephalic') {
-    return true;
-  }
+  if (screw.role === 'schanz_pin' || screw.role === 'cephalic') return true;
   return Boolean(imp.showScrews);
 }
 
@@ -822,15 +893,14 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
 
     if (!visibleLongitudinal) {
       if (isNail || imp.type === 'ext_fixator') {
-        const axialX = 0;
-        const axialY = screw.originY;
         const r = Math.max(screw.diameterMm * 0.45, strokeMm * 2.5);
+        const col = screw.color || '#fbbf24';
         ctx.save();
         ctx.beginPath();
-        ctx.arc(axialX, axialY, r, 0, Math.PI * 2);
-        ctx.fillStyle = screw.role === 'cephalic' ? 'rgba(251, 191, 36, 0.55)' : 'rgba(251, 191, 36, 0.42)';
+        ctx.arc(0, screw.originY, r, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(col, 0.45);
         ctx.fill();
-        ctx.strokeStyle = screw.color || '#fbbf24';
+        ctx.strokeStyle = col;
         ctx.lineWidth = strokeMm * 1.25;
         ctx.stroke();
         ctx.restore();
@@ -840,54 +910,21 @@ export function drawImplantScrews(ctx, imp, strokeMm, opts = {}) {
 
     const { start, tip, angleRad } = getScrewEndpointsLocal(screw);
     const d = screw.diameterMm || 3.5;
-    const bodyW = Math.max(d * 0.68, strokeMm * 2.1);
     const col = screw.color || '#fbbf24';
+    const isSchanz = screw.role === 'schanz_pin';
+    const isCephalic = screw.role === 'cephalic';
 
     ctx.save();
     ctx.translate(start.x, start.y);
     ctx.rotate(angleRad);
-
-    if (screw.role !== 'schanz_pin') {
-      const headW = Math.min(d * 0.75, 4.5);
-      const headH = Math.max(d * 1.35, bodyW * 1.45);
-      drawRoundedRectPath(ctx, -headW * 0.5, -headH / 2, headW, headH, headW * 0.4);
-      ctx.fillStyle = isSel ? '#ffffff' : col;
-      ctx.fill();
-      ctx.strokeStyle = '#090d14';
-      ctx.lineWidth = strokeMm * 0.8;
-      ctx.stroke();
-    }
-
-    const tipH = Math.min(d * 0.9, screw.lengthMm * 0.22);
-    const shaftEnd = Math.max(2, screw.lengthMm - tipH);
-    const halfBody = bodyW / 2;
-
-    ctx.beginPath();
-    ctx.moveTo(0, -halfBody);
-    ctx.lineTo(shaftEnd, -halfBody);
-    ctx.lineTo(screw.lengthMm, 0);
-    ctx.lineTo(shaftEnd, halfBody);
-    ctx.lineTo(0, halfBody);
-    ctx.closePath();
-
-    ctx.fillStyle = isSel ? 'rgba(255, 255, 255, 0.42)' : 'rgba(251, 191, 36, 0.34)';
-    ctx.fill();
-    ctx.strokeStyle = isSel ? '#ffffff' : col;
-    ctx.lineWidth = strokeMm * (isSel || isHov ? 1.55 : 1.15);
-    ctx.stroke();
-
-    const partialThread = screw.role === 'cephalic' || screw.role === 'schanz_pin';
-    const threadStart = partialThread ? Math.max(4, shaftEnd - Math.min(28, screw.lengthMm * 0.35)) : 3.5;
-    const step = Math.max(1.8, d * 0.55);
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = strokeMm * 0.85;
-    for (let x = threadStart; x < shaftEnd; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, -halfBody * 1.18);
-      ctx.lineTo(x + step * 0.25, halfBody * 1.18);
-      ctx.stroke();
-    }
-
+    drawThreadedScrewMm(ctx, screw.lengthMm, d, strokeMm, {
+      stroke: col,
+      isCancellous: isCephalic || d >= 6.0,
+      isPartial: isCephalic || isSchanz,
+      isSchanz,
+      isSel,
+      isHov
+    });
     ctx.restore();
 
     if (isImplantSelected) {
