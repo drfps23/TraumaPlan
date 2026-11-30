@@ -1,13 +1,60 @@
 /**
  * TraumaPlan Pro — Catálogo Paramétrico de Artroplastia de Cadera (hipProsthesisCatalog.js)
- * Define dimensiones geométricas genéricas en milímetros para los 6 sistemas de cadera:
- * 1. Hemiartroplastia Monopolar Thompson (cementada, collarín ancho, vástago curvo sólido)
- * 2. Hemiartroplastia Monopolar Austin-Moore (no cementada, vástago fenestrado)
- * 3. Hemiartroplastia Bipolar (vástago modular + doble copa móvil)
- * 4. Artroplastia Total de Cadera (ATC) No Cementada (cotilo press-fit + vástago cónico)
- * 5. Artroplastia Total de Cadera (ATC) Cementada (cotilo PE + vástago pulido + manto cemento)
- * 6. Sistema de Revisión Femoral / Acetabular (vástago largo estriado diafisario 190–260 mm)
+ * Soporta dimensiones libres (escala, grosor/ancho y longitud), color personalizable,
+ * posición y orientación independientes de la copa acetabular y tornillos orientables.
  */
+
+export const PROSTHESIS_COLORS = [
+  '#38bdf8', // Celeste PACS
+  '#10b981', // Verde esmeralda
+  '#f59e0b', // Ámbar
+  '#f43f5e', // Rojo coral
+  '#a855f7', // Violeta
+  '#22d3ee', // Cian brillante
+  '#fde047', // Amarillo alto contraste
+  '#f8fafc'  // Blanco puro
+];
+
+const DEFAULT_SCREW_ANGLES = [-62, -40, -20, -82];
+
+export function createDefaultCupScrews(count = 2, defaultLenMm = 25) {
+  const n = Math.max(0, Math.min(4, Number(count) || 0));
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    list.push({
+      angleDeg: DEFAULT_SCREW_ANGLES[i] ?? (-50 + i * 15),
+      lengthMm: defaultLenMm
+    });
+  }
+  return list;
+}
+
+export function ensureHipScrews(item, count) {
+  const target = Math.max(0, Math.min(4, Number(count) || 0));
+  const current = Array.isArray(item.cupScrewsList)
+    ? item.cupScrewsList.map((s) => ({ ...s }))
+    : [];
+  const defaultLen = item.type === 'hip_revision' ? 30 : 24;
+
+  while (current.length < target) {
+    const idx = current.length;
+    current.push({
+      angleDeg: DEFAULT_SCREW_ANGLES[idx] ?? -45,
+      lengthMm: defaultLen
+    });
+  }
+  return current.slice(0, target);
+}
+
+const BASE_VISUAL_DEFAULTS = {
+  color: '#38bdf8',
+  lineWidth: 2.0,
+  sizeScale: 1.0,
+  widthScale: 1.0,
+  lengthScale: 1.0,
+  cupDx: 0,
+  cupDy: 0
+};
 
 export const HIP_SYSTEMS = {
   hip_thompson: {
@@ -23,11 +70,12 @@ export const HIP_SYSTEMS = {
     hasCollar: true,
     isFluted: false,
     cementMantleMm: 2.0,
-    ccdOptions: [130],
-    headSizesMm: [40, 42, 44, 46, 48, 50, 52, 54],
-    stemSizes: [1, 2, 3], // Estándar, Mediano, Ancho
-    neckOffsetsMm: [0],
+    ccdOptions: [125, 130, 135],
+    headSizesMm: [38, 40, 42, 44, 46, 48, 50, 52, 54, 56],
+    stemSizes: [1, 2, 3, 4],
+    neckOffsetsMm: [-3.5, 0, 3.5],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 46,
       cupMm: 0,
       cupInclinationDeg: 45,
@@ -38,7 +86,7 @@ export const HIP_SYSTEMS = {
       lateralOffsetMode: 'standard',
       showOsteotomyGuide: true,
       showCorMarker: true,
-      cupScrews: false
+      cupScrewsList: []
     }
   },
 
@@ -55,11 +103,12 @@ export const HIP_SYSTEMS = {
     hasCollar: true,
     isFluted: false,
     cementMantleMm: 0,
-    ccdOptions: [135],
-    headSizesMm: [40, 42, 44, 46, 48, 50, 52, 54, 56],
-    stemSizes: [1, 2, 3],
-    neckOffsetsMm: [0],
+    ccdOptions: [130, 135, 140],
+    headSizesMm: [38, 40, 42, 44, 46, 48, 50, 52, 54, 56],
+    stemSizes: [1, 2, 3, 4],
+    neckOffsetsMm: [-3.5, 0, 3.5],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 48,
       cupMm: 0,
       cupInclinationDeg: 45,
@@ -70,7 +119,7 @@ export const HIP_SYSTEMS = {
       lateralOffsetMode: 'standard',
       showOsteotomyGuide: true,
       showCorMarker: true,
-      cupScrews: false
+      cupScrewsList: []
     }
   },
 
@@ -88,10 +137,11 @@ export const HIP_SYSTEMS = {
     isFluted: false,
     cementMantleMm: 0,
     ccdOptions: [125, 130, 135],
-    headSizesMm: [40, 42, 44, 46, 48, 50, 52, 54, 56, 58], // Diámetro externo copa bipolar
-    stemSizes: [1, 2, 3, 4, 5, 6, 7],
-    neckOffsetsMm: [-3.5, 0, 3.5, 7],
+    headSizesMm: [40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60],
+    stemSizes: [1, 2, 3, 4, 5, 6, 7, 8],
+    neckOffsetsMm: [-3.5, 0, 3.5, 7, 10.5],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 48,
       innerHeadMm: 28,
       cupMm: 0,
@@ -104,7 +154,7 @@ export const HIP_SYSTEMS = {
       cementedVariant: false,
       showOsteotomyGuide: true,
       showCorMarker: true,
-      cupScrews: false
+      cupScrewsList: []
     }
   },
 
@@ -122,11 +172,12 @@ export const HIP_SYSTEMS = {
     isFluted: false,
     cementMantleMm: 0,
     ccdOptions: [125, 130, 135],
-    cupSizesMm: [44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64],
-    headSizesMm: [28, 32, 36],
-    stemSizes: [1, 2, 3, 4, 5, 6, 7, 8],
-    neckOffsetsMm: [-3.5, 0, 3.5, 7],
+    cupSizesMm: [42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68],
+    headSizesMm: [28, 32, 36, 40],
+    stemSizes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    neckOffsetsMm: [-3.5, 0, 3.5, 7, 10.5],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 32,
       cupMm: 52,
       cupInclinationDeg: 45,
@@ -137,7 +188,7 @@ export const HIP_SYSTEMS = {
       lateralOffsetMode: 'standard',
       showOsteotomyGuide: true,
       showCorMarker: true,
-      cupScrews: true
+      cupScrewsList: createDefaultCupScrews(2, 24)
     }
   },
 
@@ -155,11 +206,12 @@ export const HIP_SYSTEMS = {
     isFluted: false,
     cementMantleMm: 2.2,
     ccdOptions: [125, 130, 135],
-    cupSizesMm: [44, 46, 48, 50, 52, 54, 56, 58, 60],
-    headSizesMm: [28, 32],
-    stemSizes: [1, 2, 3, 4, 5, 6],
+    cupSizesMm: [42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62],
+    headSizesMm: [28, 32, 36],
+    stemSizes: [1, 2, 3, 4, 5, 6, 7, 8],
     neckOffsetsMm: [-3.5, 0, 3.5, 7],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 28,
       cupMm: 50,
       cupInclinationDeg: 45,
@@ -170,7 +222,7 @@ export const HIP_SYSTEMS = {
       lateralOffsetMode: 'standard',
       showOsteotomyGuide: true,
       showCorMarker: true,
-      cupScrews: false
+      cupScrewsList: []
     }
   },
 
@@ -188,12 +240,13 @@ export const HIP_SYSTEMS = {
     isFluted: true,
     cementMantleMm: 0,
     ccdOptions: [125, 130, 135],
-    cupSizesMm: [50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70],
-    headSizesMm: [32, 36, 40],
-    stemSizes: [14, 15, 16, 17, 18, 19, 20, 22], // Diámetro distal real en mm
-    stemLengthOptionsMm: [190, 210, 230, 260],
+    cupSizesMm: [48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74],
+    headSizesMm: [28, 32, 36, 40],
+    stemSizes: [12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24],
+    stemLengthOptionsMm: [170, 190, 210, 230, 260, 290],
     neckOffsetsMm: [-3.5, 0, 3.5, 7, 10.5],
     defaults: {
+      ...BASE_VISUAL_DEFAULTS,
       headMm: 36,
       cupMm: 58,
       cupInclinationDeg: 45,
@@ -204,7 +257,7 @@ export const HIP_SYSTEMS = {
       lateralOffsetMode: 'high',
       showOsteotomyGuide: false,
       showCorMarker: true,
-      cupScrews: true
+      cupScrewsList: createDefaultCupScrews(3, 30)
     }
   }
 };
@@ -212,43 +265,37 @@ export const HIP_SYSTEMS = {
 export const HIP_SYSTEM_LIST = Object.values(HIP_SYSTEMS);
 
 /**
- * Calcula las cotas geométricas reales en mm a partir de la configuración elegida.
- * El origen local (0, 0) es el Centro de Rotación (COR) de la cabeza femoral / cotilo.
+ * Calcula cotas geométricas reales en mm aplicando factores libres de grosor y longitud.
  */
 export function computeHipGeometryMm(item) {
   const spec = HIP_SYSTEMS[item.type] || HIP_SYSTEMS.hip_tha_uncemented;
   const isRev = spec.id === 'hip_revision';
   const size = Number(item.stemSize || spec.defaults.stemSize);
+  const wScale = Number(item.widthScale || 1.0);
+  const lScale = Number(item.lengthScale || 1.0);
 
-  // Ancho proximal (hombro-calcar) y distal del vástago en mm
-  const proxWidthMm = isRev
+  const baseProx = isRev
     ? Math.max(19, size + 6)
     : spec.isMonoblock
     ? 17 + size * 2.2
     : 15 + size * 1.9;
 
-  const distalWidthMm = isRev
+  const baseDist = isRev
     ? Math.max(10, size * 0.68)
     : spec.isMonoblock
     ? 8.5 + size * 1.1
     : 7.2 + size * 0.85;
 
-  const stemLengthMm = isRev
+  const baseLen = isRev
     ? Number(item.stemLengthMm || spec.defaults.stemLengthMm)
     : Math.round((spec.defaults.stemLengthMm || 140) + (size - 3) * 6);
 
-  // Offset femoral horizontal (distancia del eje diafisario al COR)
   const baseOffsetMm = isRev ? 42 : spec.isMonoblock ? 37 : 38 + (size - 3) * 1.3;
   const highOffsetBonus = item.lateralOffsetMode === 'high' ? 6 : 0;
   const ccdRad = ((item.ccdDeg || spec.defaults.ccdDeg || 130) * Math.PI) / 180;
-
-  // Longitud del cuello desde el hombro-eje del vástago al COR
   const neckDelta = Number(item.neckOffsetMm || 0);
   const lateralOffsetMm = baseOffsetMm + highOffsetBonus + neckDelta * Math.sin(ccdRad);
-
-  // Altura vertical desde la base del cuello (calcar) al COR
-  const neckAngleFromHorizontal = ccdRad - Math.PI / 2; // ~35°–45°
-  const neckVerticalRiseMm = lateralOffsetMm * Math.tan(neckAngleFromHorizontal);
+  const neckVerticalRiseMm = lateralOffsetMm * Math.tan(ccdRad - Math.PI / 2);
 
   return {
     spec,
@@ -256,9 +303,11 @@ export function computeHipGeometryMm(item) {
     innerHeadMm: Number(item.innerHeadMm || 28),
     cupOuterDiameterMm: spec.hasCup ? Number(item.cupMm || spec.defaults.cupMm) : 0,
     cupInclinationDeg: Number(item.cupInclinationDeg ?? 45),
-    proxWidthMm,
-    distalWidthMm,
-    stemLengthMm,
+    cupDx: Number(item.cupDx || 0),
+    cupDy: Number(item.cupDy || 0),
+    proxWidthMm: baseProx * wScale,
+    distalWidthMm: baseDist * wScale,
+    stemLengthMm: Math.max(60, baseLen * lScale),
     lateralOffsetMm,
     neckVerticalRiseMm,
     cementMantleMm:
@@ -268,16 +317,17 @@ export function computeHipGeometryMm(item) {
   };
 }
 
-/**
- * Devuelve resumen clínico limpio para el Informe PDF y la Solicitud a Casa Comercial.
- */
 export function describeHipProsthesis(item) {
   const geo = computeHipGeometryMm(item);
   const side = item.flipped === -1 ? 'Izquierda' : 'Derecha';
   const parts = [`${geo.spec.name} (${side})`];
 
   if (geo.spec.hasCup) {
-    parts.push(`Cotilo Ø${geo.cupOuterDiameterMm} mm (${geo.cupInclinationDeg}°)`);
+    const screws = Array.isArray(item.cupScrewsList) ? item.cupScrewsList : [];
+    const screwTxt = screws.length
+      ? ` + ${screws.length} torn. (${screws.map((s) => `${Math.round(s.lengthMm)}mm`).join('/')})`
+      : '';
+    parts.push(`Cotilo Ø${geo.cupOuterDiameterMm} mm (${Math.round(geo.cupInclinationDeg)}°)${screwTxt}`);
   }
   parts.push(
     geo.spec.isBipolar
@@ -285,11 +335,9 @@ export function describeHipProsthesis(item) {
       : `Cabeza Ø${geo.headDiameterMm} mm`
   );
   parts.push(
-    geo.spec.id === 'hip_revision'
-      ? `Vástago Ø${item.stemSize} × ${geo.stemLengthMm} mm`
-      : `Vástago Talla ${item.stemSize} (CCD ${item.ccdDeg}°)`
+    `Vástago T${item.stemSize} · ${Math.round(geo.stemLengthMm)} mm (CCD ${item.ccdDeg}°)`
   );
-  if (!geo.spec.isMonoblock && item.neckOffsetMm) {
+  if (item.neckOffsetMm) {
     parts.push(`Cuello ${item.neckOffsetMm > 0 ? '+' : ''}${item.neckOffsetMm} mm`);
   }
   return parts.join(' · ');
