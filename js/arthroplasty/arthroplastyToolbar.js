@@ -1,7 +1,7 @@
 /**
- * TraumaPlan Pro — Barra Contextual y Compuerta de Licencia (arthroplastyToolbar.js)
- * Controles en vivo para prótesis (Cadera, Rodilla, Hombro): color libre, escala amplia,
- * ancho/grosor, longitud, inclinación libre de copa (-180° a 180°), offset y tornillos (0–4).
+ * TraumaPlan Pro — Panel Lateral Movible de Artroplastia (arthroplastyToolbar.js)
+ * Cuadro flotante compacto a un lado (plegable y movible con clic izquierdo),
+ * activa el arrastre global de cuadros flotantes y gestiona la licencia Pro.
  */
 
 import {
@@ -13,45 +13,56 @@ import {
   KNEE_SHOULDER_SYSTEMS,
   ensureShoulderScrews
 } from './kneeShoulderRenderer.js';
+import {
+  makeElementDraggable,
+  initGlobalFloatingDraggables
+} from '../core/draggablePanels.js';
 
 const PRO_STORAGE_KEY = 'traumaplan_arthroplasty_pro_v1';
 
 const TOOLBAR_STYLES = `
-  .tp-art-bar {
-    position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%);
-    z-index: 42; max-width: calc(100% - 18px);
-    background: rgba(11, 17, 27, 0.96); border: 1px solid #38bdf8;
-    border-radius: 11px; padding: 7px 10px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-    display: flex; flex-direction: column; gap: 6px;
-    color: #f1f5f9; font-size: 11.5px;
+  .tp-art-panel {
+    position: absolute; right: 12px; top: 12px; z-index: 42;
+    width: 236px; max-height: calc(100% - 76px);
+    background: rgba(11, 17, 27, 0.95); border: 1px solid #38bdf8;
+    border-radius: 11px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+    display: flex; flex-direction: column; color: #f1f5f9; font-size: 11px;
+    user-select: none;
   }
-  .tp-art-bar.hidden { display: none; }
-  .tp-art-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .tp-art-title {
-    font-weight: 800; color: #fbbf24; padding-right: 6px;
-    border-right: 1px solid #253349; white-space: nowrap;
+  .tp-art-panel.hidden { display: none; }
+  .tp-art-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; background: rgba(19, 28, 43, 0.92);
+    border-bottom: 1px solid #253349; border-radius: 10px 10px 0 0; cursor: grab;
   }
-  .tp-art-grp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .tp-art-grp label { color: #94a3b8; font-weight: 700; font-size: 10.5px; }
+  .tp-art-head:active { cursor: grabbing; }
+  .tp-art-title { font-weight: 800; color: #fbbf24; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tp-art-head-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .tp-art-body {
+    padding: 7px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+  }
+  .tp-art-panel.collapsed .tp-art-body { display: none; }
+  .tp-art-panel.collapsed .tp-art-head { border-bottom: none; border-radius: 10px; }
+  .tp-art-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .tp-art-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tp-art-field span { color: #94a3b8; font-weight: 700; font-size: 10px; }
   .tp-art-sel {
-    background: #131c2b; border: 1px solid #2c3e58; border-radius: 6px;
+    width: 100%; background: #131c2b; border: 1px solid #2c3e58; border-radius: 6px;
     color: #f8fafc; padding: 3px 5px; font-size: 11px; font-weight: 700;
   }
-  .tp-art-range { width: 58px; accent-color: #38bdf8; cursor: pointer; }
-  .tp-art-val { color: #7dd3fc; font-weight: 700; font-size: 10.5px; min-width: 30px; }
-  .tp-art-swatch {
-    width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent;
-    cursor: pointer; padding: 0;
-  }
+  .tp-art-slider-row { display: flex; align-items: center; gap: 5px; }
+  .tp-art-slider-row .lbl { color: #94a3b8; font-weight: 700; font-size: 10px; width: 40px; flex-shrink: 0; }
+  .tp-art-range { flex: 1; min-width: 0; accent-color: #38bdf8; cursor: pointer; }
+  .tp-art-val { color: #7dd3fc; font-weight: 700; font-size: 10px; width: 32px; text-align: right; flex-shrink: 0; }
+  .tp-art-sep { height: 1px; background: #1e293b; margin: 1px 0; }
+  .tp-art-colors { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .tp-art-swatch { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .tp-art-swatch.active { border-color: #fff; transform: scale(1.15); }
-  .tp-art-color-input {
-    width: 20px; height: 20px; border: 1px solid #334155; border-radius: 5px;
-    background: transparent; padding: 0; cursor: pointer;
-  }
+  .tp-art-color-input { width: 20px; height: 20px; border: 1px solid #334155; border-radius: 5px; background: transparent; padding: 0; cursor: pointer; }
+  .tp-art-actions { display: flex; flex-wrap: wrap; gap: 4px; }
   .tp-art-btn {
     background: #162235; border: 1px solid #2e4260; color: #e2e8f0;
-    border-radius: 6px; padding: 3px 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+    border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer;
   }
   .tp-art-btn:hover { border-color: #38bdf8; color: #fff; }
   .tp-art-btn.active { background: rgba(14, 165, 233, 0.22); border-color: #38bdf8; color: #7dd3fc; }
@@ -66,8 +77,7 @@ const TOOLBAR_STYLES = `
   .tp-pro-overlay.hidden { display: none; }
   .tp-pro-card {
     width: min(460px, 100%); background: #101723; border: 1px solid #f59e0b;
-    border-radius: 14px; padding: 18px; color: #f1f5f9;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+    border-radius: 14px; padding: 18px; color: #f1f5f9; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
   }
   .tp-pro-badge {
     display: inline-block; padding: 3px 8px; border-radius: 999px;
@@ -94,6 +104,14 @@ function buildOptions(arr, selectedVal, fmt = (v) => String(v)) {
     .join('');
 }
 
+function selectField(label, attr, optionsHtml) {
+  return `<div class="tp-art-field"><span>${label}</span><select class="tp-art-sel" ${attr}>${optionsHtml}</select></div>`;
+}
+
+function rangeRow(label, prop, min, max, step, val, text) {
+  return `<div class="tp-art-slider-row"><span class="lbl">${label}</span><input type="range" class="tp-art-range" data-range="${prop}" min="${min}" max="${max}" step="${step}" value="${val}" /><span class="tp-art-val" data-val="${prop}">${text}</span></div>`;
+}
+
 export class ArthroplastyToolbar {
   constructor(stageEl, callbacks = {}) {
     this.stageEl = stageEl;
@@ -101,10 +119,12 @@ export class ArthroplastyToolbar {
     this.onDelete = callbacks.onDelete || (() => {});
     this.onUnlockChange = callbacks.onUnlockChange || (() => {});
     this.currentItem = null;
+    this.isCollapsed = false;
 
     this._injectStyles();
-    this._buildBar();
+    this._buildPanel();
     this._buildProModal();
+    initGlobalFloatingDraggables();
   }
 
   _injectStyles() {
@@ -115,11 +135,34 @@ export class ArthroplastyToolbar {
     document.head.appendChild(st);
   }
 
-  _buildBar() {
+  _buildPanel() {
     this.bar = document.createElement('div');
-    this.bar.className = 'tp-art-bar hidden';
+    this.bar.className = 'tp-art-panel hidden';
+    this.bar.innerHTML = `
+      <div class="tp-art-head" title="Arrastre con clic izquierdo para mover">
+        <span class="tp-art-title" id="tp-art-title">Prótesis</span>
+        <div class="tp-art-head-btns">
+          <button type="button" class="tp-art-btn" id="tp-art-collapse" title="Plegar / desplegar">−</button>
+          <button type="button" class="tp-art-btn danger" id="tp-art-del-head" title="Eliminar prótesis">✕</button>
+        </div>
+      </div>
+      <div class="tp-art-body" id="tp-art-body"></div>
+    `;
     this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.stageEl?.appendChild(this.bar);
+
+    this.titleEl = this.bar.querySelector('#tp-art-title');
+    this.bodyEl = this.bar.querySelector('#tp-art-body');
+    this.collapseBtn = this.bar.querySelector('#tp-art-collapse');
+
+    this.collapseBtn.addEventListener('click', () => {
+      this.isCollapsed = !this.isCollapsed;
+      this.bar.classList.toggle('collapsed', this.isCollapsed);
+      this.collapseBtn.textContent = this.isCollapsed ? '+' : '−';
+    });
+    this.bar.querySelector('#tp-art-del-head').addEventListener('click', () => this.onDelete());
+
+    makeElementDraggable(this.bar);
   }
 
   _buildProModal() {
@@ -165,17 +208,14 @@ export class ArthroplastyToolbar {
   hide() {
     this.currentItem = null;
     this.bar.classList.add('hidden');
-    this.bar.innerHTML = '';
+    this.bodyEl.innerHTML = '';
   }
 
-  /**
-   * Actualiza valores numéricos/sliders en vivo sin reconstruir la barra (ideal al rotar sobre el lienzo).
-   */
   updateLiveReadouts(item) {
     if (!item || this.bar.classList.contains('hidden')) return;
     const deg = Math.round(item.cupInclinationDeg ?? 45);
-    const rng = this.bar.querySelector('input[data-range="cupInclinationDeg"]');
-    const lbl = this.bar.querySelector('[data-val="cupInclinationDeg"]');
+    const rng = this.bodyEl.querySelector('input[data-range="cupInclinationDeg"]');
+    const lbl = this.bodyEl.querySelector('[data-val="cupInclinationDeg"]');
     if (rng) rng.value = deg;
     if (lbl) lbl.textContent = `${deg}°`;
   }
@@ -187,141 +227,134 @@ export class ArthroplastyToolbar {
     const spec = isHip ? HIP_SYSTEMS[item.type] : KNEE_SHOULDER_SYSTEMS[item.type];
     if (!spec) return this.hide();
 
-    // FILA 1: Parámetros clínicos del sistema
-    const r1 = [`<span class="tp-art-title">${spec.shortName}</span>`];
+    this.titleEl.textContent = `⠿ ${spec.shortName}`;
+
+    const selects = [];
+    const extraSliders = [];
+    const actions = [];
+
     if (isHip) {
       if (spec.hasCup) {
         const scCount = Array.isArray(item.cupScrewsList) ? item.cupScrewsList.length : 0;
         const inc = Math.round(item.cupInclinationDeg ?? 45);
-        r1.push(`<span class="tp-art-grp"><label>Cotilo</label><select class="tp-art-sel" data-prop="cupMm">${buildOptions(spec.cupSizesMm, item.cupMm, (v) => `Ø${v}`)}</select></span>`);
-        r1.push(`<span class="tp-art-grp"><label>Incl.</label><input type="range" class="tp-art-range" data-range="cupInclinationDeg" min="-180" max="180" step="1" value="${inc}" /><span class="tp-art-val" data-val="cupInclinationDeg">${inc}°</span></span>`);
+        selects.push(selectField('Cotilo', 'data-prop="cupMm"', buildOptions(spec.cupSizesMm, item.cupMm, (v) => `Ø${v} mm`)));
         if (spec.id !== 'hip_tha_cemented') {
-          r1.push(`<span class="tp-art-grp"><label>Torn.</label><select class="tp-art-sel" data-screws="hip">${buildOptions([0, 1, 2, 3, 4], scCount)}</select></span>`);
+          selects.push(selectField('Tornillos', 'data-screws="hip"', buildOptions([0, 1, 2, 3, 4], scCount, (v) => `${v}`)));
         }
-        r1.push(`<button type="button" class="tp-art-btn" data-action="center-cup" title="Centrar copa en el COR">Centrar copa</button>`);
+        extraSliders.push(rangeRow('Incl.', 'cupInclinationDeg', -180, 180, 1, inc, `${inc}°`));
+        actions.push('<button type="button" class="tp-art-btn" data-action="center-cup">Centrar copa</button>');
       }
-      r1.push(`<span class="tp-art-grp"><label>${spec.isBipolar ? 'Copa' : 'Cab.'}</label><select class="tp-art-sel" data-prop="headMm">${buildOptions(spec.headSizesMm, item.headMm, (v) => `Ø${v}`)}</select></span>`);
-      r1.push(`<span class="tp-art-grp"><label>Vást.</label><select class="tp-art-sel" data-prop="stemSize">${buildOptions(spec.stemSizes, item.stemSize, (v) => (spec.id === 'hip_revision' ? `Ø${v}` : `T${v}`))}</select></span>`);
-      r1.push(`<span class="tp-art-grp"><label>CCD</label><select class="tp-art-sel" data-prop="ccdDeg">${buildOptions(spec.ccdOptions, item.ccdDeg, (v) => `${v}°`)}</select></span>`);
-      r1.push(`<span class="tp-art-grp"><label>Cuello</label><select class="tp-art-sel" data-prop="neckOffsetMm">${buildOptions(spec.neckOffsetsMm, item.neckOffsetMm, (v) => (v > 0 ? `+${v}` : `${v}`))}</select></span>`);
+      selects.push(selectField(spec.isBipolar ? 'Copa' : 'Cabeza', 'data-prop="headMm"', buildOptions(spec.headSizesMm, item.headMm, (v) => `Ø${v} mm`)));
+      selects.push(selectField('Vástago', 'data-prop="stemSize"', buildOptions(spec.stemSizes, item.stemSize, (v) => (spec.id === 'hip_revision' ? `Ø${v}` : `Talla ${v}`))));
+      selects.push(selectField('CCD', 'data-prop="ccdDeg"', buildOptions(spec.ccdOptions, item.ccdDeg, (v) => `${v}°`)));
+      selects.push(selectField('Cuello', 'data-prop="neckOffsetMm"', buildOptions(spec.neckOffsetsMm, item.neckOffsetMm, (v) => (v > 0 ? `+${v}` : `${v}`))));
       if (!spec.isMonoblock) {
         const high = item.lateralOffsetMode === 'high';
-        r1.push(`<button type="button" class="tp-art-btn ${high ? 'active' : ''}" data-toggle="lateralOffsetMode">${high ? 'High Off' : 'Std Off'}</button>`);
+        actions.push(`<button type="button" class="tp-art-btn ${high ? 'active' : ''}" data-toggle="lateralOffsetMode">${high ? 'High Off' : 'Std Off'}</button>`);
       }
       if (spec.id === 'hip_bipolar') {
-        r1.push(`<button type="button" class="tp-art-btn ${item.cementedVariant ? 'active' : ''}" data-toggle="cementedVariant">Cemento</button>`);
+        actions.push(`<button type="button" class="tp-art-btn ${item.cementedVariant ? 'active' : ''}" data-toggle="cementedVariant">Cemento</button>`);
       }
     } else if (item.type === 'knee_tka') {
-      r1.push(`<button type="button" class="tp-art-btn active" data-toggle="viewMode">${item.viewMode === 'lat' ? 'Vista: Lateral' : 'Vista: AP'}</button>`);
-      r1.push(`<span class="tp-art-grp"><label>Talla</label><select class="tp-art-sel" data-prop="size">${buildOptions(spec.sizeOptions, item.size, (v) => `T${v}`)}</select></span>`);
-      r1.push(`<span class="tp-art-grp"><label>PE</label><select class="tp-art-sel" data-prop="polyMm">${buildOptions(spec.polyOptionsMm, item.polyMm, (v) => `${v}mm`)}</select></span>`);
       const angProp = item.viewMode === 'lat' ? 'tibialSlopeDeg' : 'valgusCutDeg';
       const angOpts = item.viewMode === 'lat' ? spec.slopeOptionsDeg : spec.valgusOptionsDeg;
-      r1.push(`<span class="tp-art-grp"><label>${item.viewMode === 'lat' ? 'Slope' : 'Valgo'}</label><select class="tp-art-sel" data-prop="${angProp}">${buildOptions(angOpts, item[angProp], (v) => `${v}°`)}</select></span>`);
-      r1.push(`<button type="button" class="tp-art-btn ${item.hasRevisionStem ? 'active' : ''}" data-toggle="hasRevisionStem">Vást. Rev.</button>`);
-      r1.push(`<button type="button" class="tp-art-btn" data-action="center-sec">Centrar tibia</button>`);
+      selects.push(selectField('Talla', 'data-prop="size"', buildOptions(spec.sizeOptions, item.size, (v) => `Talla ${v}`)));
+      selects.push(selectField('Polietileno', 'data-prop="polyMm"', buildOptions(spec.polyOptionsMm, item.polyMm, (v) => `${v} mm`)));
+      selects.push(selectField(item.viewMode === 'lat' ? 'Pendiente' : 'Valgo', `data-prop="${angProp}"`, buildOptions(angOpts, item[angProp], (v) => `${v}°`)));
+      actions.push(`<button type="button" class="tp-art-btn active" data-toggle="viewMode">${item.viewMode === 'lat' ? 'Vista: Lat' : 'Vista: AP'}</button>`);
+      actions.push(`<button type="button" class="tp-art-btn ${item.hasRevisionStem ? 'active' : ''}" data-toggle="hasRevisionStem">Vást. Rev.</button>`);
+      actions.push('<button type="button" class="tp-art-btn" data-action="center-sec">Centrar tibia</button>');
     } else {
       const headOpts = item.type === 'shoulder_rsa' ? spec.glenoOptionsMm : spec.headOptionsMm;
-      r1.push(`<span class="tp-art-grp"><label>${item.type === 'shoulder_rsa' ? 'Gleno.' : 'Cab.'}</label><select class="tp-art-sel" data-prop="headMm">${buildOptions(headOpts, item.headMm, (v) => `Ø${v}`)}</select></span>`);
-      r1.push(`<span class="tp-art-grp"><label>Vást.</label><select class="tp-art-sel" data-prop="stemSize">${buildOptions(spec.stemSizes, item.stemSize, (v) => `Ø${v}`)}</select></span>`);
+      selects.push(selectField(item.type === 'shoulder_rsa' ? 'Glenosfera' : 'Cabeza', 'data-prop="headMm"', buildOptions(headOpts, item.headMm, (v) => `Ø${v} mm`)));
+      selects.push(selectField('Vástago', 'data-prop="stemSize"', buildOptions(spec.stemSizes, item.stemSize, (v) => `Ø${v} mm`)));
       if (item.type === 'shoulder_rsa') {
         const scCount = Array.isArray(item.secScrewsList) ? item.secScrewsList.length : 0;
-        r1.push(`<span class="tp-art-grp"><label>Áng.</label><select class="tp-art-sel" data-prop="neckShaftDeg">${buildOptions(spec.rsaAngleOptionsDeg, item.neckShaftDeg, (v) => `${v}°`)}</select></span>`);
-        r1.push(`<span class="tp-art-grp"><label>Torn.</label><select class="tp-art-sel" data-screws="shoulder">${buildOptions([0, 1, 2, 3, 4], scCount)}</select></span>`);
+        selects.push(selectField('Ángulo', 'data-prop="neckShaftDeg"', buildOptions(spec.rsaAngleOptionsDeg, item.neckShaftDeg, (v) => `${v}°`)));
+        selects.push(selectField('Tornillos', 'data-screws="shoulder"', buildOptions([0, 1, 2, 3, 4], scCount, (v) => `${v}`)));
       }
       if (spec.hasSecondary) {
-        r1.push(`<button type="button" class="tp-art-btn" data-action="center-sec">Centrar ${spec.secondaryLabel}</button>`);
+        actions.push(`<button type="button" class="tp-art-btn" data-action="center-sec">Centrar ${spec.secondaryLabel}</button>`);
       }
     }
 
-    // FILA 2: Tamaño libre, Grosor, Longitud, Color, Lado, Opacidad y Borrar
     const scPct = Math.round((item.sizeScale || 1) * 100);
     const wPct = Math.round((item.widthScale || 1) * 100);
     const lPct = Math.round((item.lengthScale || 1) * 100);
     const curColor = (item.color || '#38bdf8').toLowerCase();
-
     const swatches = PROSTHESIS_COLORS.slice(0, 6)
-      .map((c) => `<button type="button" class="tp-art-swatch ${curColor === c ? 'active' : ''}" data-color="${c}" style="background:${c};" title="Color ${c}"></button>`)
+      .map((c) => `<button type="button" class="tp-art-swatch ${curColor === c ? 'active' : ''}" data-color="${c}" style="background:${c};" title="${c}"></button>`)
       .join('');
 
-    const r2 = [
-      `<span class="tp-art-grp"><label>Escala</label><input type="range" class="tp-art-range" data-range="sizeScale" min="0.25" max="3.0" step="0.05" value="${item.sizeScale || 1}" /><span class="tp-art-val" data-val="sizeScale">${scPct}%</span></span>`,
-      `<span class="tp-art-grp"><label>Grosor</label><input type="range" class="tp-art-range" data-range="widthScale" min="0.5" max="2.0" step="0.05" value="${item.widthScale || 1}" /><span class="tp-art-val" data-val="widthScale">${wPct}%</span></span>`,
-      `<span class="tp-art-grp"><label>Largo</label><input type="range" class="tp-art-range" data-range="lengthScale" min="0.5" max="2.0" step="0.05" value="${item.lengthScale || 1}" /><span class="tp-art-val" data-val="lengthScale">${lPct}%</span></span>`,
-      `<span class="tp-art-grp"><label>Color</label>${swatches}<input type="color" class="tp-art-color-input" data-color-picker value="${curColor}" title="Elegir cualquier color" /></span>`,
-      `<button type="button" class="tp-art-btn" data-action="flip">${item.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>`,
-      `<button type="button" class="tp-art-btn" data-action="opacity">Opac ${Math.round((item.opacity ?? 0.85) * 100)}%</button>`,
-      `<button type="button" class="tp-art-btn danger" data-action="delete" title="Eliminar prótesis">✕</button>`
-    ];
+    actions.push(`<button type="button" class="tp-art-btn" data-action="flip">${item.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>`);
+    actions.push(`<button type="button" class="tp-art-btn" data-action="opacity">Opac ${Math.round((item.opacity ?? 0.85) * 100)}%</button>`);
 
-    this.bar.innerHTML = `<div class="tp-art-row">${r1.join('')}</div><div class="tp-art-row">${r2.join('')}</div>`;
+    this.bodyEl.innerHTML = `
+      <div class="tp-art-grid">${selects.join('')}</div>
+      ${extraSliders.join('')}
+      <div class="tp-art-sep"></div>
+      ${rangeRow('Escala', 'sizeScale', 0.25, 3.0, 0.05, item.sizeScale || 1, `${scPct}%`)}
+      ${rangeRow('Grosor', 'widthScale', 0.5, 2.0, 0.05, item.widthScale || 1, `${wPct}%`)}
+      ${rangeRow('Largo', 'lengthScale', 0.5, 2.0, 0.05, item.lengthScale || 1, `${lPct}%`)}
+      <div class="tp-art-sep"></div>
+      <div class="tp-art-colors">${swatches}<input type="color" class="tp-art-color-input" data-color-picker value="${curColor}" title="Color libre" /></div>
+      <div class="tp-art-actions">${actions.join('')}</div>
+    `;
+
     this.bar.classList.remove('hidden');
-    this._bindBarEvents();
+    this._bindBodyEvents();
   }
 
-  _bindBarEvents() {
-    this.bar.querySelectorAll('select[data-prop]').forEach((sel) => {
+  _bindBodyEvents() {
+    this.bodyEl.querySelectorAll('select[data-prop]').forEach((sel) => {
       sel.addEventListener('change', () => this.onPatch({ [sel.dataset.prop]: parseFloat(sel.value) }));
     });
-
-    this.bar.querySelectorAll('select[data-screws]').forEach((sel) => {
+    this.bodyEl.querySelectorAll('select[data-screws]').forEach((sel) => {
       sel.addEventListener('change', () => {
         if (!this.currentItem) return;
         const n = parseInt(sel.value, 10);
-        if (sel.dataset.screws === 'hip') {
-          this.onPatch({ cupScrewsList: ensureHipScrews(this.currentItem, n) });
-        } else {
-          this.onPatch({ secScrewsList: ensureShoulderScrews(this.currentItem, n) });
-        }
+        if (sel.dataset.screws === 'hip') this.onPatch({ cupScrewsList: ensureHipScrews(this.currentItem, n) });
+        else this.onPatch({ secScrewsList: ensureShoulderScrews(this.currentItem, n) });
       });
     });
-
-    this.bar.querySelectorAll('input[data-range]').forEach((inp) => {
+    this.bodyEl.querySelectorAll('input[data-range]').forEach((inp) => {
       inp.addEventListener('input', () => {
         const prop = inp.dataset.range;
         const val = parseFloat(inp.value);
-        const lbl = this.bar.querySelector(`[data-val="${prop}"]`);
+        const lbl = this.bodyEl.querySelector(`[data-val="${prop}"]`);
         if (lbl) lbl.textContent = prop === 'cupInclinationDeg' ? `${Math.round(val)}°` : `${Math.round(val * 100)}%`;
         this.onPatch({ [prop]: val }, { silentSync: true });
       });
     });
-
-    this.bar.querySelectorAll('[data-color]').forEach((btn) => {
+    this.bodyEl.querySelectorAll('[data-color]').forEach((btn) => {
       btn.addEventListener('click', () => this.onPatch({ color: btn.dataset.color }));
     });
-
-    this.bar.querySelector('[data-color-picker]')?.addEventListener('input', (e) => {
+    this.bodyEl.querySelector('[data-color-picker]')?.addEventListener('input', (e) => {
       this.onPatch({ color: e.target.value }, { silentSync: true });
     });
-
-    this.bar.querySelectorAll('button[data-toggle]').forEach((btn) => {
+    this.bodyEl.querySelectorAll('button[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.currentItem) return;
         const key = btn.dataset.toggle;
-        if (key === 'viewMode') {
-          this.onPatch({ viewMode: this.currentItem.viewMode === 'lat' ? 'ap' : 'lat' });
-        } else if (key === 'lateralOffsetMode') {
+        if (key === 'viewMode') this.onPatch({ viewMode: this.currentItem.viewMode === 'lat' ? 'ap' : 'lat' });
+        else if (key === 'lateralOffsetMode') {
           this.onPatch({ lateralOffsetMode: this.currentItem.lateralOffsetMode === 'high' ? 'standard' : 'high' });
-        } else {
-          this.onPatch({ [key]: !this.currentItem[key] });
-        }
+        } else this.onPatch({ [key]: !this.currentItem[key] });
       });
     });
-
-    this.bar.querySelector('[data-action="center-cup"]')?.addEventListener('click', () => {
+    this.bodyEl.querySelector('[data-action="center-cup"]')?.addEventListener('click', () => {
       this.onPatch({ cupDx: 0, cupDy: 0, cupInclinationDeg: 45 });
     });
-    this.bar.querySelector('[data-action="center-sec"]')?.addEventListener('click', () => {
+    this.bodyEl.querySelector('[data-action="center-sec"]')?.addEventListener('click', () => {
       this.onPatch({ secDx: 0, secDy: 0, secAngleDeg: 0 });
     });
-    this.bar.querySelector('[data-action="flip"]')?.addEventListener('click', () => {
+    this.bodyEl.querySelector('[data-action="flip"]')?.addEventListener('click', () => {
       if (this.currentItem) this.onPatch({ flipped: this.currentItem.flipped === -1 ? 1 : -1 });
     });
-    this.bar.querySelector('[data-action="opacity"]')?.addEventListener('click', () => {
+    this.bodyEl.querySelector('[data-action="opacity"]')?.addEventListener('click', () => {
       if (!this.currentItem) return;
       const cur = this.currentItem.opacity ?? 0.85;
       this.onPatch({ opacity: cur > 0.75 ? 0.55 : cur > 0.45 ? 0.32 : 0.85 });
     });
-    this.bar.querySelector('[data-action="delete"]')?.addEventListener('click', () => this.onDelete());
   }
 }
