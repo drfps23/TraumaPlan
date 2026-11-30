@@ -1,8 +1,8 @@
 /**
- * TraumaPlan — Implantes Avanzados de Osteosíntesis (advancedTraumaImplants.js)
- * Incluye Obenque refinado (Rótula ancho libre / Olécranon 2K o 1 tornillo Ø6.5),
+ * TraumaPlan — Implantes Avanzados de Osteosíntesis con Vistas AP / Lateral (advancedTraumaImplants.js)
+ * Incluye Obenque refinado (Rótula ancho libre / Olécranon 2K o 1 Tornillo Ø6.5),
  * Clavo de Húmero, Placa Helicoidal de Húmero (MIPO 90°), Placas Condilares de
- * Húmero Distal (Medial y Dorsolateral) y Placa de Reconstrucción Maleable (curva libre).
+ * Húmero Distal (Medial y Dorsolateral) y Placa de Reconstrucción Maleable (Frente y Perfil).
  */
 
 import {
@@ -14,6 +14,7 @@ import {
 const FALLBACK_PX_PER_MM = 4.0;
 
 const BASE_VISUAL = {
+  viewMode: 'front', // 'front' (AP / Frente) | 'profile' (Lateral / Perfil)
   color: '#38bdf8',
   lineWidth: 1.9,
   sizeScale: 1.0,
@@ -27,7 +28,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'tension_band',
     name: 'Banda de Tensión (Obenque)',
     shortName: 'Obenque',
-    category: 'Rótula (ancho libre) · Olécranon (2K o 1 Tornillo Ø6.5)',
+    category: 'Rótula (ancho libre) · Olécranon (2K o 1 Tornillo Ø6.5) · AP/Lat',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
     variants: [
       { id: 'patella_k', label: 'Rótula (2 Agujas K)' },
       { id: 'olecranon_k', label: 'Olécranon (2 Agujas K)' },
@@ -46,7 +48,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'nail_humerus',
     name: 'Clavo Endomedular de Húmero',
     shortName: 'Clavo Húmero',
-    category: 'Clavo Humeral Multibloqueo (curvatura proximal 5°)',
+    category: 'Clavo Humeral Multibloqueo (AP / Lateral)',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
     diaOptionsMm: [7, 8, 9, 10],
     lenOptionsMm: [180, 200, 220, 240, 260, 280, 300],
     defaults: {
@@ -61,7 +64,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'plate_humeral_helical',
     name: 'Placa Helicoidal de Húmero (MIPO)',
     shortName: 'Helicoidal Húmero',
-    category: 'Torsión 90° (Lateral proximal → Anterior distal)',
+    category: 'Torsión 90° (Lateral proximal → Anterior distal) · AP/Lat',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
     holeOptions: [6, 8, 10, 12, 14],
     defaults: {
       ...BASE_VISUAL,
@@ -74,7 +78,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'plate_humerus_distal_medial',
     name: 'Placa Condilar Húmero Distal — Medial',
     shortName: 'Húm. Distal Medial',
-    category: 'Columna Medial 3.5/2.7 mm (tornillos transcondilares)',
+    category: 'Columna Medial 3.5/2.7 mm (AP / Lateral)',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
     holeOptions: [5, 7, 9, 11],
     defaults: {
       ...BASE_VISUAL,
@@ -87,7 +92,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'plate_humerus_distal_lateral',
     name: 'Placa Condilar Húmero Distal — Dorsolateral',
     shortName: 'Húm. Distal Lateral',
-    category: 'Columna Lateral 3.5/2.7 mm (soporte capitelum)',
+    category: 'Columna Lateral 3.5/2.7 mm (AP / Lateral)',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
     holeOptions: [5, 7, 9, 11],
     defaults: {
       ...BASE_VISUAL,
@@ -100,7 +106,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
     id: 'plate_recon_malleable',
     name: 'Placa de Reconstrucción Maleable (3.5 mm)',
     shortName: 'Recon. Maleable',
-    category: 'Moldeo libre con 3 nodos curvos (pelvis / clavícula / húmero)',
+    category: 'Moldeo libre 3 nodos · Frente (Cara) y Perfil (Canto + Tornillos)',
+    viewLabels: { front: 'Frente', profile: 'Perfil' },
     holeOptions: [6, 8, 10, 12, 14],
     defaults: {
       ...BASE_VISUAL,
@@ -122,6 +129,12 @@ export function isAdvancedTraumaType(type) {
   return Boolean(ADVANCED_TRAUMA_CATALOG[type]);
 }
 
+export function getAdvancedViewLabel(item) {
+  const spec = ADVANCED_TRAUMA_CATALOG[item?.type];
+  const labels = spec?.viewLabels || { front: 'AP', profile: 'Lateral' };
+  return item?.viewMode === 'profile' ? labels.profile : labels.front;
+}
+
 function getTransform(engine, calibration, item) {
   const o = engine.imageToScreen(item.x, item.y);
   const ux = engine.imageToScreen(item.x + 1, item.y);
@@ -138,7 +151,8 @@ function getTransform(engine, calibration, item) {
 }
 
 function getReconCtrlPts(item) {
-  const halfL = (Number(item.lengthMm) || (Number(item.holes || 8) * 14)) * Number(item.lengthScale || 1) / 2;
+  const halfL =
+    ((Number(item.lengthMm) || Number(item.holes || 8) * 14) * Number(item.lengthScale || 1)) / 2;
   if (Array.isArray(item.ctrlPts) && item.ctrlPts.length === 3) {
     return item.ctrlPts.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }));
   }
@@ -153,6 +167,34 @@ function evalQuadBezier(p0, p1, p2, t) {
   const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
   const mag = Math.hypot(tx, ty) || 1;
   return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+}
+
+function drawAxialScrewHead(ctx, x, y, r, stroke) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = hexToRgba(stroke, 0.42);
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Ranura hexagonal central
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const hx = x + Math.cos(a) * r * 0.48;
+    const hy = y + Math.sin(a) * r * 0.48;
+    if (i === 0) ctx.moveTo(hx, hy);
+    else ctx.lineTo(hx, hy);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(9, 13, 20, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function getAdvancedTraumaHandlesLocalMm(item) {
@@ -170,11 +212,12 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
   }
 
   if (item.type === 'tension_band') {
+    const showWidth = item.viewMode !== 'profile' && item.variant !== 'olecranon_screw';
     const halfW = (Number(item.widthMm || 22) * Number(item.widthScale || 1)) / 2;
     return {
       rotate: { x: 0, y: len / 2 + 18 },
       bendNodes: [],
-      widthNode: item.variant === 'olecranon_screw' ? null : { x: halfW + 8, y: 0 }
+      widthNode: showWidth ? { x: halfW + 8, y: 0 } : null
     };
   }
 
@@ -192,17 +235,18 @@ export function getAdvancedTraumaBoundsMm(item) {
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
     return {
-      minX: Math.min(...xs) - 14,
-      maxX: Math.max(...xs) + 14,
-      minY: Math.min(...ys) - 14,
-      maxY: Math.max(...ys) + 14,
+      minX: Math.min(...xs) - 16,
+      maxX: Math.max(...xs) + 16,
+      minY: Math.min(...ys) - 16,
+      maxY: Math.max(...ys) + 16,
       handleLocalPt: handles.rotate
     };
   }
   const len = (Number(item.lengthMm) || 120) * Number(item.lengthScale || 1);
-  const halfW = item.type === 'tension_band'
-    ? Math.max(18, (Number(item.widthMm || 22) * Number(item.widthScale || 1)) / 2 + 10)
-    : 22 * Number(item.widthScale || 1);
+  const halfW =
+    item.type === 'tension_band' && item.viewMode !== 'profile'
+      ? Math.max(18, (Number(item.widthMm || 22) * Number(item.widthScale || 1)) / 2 + 10)
+      : 22 * Number(item.widthScale || 1);
   return {
     minX: -halfW,
     maxX: halfW,
@@ -213,7 +257,7 @@ export function getAdvancedTraumaBoundsMm(item) {
 }
 
 /* ============================================================
-   1. BANDA DE TENSIÓN / OBENQUE (RÓTULA Y OLÉCRANON)
+   1. BANDA DE TENSIÓN / OBENQUE (AP Y LATERAL)
    ============================================================ */
 function drawFigureOfEightWire(ctx, topY, botY, halfW, px, stroke, lw) {
   const wireColor = '#fde047';
@@ -223,7 +267,6 @@ function drawFigureOfEightWire(ctx, topY, botY, halfW, px, stroke, lw) {
   ctx.lineWidth = Math.max(1.5, lw * 0.9);
   ctx.lineJoin = 'round';
 
-  // Lazo en 8 abrazando polos superior e inferior
   ctx.beginPath();
   ctx.moveTo(-halfW - 2 * px, topY);
   ctx.quadraticCurveTo(0, topY - 4.5 * px, halfW + 2 * px, topY);
@@ -232,7 +275,6 @@ function drawFigureOfEightWire(ctx, topY, botY, halfW, px, stroke, lw) {
   ctx.closePath();
   ctx.stroke();
 
-  // Segundo trazo sutil (alambre cerclaje 1.2 mm) + nudo trenzado lateral
   ctx.strokeStyle = hexToRgba(stroke, 0.55);
   ctx.lineWidth = 0.9;
   ctx.stroke();
@@ -250,21 +292,21 @@ function drawFigureOfEightWire(ctx, topY, botY, halfW, px, stroke, lw) {
   ctx.restore();
 }
 
-function drawTensionBand(ctx, px, item, stroke, fill, lw) {
+function drawTensionBandProfile(ctx, px, item, stroke, fill, lw) {
   const variant = item.variant || 'patella_k';
   const len = Number(item.lengthMm || 78) * Number(item.lengthScale || 1) * px;
   const halfL = len / 2;
-  const halfW = (Number(item.widthMm || 22) * Number(item.widthScale || 1) * px) / 2;
+  const kR = Math.max(1.2, (Number(item.kWireDiaMm || 2.0) * px) / 2);
+  const wireColor = '#fde047';
 
   if (variant === 'olecranon_screw') {
-    // 1 solo tornillo esponjoso intramedular Ø6.5 mm + arandela + cerclaje en 8 hasta túnel distal
     const screwTopY = -halfL + 4 * px;
     const screwTipY = halfL - 4 * px;
     const diaPx = Number(item.screwDiaMm || 6.5) * px;
-    const tunnelY = halfL * 0.56;
-    const wireW = Math.max(7 * px, diaPx * 0.95);
+    const tunnelX = 10 * px;
+    const tunnelY = halfL * 0.54;
 
-    // Arandela metálica bajo la cabeza del tornillo
+    // Arandela metálica proximal
     ctx.beginPath();
     ctx.rect(-diaPx * 0.95, screwTopY + 1.5 * px, diaPx * 1.9, 2.2 * px);
     ctx.fillStyle = fill;
@@ -273,19 +315,27 @@ function drawTensionBand(ctx, px, item, stroke, fill, lw) {
     ctx.lineWidth = lw * 0.85;
     ctx.stroke();
 
-    // Túnel óseo transversal distal (círculo cortical)
+    // Túnel cortical dorsal del cúbito
     ctx.beginPath();
-    ctx.arc(0, tunnelY, 2.2 * px, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.arc(tunnelX, tunnelY, 2.1 * px, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
     ctx.fill();
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Cerclaje en 8 desde cabeza/arandela hasta túnel distal
-    drawFigureOfEightWire(ctx, screwTopY + 3.5 * px, tunnelY, wireW, px, stroke, lw);
+    // Banda de tensión dorsal en 8 (perfil sagital)
+    ctx.save();
+    ctx.strokeStyle = wireColor;
+    ctx.lineWidth = Math.max(1.5, lw * 0.9);
+    ctx.beginPath();
+    ctx.moveTo(2 * px, screwTopY + 3.5 * px);
+    ctx.quadraticCurveTo(13 * px, screwTopY + 8 * px, 10 * px, 0);
+    ctx.quadraticCurveTo(8 * px, tunnelY * 0.7, tunnelX, tunnelY);
+    ctx.quadraticCurveTo(14 * px, 2 * px, 5 * px, screwTopY + 3.5 * px);
+    ctx.stroke();
+    ctx.restore();
 
-    // Tornillo esponjoso rosca parcial Ø6.5 mm
     drawSurgicalScrew(ctx, 0, screwTopY, 0, screwTipY, diaPx, {
       stroke,
       fill: hexToRgba(stroke, 0.34),
@@ -295,7 +345,112 @@ function drawTensionBand(ctx, px, item, stroke, fill, lw) {
     return;
   }
 
-  // 2 agujas K paralelas (Rótula ancho libre o Olécranon)
+  if (variant === 'olecranon_k') {
+    // Vista lateral de codo AO: 2 agujas K oblicuas hacia cortical anterior cubital + cerclaje dorsal
+    const tunnelX = 9 * px;
+    const tunnelY = halfL * 0.52;
+
+    [-2.2 * px, 1.8 * px].forEach((off) => {
+      ctx.beginPath();
+      ctx.moveTo(off + 4.5 * px, -halfL + 4 * px);
+      ctx.quadraticCurveTo(off + 3.5 * px, -halfL - 2.5 * px, off, -halfL);
+      ctx.lineTo(off - 14 * px, halfL);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(2.0, kR * 2);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    });
+
+    ctx.beginPath();
+    ctx.arc(tunnelX, tunnelY, 2.1 * px, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = wireColor;
+    ctx.lineWidth = Math.max(1.5, lw * 0.9);
+    ctx.beginPath();
+    ctx.moveTo(1 * px, -halfL + 4 * px);
+    ctx.quadraticCurveTo(12 * px, -halfL + 12 * px, 11 * px, 0);
+    ctx.lineTo(tunnelX, tunnelY);
+    ctx.quadraticCurveTo(15 * px, 4 * px, 4 * px, -halfL + 5 * px);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Rótula Lateral: 2 agujas K longitudinales paralelas en mitad anterior + cerclaje sobre cara anterior
+  [-2.6 * px, 0.8 * px].forEach((kx) => {
+    ctx.beginPath();
+    ctx.moveTo(kx + 4 * px, -halfL + 4 * px);
+    ctx.quadraticCurveTo(kx + 3.5 * px, -halfL - 2.5 * px, kx, -halfL);
+    ctx.lineTo(kx, halfL);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(2.0, kR * 2);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  });
+
+  ctx.save();
+  ctx.strokeStyle = wireColor;
+  ctx.lineWidth = Math.max(1.5, lw * 0.9);
+  ctx.beginPath();
+  ctx.moveTo(-2.5 * px, -halfL + 5 * px);
+  ctx.quadraticCurveTo(11 * px, -halfL + 8 * px, 10 * px, 0);
+  ctx.quadraticCurveTo(11 * px, halfL - 10 * px, -2.5 * px, halfL - 7 * px);
+  ctx.quadraticCurveTo(7.5 * px, 0, 1 * px, -halfL + 5 * px);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTensionBand(ctx, px, item, stroke, fill, lw) {
+  if (item.viewMode === 'profile') {
+    drawTensionBandProfile(ctx, px, item, stroke, fill, lw);
+    return;
+  }
+
+  const variant = item.variant || 'patella_k';
+  const len = Number(item.lengthMm || 78) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const halfW = (Number(item.widthMm || 22) * Number(item.widthScale || 1) * px) / 2;
+
+  if (variant === 'olecranon_screw') {
+    const screwTopY = -halfL + 4 * px;
+    const screwTipY = halfL - 4 * px;
+    const diaPx = Number(item.screwDiaMm || 6.5) * px;
+    const tunnelY = halfL * 0.56;
+    const wireW = Math.max(7 * px, diaPx * 0.95);
+
+    ctx.beginPath();
+    ctx.rect(-diaPx * 0.95, screwTopY + 1.5 * px, diaPx * 1.9, 2.2 * px);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw * 0.85;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, tunnelY, 2.2 * px, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    drawFigureOfEightWire(ctx, screwTopY + 3.5 * px, tunnelY, wireW, px, stroke, lw);
+
+    drawSurgicalScrew(ctx, 0, screwTopY, 0, screwTipY, diaPx, {
+      stroke,
+      fill: hexToRgba(stroke, 0.34),
+      lineWidth: lw,
+      partialThread: true
+    });
+    return;
+  }
+
   const kR = Math.max(1.2, (Number(item.kWireDiaMm || 2.0) * px) / 2);
   const spread = variant === 'olecranon_k' ? Math.min(halfW, 8.5 * px) : halfW;
   const skew = variant === 'olecranon_k' ? 4.5 * px : 0;
@@ -303,11 +458,10 @@ function drawTensionBand(ctx, px, item, stroke, fill, lw) {
   [-spread, spread].forEach((kx) => {
     const xBot = kx + skew;
     ctx.beginPath();
-    // Extremo proximal doblado en gancho/J para evitar migración
     ctx.moveTo(kx - kR * 2.4, -halfL + 4 * px);
     ctx.quadraticCurveTo(kx - kR * 2.2, -halfL - 2.5 * px, kx, -halfL);
     ctx.lineTo(xBot, halfL - 5 * px);
-    ctx.lineTo(xBot, halfL); // Punta trocar
+    ctx.lineTo(xBot, halfL);
     ctx.strokeStyle = stroke;
     ctx.lineWidth = Math.max(2.0, kR * 2);
     ctx.lineCap = 'round';
@@ -321,24 +475,34 @@ function drawTensionBand(ctx, px, item, stroke, fill, lw) {
 }
 
 /* ============================================================
-   2. CLAVO ENDOMEDULAR DE HÚMERO (CURVATURA PROXIMAL 5°)
+   2. CLAVO ENDOMEDULAR DE HÚMERO (AP Y LATERAL)
    ============================================================ */
 function drawHumeralNail(ctx, px, item, stroke, fill, lw) {
+  const isProfile = item.viewMode === 'profile';
   const len = Number(item.lengthMm || 240) * Number(item.lengthScale || 1) * px;
   const halfL = len / 2;
   const dia = Number(item.diameterMm || 8) * Number(item.widthScale || 1) * px;
   const rProx = Math.max(dia * 0.62, 4.6 * px);
   const rDist = Math.max(dia * 0.48, 3.4 * px);
-  const bendX = -4.5 * px; // Curvatura proximal de Hertel (~5°)
   const yBend = -halfL + len * 0.24;
 
-  // Cuerpo del clavo canulado
+  // En AP: curvatura proximal de Hertel (~5°). En Lateral: perfil recto con sutil arco anterior
   ctx.beginPath();
-  ctx.moveTo(bendX - rProx, -halfL);
-  ctx.lineTo(bendX + rProx, -halfL);
-  ctx.quadraticCurveTo(rDist * 1.15, yBend, rDist, halfL - rDist * 1.6);
-  ctx.quadraticCurveTo(0, halfL + rDist * 0.8, -rDist, halfL - rDist * 1.6);
-  ctx.quadraticCurveTo(-rDist * 1.15, yBend, bendX - rProx, -halfL);
+  if (isProfile) {
+    const bow = 3.2 * px;
+    ctx.moveTo(-rProx, -halfL);
+    ctx.lineTo(rProx, -halfL);
+    ctx.quadraticCurveTo(rDist + bow, 0, rDist, halfL - rDist * 1.6);
+    ctx.quadraticCurveTo(0, halfL + rDist * 0.8, -rDist, halfL - rDist * 1.6);
+    ctx.quadraticCurveTo(-rDist + bow, 0, -rProx, -halfL);
+  } else {
+    const bendX = -4.5 * px;
+    ctx.moveTo(bendX - rProx, -halfL);
+    ctx.lineTo(bendX + rProx, -halfL);
+    ctx.quadraticCurveTo(rDist * 1.15, yBend, rDist, halfL - rDist * 1.6);
+    ctx.quadraticCurveTo(0, halfL + rDist * 0.8, -rDist, halfL - rDist * 1.6);
+    ctx.quadraticCurveTo(-rDist * 1.15, yBend, bendX - rProx, -halfL);
+  }
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -346,99 +510,109 @@ function drawHumeralNail(ctx, px, item, stroke, fill, lw) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Canal canulado interno
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(stroke, 0.55);
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath();
-  ctx.moveTo(bendX, -halfL + 3 * px);
-  ctx.quadraticCurveTo(0, yBend, 0, halfL - 5 * px);
-  ctx.stroke();
-  ctx.restore();
-
-  // Bloqueos proximales multiplanares (Ø4.0 mm roscados reales)
+  // Bloqueos proximales (Ø4.0 mm)
   const pCount = Math.max(0, Math.min(4, Number(item.proxScrews ?? 3)));
   const proxSpecs = [
-    { dy: 12, ang: -16, len: 42 },
-    { dy: 24, ang: 14, len: 40 },
-    { dy: 38, ang: -26, len: 46 }, // Tornillo ascendente al calcar
-    { dy: 50, ang: 0, len: 34 }
+    { dy: 12, ang: -16, len: 42, isAp: false },
+    { dy: 24, ang: 14, len: 38, isAp: true },
+    { dy: 38, ang: -24, len: 46, isAp: false },
+    { dy: 50, ang: 0, len: 34, isAp: true }
   ];
 
   for (let i = 0; i < pCount; i++) {
     const ps = proxSpecs[i];
     const cy = -halfL + ps.dy * px;
-    const cx = bendX * Math.max(0, 1 - ps.dy / (len / px * 0.28));
+    const cx = isProfile ? 1.2 * px : -4.5 * px * Math.max(0, 1 - ps.dy / ((len / px) * 0.28));
+    const showLongitudinal = isProfile ? ps.isAp : !ps.isAp || i === 1;
+
     if (item.showScrews !== false) {
-      const rad = (ps.ang * Math.PI) / 180;
-      const sx1 = cx - Math.cos(rad) * 14 * px;
-      const sy1 = cy - Math.sin(rad) * 14 * px;
-      const sx2 = sx1 + Math.cos(rad) * ps.len * px;
-      const sy2 = sy1 + Math.sin(rad) * ps.len * px;
-      drawSurgicalScrew(ctx, sx1, sy1, sx2, sy2, 3.8 * px, {
-        stroke,
-        fill: hexToRgba(stroke, 0.32),
-        lineWidth: lw
-      });
+      if (showLongitudinal) {
+        const rad = ((isProfile ? (ps.ang > 0 ? 12 : -10) : ps.ang) * Math.PI) / 180;
+        const sx1 = cx - Math.cos(rad) * 14 * px;
+        const sy1 = cy - Math.sin(rad) * 14 * px;
+        drawSurgicalScrew(
+          ctx,
+          sx1,
+          sy1,
+          sx1 + Math.cos(rad) * ps.len * px,
+          sy1 + Math.sin(rad) * ps.len * px,
+          3.8 * px,
+          { stroke, fill: hexToRgba(stroke, 0.32), lineWidth: lw }
+        );
+      } else {
+        drawAxialScrewHead(ctx, cx, cy, 2.5 * px, stroke);
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 1.9 * px, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
     }
-    ctx.beginPath();
-    ctx.arc(cx, cy, 1.9 * px, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
   }
 
-  // Bloqueos distales (AP y ML, Ø3.5 mm)
+  // Bloqueos distales (1 AP + 1 ML, Ø3.5 mm)
   const dCount = Math.max(0, Math.min(2, Number(item.distScrews ?? 2)));
-  [18, 32].slice(0, dCount).forEach((dOff, idx) => {
-    const cy = halfL - dOff * px;
-    if (item.showScrews !== false) {
-      drawSurgicalScrew(ctx, -15 * px, cy, 15 * px, cy, 3.4 * px, {
-        stroke,
-        fill: hexToRgba(stroke, 0.32),
-        lineWidth: lw
-      });
-    }
-    ctx.beginPath();
-    ctx.ellipse(0, cy, 1.7 * px, (idx === 1 ? 2.8 : 1.7) * px, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-  });
+  [
+    { dOff: 18, isAp: true },
+    { dOff: 32, isAp: false }
+  ]
+    .slice(0, dCount)
+    .forEach((ds) => {
+      const cy = halfL - ds.dOff * px;
+      const longitudinal = isProfile ? ds.isAp : !ds.isAp;
+      if (item.showScrews !== false) {
+        if (longitudinal) {
+          drawSurgicalScrew(ctx, -15 * px, cy, 15 * px, cy, 3.4 * px, {
+            stroke,
+            fill: hexToRgba(stroke, 0.32),
+            lineWidth: lw
+          });
+        } else {
+          drawAxialScrewHead(ctx, 0, cy, 2.2 * px, stroke);
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, cy, 1.7 * px, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+    });
 }
 
 /* ============================================================
-   3. PLACA HELICOIDAL DE HÚMERO (MIPO 90° LATERAL -> ANTERIOR)
+   3. PLACA HELICOIDAL DE HÚMERO (MIPO 90° — AP Y LATERAL)
    ============================================================ */
 function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw) {
+  const isProfile = item.viewMode === 'profile';
   const holes = Number(item.holes || 10);
-  const len = Number(item.lengthMm || (80 + holes * 12)) * Number(item.lengthScale || 1) * px;
+  const len = Number(item.lengthMm || 80 + holes * 12) * Number(item.lengthScale || 1) * px;
   const halfL = len / 2;
   const ws = Number(item.widthScale || 1);
-  const headW = 12 * ws * px;
-  const shaftW = 5.6 * ws * px;
-  const twistW = 3.2 * ws * px;
 
   const yHeadBot = -halfL + 40 * px;
   const yTwistMid = -halfL + len * 0.46;
   const yTwistBot = -halfL + len * 0.64;
 
-  // Silueta helicoidal: cabeza lateral ancha -> estrechamiento torsión 90° -> cuerpo anterior
+  // En AP: proximal de canto (lateral), torsión 90°, distal de frente (anterior)
+  // En Lateral: proximal de frente (lateral), torsión 90°, distal de canto (anterior)
+  const proxW = (isProfile ? 11.5 : 3.4) * ws * px;
+  const distW = (isProfile ? 3.2 : 6.2) * ws * px;
+  const twistW = 2.6 * ws * px;
+
   ctx.beginPath();
-  ctx.moveTo(-headW * 0.55, -halfL);
-  ctx.quadraticCurveTo(0, -halfL - 5 * px, headW * 0.72, -halfL + 4 * px);
-  ctx.bezierCurveTo(headW * 1.1, -halfL + 16 * px, headW * 0.9, yHeadBot, shaftW, yHeadBot + 8 * px);
-  ctx.bezierCurveTo(shaftW * 0.8, yTwistMid - 10 * px, twistW, yTwistMid, shaftW * 0.9, yTwistBot);
-  ctx.lineTo(shaftW * 0.85, halfL - 6 * px);
-  ctx.quadraticCurveTo(0, halfL + 3 * px, -shaftW * 0.85, halfL - 6 * px);
-  ctx.lineTo(-shaftW * 0.9, yTwistBot);
-  ctx.bezierCurveTo(-twistW, yTwistMid, -shaftW * 0.8, yTwistMid - 10 * px, -shaftW, yHeadBot + 8 * px);
-  ctx.bezierCurveTo(-headW * 0.88, yHeadBot, -headW * 0.96, -halfL + 14 * px, -headW * 0.55, -halfL);
+  ctx.moveTo(-proxW * 0.65, -halfL);
+  ctx.quadraticCurveTo(0, -halfL - 4 * px, proxW * 0.72, -halfL + 3 * px);
+  ctx.bezierCurveTo(proxW, -halfL + 16 * px, proxW * 0.9, yHeadBot, proxW * 0.75, yHeadBot + 8 * px);
+  ctx.bezierCurveTo(proxW * 0.6, yTwistMid - 10 * px, twistW, yTwistMid, distW, yTwistBot);
+  ctx.lineTo(distW * 0.92, halfL - 5 * px);
+  ctx.quadraticCurveTo(0, halfL + 3 * px, -distW * 0.92, halfL - 5 * px);
+  ctx.lineTo(-distW, yTwistBot);
+  ctx.bezierCurveTo(-twistW, yTwistMid, -proxW * 0.6, yTwistMid - 10 * px, -proxW * 0.75, yHeadBot + 8 * px);
+  ctx.bezierCurveTo(-proxW * 0.9, yHeadBot, -proxW, -halfL + 14 * px, -proxW * 0.65, -halfL);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -446,76 +620,159 @@ function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Líneas de torsión helicoidal de 90° en zona media (respetando nervio radial)
+  // Línea de torsión helicoidal 90°
   ctx.save();
   ctx.strokeStyle = hexToRgba(stroke, 0.75);
   ctx.lineWidth = 1.1;
   ctx.setLineDash([3, 2]);
   ctx.beginPath();
-  ctx.moveTo(-shaftW * 0.85, yHeadBot + 14 * px);
-  ctx.bezierCurveTo(twistW * 0.6, yTwistMid, -twistW * 0.6, yTwistMid + 8 * px, shaftW * 0.82, yTwistBot);
+  ctx.moveTo(-proxW * 0.65, yHeadBot + 12 * px);
+  ctx.bezierCurveTo(twistW * 0.7, yTwistMid, -twistW * 0.7, yTwistMid + 8 * px, distW * 0.85, yTwistBot);
   ctx.stroke();
   ctx.restore();
 
-  // Tornillos proximales divergentes + soporte calcar (Ø3.5 mm)
+  // Segmento proximal
   const proxScrews = [
     { y: -halfL + 11 * px, ang: -12, len: 42 },
     { y: -halfL + 21 * px, ang: 4, len: 46 },
     { y: -halfL + 31 * px, ang: -22, len: 48 }
   ];
   proxScrews.forEach((s) => {
-    if (item.showScrews !== false) {
-      const r = (s.ang * Math.PI) / 180;
-      drawSurgicalScrew(ctx, -2 * px, s.y, -2 * px + Math.cos(r) * s.len * px, s.y + Math.sin(r) * s.len * px, 3.5 * px, {
-        stroke,
-        fill: hexToRgba(stroke, 0.3),
-        lineWidth: lw
+    if (!isProfile) {
+      // AP: tornillos cefálicos largos entrando hacia medial
+      if (item.showScrews !== false) {
+        const r = (s.ang * Math.PI) / 180;
+        drawSurgicalScrew(
+          ctx,
+          -1.5 * px,
+          s.y,
+          -1.5 * px + Math.cos(r) * s.len * px,
+          s.y + Math.sin(r) * s.len * px,
+          3.5 * px,
+          { stroke, fill: hexToRgba(stroke, 0.3), lineWidth: lw }
+        );
+      }
+    } else {
+      // Lateral: cabeza lateral de frente (doble fila de orificios / cabezas axiales)
+      [-4.2 * px, 4.2 * px].forEach((hx) => {
+        if (item.showScrews !== false) drawAxialScrewHead(ctx, hx, s.y, 2.0 * px, stroke);
+        else {
+          ctx.beginPath();
+          ctx.arc(hx, s.y, 1.6 * px, 0, Math.PI * 2);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.strokeStyle = stroke;
+          ctx.stroke();
+        }
       });
     }
-    ctx.beginPath();
-    ctx.arc(0, s.y, 1.8 * px, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
   });
 
-  // Orificios y tornillos distales anteriores
+  // Segmento distal
   const distCount = Math.max(3, holes - 4);
   const yStart = yTwistBot + 6 * px;
   const yEnd = halfL - 10 * px;
   for (let i = 0; i < distCount; i++) {
     const t = distCount > 1 ? i / (distCount - 1) : 0.5;
     const cy = yStart + (yEnd - yStart) * t;
-    if (item.showScrews !== false && i % 2 === 0) {
-      drawSurgicalScrew(ctx, -2 * px, cy, 28 * px, cy, 3.5 * px, {
-        stroke,
-        fill: hexToRgba(stroke, 0.3),
-        lineWidth: lw
-      });
+    if (isProfile) {
+      // Lateral: segmento anterior de canto con tornillos bicorticales hacia posterior
+      if (item.showScrews !== false && (i === 0 || i === distCount - 1 || i % 2 === 0)) {
+        drawSurgicalScrew(ctx, -1.5 * px, cy, 28 * px, cy, 3.5 * px, {
+          stroke,
+          fill: hexToRgba(stroke, 0.3),
+          lineWidth: lw
+        });
+      }
+    } else {
+      // AP: segmento anterior de frente con orificios ovalados y cabezas axiales
+      ctx.beginPath();
+      ctx.ellipse(0, cy, 1.9 * px, 2.8 * px, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      if (item.showScrews !== false && (i === 0 || i === distCount - 1 || i % 2 === 0)) {
+        drawAxialScrewHead(ctx, 0, cy, 2.1 * px, stroke);
+      }
     }
-    ctx.beginPath();
-    ctx.ellipse(0, cy, 1.8 * px, 2.8 * px, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
   }
 }
 
 /* ============================================================
-   4. PLACAS CONDILARES DE HÚMERO DISTAL (MEDIAL Y DORSOLATERAL)
+   4. PLACAS CONDILARES DE HÚMERO DISTAL (AP Y LATERAL)
    ============================================================ */
 function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial) {
+  const isProfile = item.viewMode === 'profile';
   const holes = Number(item.holes || 7);
-  const len = Number(item.lengthMm || (58 + holes * 10)) * Number(item.lengthScale || 1) * px;
+  const len = Number(item.lengthMm || 58 + holes * 10) * Number(item.lengthScale || 1) * px;
   const halfL = len / 2;
   const ws = Number(item.widthScale || 1);
-  const sw = 4.6 * ws * px;
-  const dir = isMedial ? 1 : -1; // Dirección hacia la que se curva la paleta distal
 
-  // Silueta anatómica de columna medial o dorsolateral
+  if (isProfile) {
+    // Perfil sagital: placa de bajo perfil con curva anterior distal de ~28°
+    const thick = 3.2 * ws * px;
+    const halfT = thick / 2;
+    const curveY = halfL - 34 * px;
+    const antShift = 11 * px;
+
+    ctx.beginPath();
+    ctx.moveTo(-halfT, -halfL + 3 * px);
+    ctx.quadraticCurveTo(0, -halfL - 1 * px, halfT, -halfL + 3 * px);
+    ctx.lineTo(halfT, curveY);
+    ctx.quadraticCurveTo(halfT + antShift * 0.45, halfL - 14 * px, antShift + halfT, halfL - 2 * px);
+    ctx.quadraticCurveTo(antShift, halfL + 3 * px, antShift - halfT, halfL - 2 * px);
+    ctx.quadraticCurveTo(-halfT + antShift * 0.35, halfL - 14 * px, -halfT, curveY);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+
+    const shaftHoles = Math.max(3, holes - 3);
+    const yTop = -halfL + 10 * px;
+    const yMid = curveY - 4 * px;
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yMid - yTop) * t;
+      if (item.showScrews !== false && (i === 0 || i === shaftHoles - 1 || i % 2 === 0)) {
+        drawSurgicalScrew(ctx, -halfT * 0.5, cy, 24 * px, cy, 3.2 * px, {
+          stroke,
+          fill: hexToRgba(stroke, 0.3),
+          lineWidth: lw
+        });
+      }
+    }
+
+    // Bloque distal sagital
+    [
+      { x: antShift * 0.45, y: halfL - 22 * px },
+      { x: antShift * 0.8, y: halfL - 12 * px },
+      { x: antShift * 0.98, y: halfL - 3 * px }
+    ].forEach((pt) => {
+      if (item.showScrews !== false) {
+        if (!isMedial) {
+          // Dorsolateral: tornillos posteroanteriores hacia capitelum
+          drawSurgicalScrew(ctx, pt.x - 1 * px, pt.y, pt.x + 26 * px, pt.y + 4 * px, 2.7 * px, {
+            stroke,
+            fill: hexToRgba(stroke, 0.32),
+            lineWidth: lw
+          });
+        } else {
+          // Medial: tornillos transcondilares vistos axialmente
+          drawAxialScrewHead(ctx, pt.x, pt.y, 2.1 * px, stroke);
+        }
+      }
+    });
+    return;
+  }
+
+  // Vista AP coronal
+  const sw = 4.6 * ws * px;
+  const dir = isMedial ? 1 : -1;
+
   ctx.beginPath();
   ctx.moveTo(-sw, -halfL + 4 * px);
   ctx.quadraticCurveTo(0, -halfL - 2 * px, sw, -halfL + 4 * px);
@@ -538,7 +795,6 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Orificios diafisarios proximales + tornillos corticales Ø3.5 mm
   const shaftHoles = Math.max(3, holes - 3);
   const yTop = -halfL + 10 * px;
   const yMid = halfL - 40 * px;
@@ -561,7 +817,6 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial) {
     ctx.stroke();
   }
 
-  // Tornillos distales largos transcondilares / bloque articular (Ø2.7 mm)
   const distScrews = isMedial
     ? [
         { x: dir * 6, y: halfL - 24 * px, ang: 175, len: 42 },
@@ -594,16 +849,18 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial) {
 }
 
 /* ============================================================
-   5. PLACA DE RECONSTRUCCIÓN MALEABLE 3.5 mm (CON ESCOTADURAS)
+   5. PLACA DE RECONSTRUCCIÓN MALEABLE 3.5 mm (FRENTE Y PERFIL)
    ============================================================ */
 function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw) {
+  const isProfile = item.viewMode === 'profile';
   const pts = getReconCtrlPts(item);
   const p0 = { x: pts[0].x * px, y: pts[0].y * px };
   const p1 = { x: pts[1].x * px, y: pts[1].y * px };
   const p2 = { x: pts[2].x * px, y: pts[2].y * px };
 
   const holes = Math.max(4, Number(item.holes || 8));
-  const halfW = 5.0 * Number(item.widthScale || 1) * px;
+  const ws = Number(item.widthScale || 1);
+  const halfW = (isProfile ? 1.85 : 5.0) * ws * px;
   const steps = Math.max(48, holes * 10);
 
   const leftEdge = [];
@@ -612,10 +869,9 @@ function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw) {
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const s = evalQuadBezier(p0, p1, p2, t);
-    // Escotaduras clásicas de placa de reconstrucción maleable entre orificios
-    const wave = 0.78 + 0.22 * Math.cos(t * holes * Math.PI * 2);
+    const wave = isProfile ? 1.0 : 0.78 + 0.22 * Math.cos(t * holes * Math.PI * 2);
     const tipTaper = t < 0.04 ? t / 0.04 : t > 0.96 ? (1 - t) / 0.04 : 1;
-    const w = halfW * wave * (0.55 + 0.45 * tipTaper);
+    const w = halfW * wave * (0.62 + 0.38 * tipTaper);
     leftEdge.push({ x: s.x + s.nx * w, y: s.y + s.ny * w });
     rightEdge.push({ x: s.x - s.nx * w, y: s.y - s.ny * w });
   }
@@ -631,30 +887,48 @@ function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // Orificios distribuidos a lo largo de la curva + tornillos perpendiculares Ø3.5 mm
+  // Orificios y tornillos según la vista (Frente = cabezas axiales · Perfil = tornillos roscados Ø3.5 mm)
   for (let i = 0; i < holes; i++) {
     const t = (i + 0.5) / holes;
     const s = evalQuadBezier(p0, p1, p2, t);
 
-    if (item.showScrews !== false && (i === 0 || i === holes - 1 || i % 2 === 0)) {
-      drawSurgicalScrew(ctx, s.x, s.y, s.x + s.nx * 24 * px, s.y + s.ny * 24 * px, 3.4 * px, {
-        stroke,
-        fill: hexToRgba(stroke, 0.3),
-        lineWidth: lw
-      });
-    }
+    if (isProfile) {
+      // Marca del paso del orificio en el canto de la placa
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.nx * halfW, s.y - s.ny * halfW);
+      ctx.lineTo(s.x + s.nx * halfW, s.y + s.ny * halfW);
+      ctx.strokeStyle = hexToRgba(stroke, 0.8);
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
 
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(Math.atan2(s.ty, s.tx));
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 2.4 * px, 1.7 * px, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-    ctx.restore();
+      if (item.showScrews !== false && (i === 0 || i === holes - 1 || i % 2 === 0)) {
+        drawSurgicalScrew(
+          ctx,
+          s.x - s.nx * halfW * 0.7,
+          s.y - s.ny * halfW * 0.7,
+          s.x + s.nx * 26 * px,
+          s.y + s.ny * 26 * px,
+          3.5 * px,
+          { stroke, fill: hexToRgba(stroke, 0.32), lineWidth: lw }
+        );
+      }
+    } else {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(Math.atan2(s.ty, s.tx));
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 2.4 * px, 1.7 * px, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.restore();
+
+      if (item.showScrews !== false && (i === 0 || i === holes - 1 || i % 2 === 0)) {
+        drawAxialScrewHead(ctx, s.x, s.y, 2.0 * px, stroke);
+      }
+    }
   }
 }
 
@@ -662,14 +936,16 @@ export function describeAdvancedTraumaImplant(item) {
   const spec = ADVANCED_TRAUMA_CATALOG[item?.type];
   if (!spec) return 'Implante';
   const side = item.flipped === -1 ? 'Izq.' : 'Der.';
+  const view = getAdvancedViewLabel(item);
   if (item.type === 'tension_band') {
     const v = spec.variants.find((x) => x.id === item.variant)?.label || 'Obenque';
-    return `${spec.name} · ${v}${item.variant === 'patella_k' ? ` (ancho ${Math.round(item.widthMm || 22)} mm)` : ''}`;
+    const wTxt = item.variant === 'patella_k' && item.viewMode !== 'profile' ? ` (ancho ${Math.round(item.widthMm || 22)} mm)` : '';
+    return `${spec.name} · ${v}${wTxt} · ${view}`;
   }
   if (item.type === 'nail_humerus') {
-    return `${spec.name} (${side}) · Ø${item.diameterMm || 8} × ${Math.round((item.lengthMm || 240) * (item.lengthScale || 1))} mm`;
+    return `${spec.name} (${side}, ${view}) · Ø${item.diameterMm || 8} × ${Math.round((item.lengthMm || 240) * (item.lengthScale || 1))} mm`;
   }
-  return `${spec.name} (${side}) · ${item.holes || 8} orificios`;
+  return `${spec.name} (${side}, ${view}) · ${item.holes || 8} orif.`;
 }
 
 export function drawAdvancedTraumaImplant(ctx, engine, calibration, item, opts = {}) {
@@ -710,7 +986,6 @@ export function drawAdvancedTraumaImplant(ctx, engine, calibration, item, opts =
       break;
   }
 
-  // Nodos interactivos cuando el implante está seleccionado
   if (isSel) {
     drawHandleNode(ctx, handles.rotate.x * px, handles.rotate.y * px, '#fbbf24', '#0f172a', 7);
     if (handles.widthNode) {
