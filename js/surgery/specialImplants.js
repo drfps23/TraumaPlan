@@ -1,306 +1,542 @@
 /**
- * TraumaPlan — Motor Universal de Cuadros Flotantes Movibles y UX Táctil (draggablePanels.js)
- * Permite mover con clic izquierdo o dedo cualquier cuadro flotante (prótesis, implantes,
- * fragmentos, guía clínica, menú de mediciones y modales), evita scroll accidental en iOS/Android,
- * mantiene los paneles dentro de la pantalla al rotar el dispositivo e inyecta mejoras táctiles.
+ * TraumaPlan — Implantes Especiales (specialImplants.js)
+ * Módulo independiente para:
+ * - Placa Anatómica de Clavícula (curva en S, Superior y Perfil)
+ * - Placa Gancho Clavicular (gancho subacromial anatómico)
+ * - Sistema DHS (Tornillo Dinámico de Cadera 130°–140° con cañón sincronizado)
+ * - Respaldo compatible de Banda de Tensión / Obenque
  */
 
-const INTERACTIVE_SELECTOR =
-  'input, select, textarea, button, a, option, label, [contenteditable="true"], [data-no-drag]';
+import { hexToRgba } from '../arthroplasty/prosthesisPrimitives.js';
+import { getPlateSystemSpec } from './screwConfig.js';
 
-const EXCLUDED_STAGE_IDS = new Set([
-  'trauma-canvas',
-  'empty-canvas-state',
-  'prompt-pill'
+export const SPECIAL_IMPLANT_TYPES = new Set([
+  'plate_clavicle',
+  'plate_hook',
+  'plate_dhs',
+  'tension_band'
 ]);
 
-const MOBILE_UX_STYLES = `
-  /* Evitar selección de texto y menú contextual nativo de iOS sobre el lienzo y paneles */
-  #trauma-canvas,
-  .tp-art-panel,
-  .tp-imp-panel,
-  .tp-frag-bar {
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-  }
-
-  .tp-art-head,
-  .tp-imp-head,
-  .tp-frag-bar,
-  #measurement-guide {
-    touch-action: none;
-  }
-
-  .tp-art-body,
-  .tp-imp-body {
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-  }
-
-  /* Ajustes táctiles para pantallas móviles (iPhone / Android) */
-  @media (max-width: 640px), (pointer: coarse) {
-    .tp-art-panel,
-    .tp-imp-panel {
-      width: min(218px, calc(100vw - 68px)) !important;
-      max-height: 52vh !important;
-      top: max(8px, env(safe-area-inset-top)) !important;
-      right: 8px !important;
-    }
-
-    .tp-art-head,
-    .tp-imp-head {
-      padding: 8px 9px !important;
-    }
-
-    .tp-art-btn,
-    .tp-imp-btn,
-    .tp-frag-btn {
-      min-height: 28px;
-      padding: 4px 8px !important;
-      font-size: 11px !important;
-    }
-
-    .tp-art-sel,
-    .tp-imp-sel {
-      min-height: 28px;
-      font-size: 12px !important;
-    }
-
-    .tp-art-swatch,
-    .tp-imp-swatch {
-      width: 20px !important;
-      height: 20px !important;
-    }
-
-    .tp-art-color-input,
-    .tp-imp-color-input {
-      width: 24px !important;
-      height: 24px !important;
-    }
-
-    .tp-art-range,
-    .tp-imp-range {
-      height: 22px;
-    }
-  }
-`;
-
-let globalObserverInitialized = false;
-const trackedDraggables = new Set();
-
-function injectMobileUxStyles() {
-  if (document.getElementById('tp-mobile-ux-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'tp-mobile-ux-styles';
-  style.textContent = MOBILE_UX_STYLES;
-  document.head.appendChild(style);
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
 }
 
-function clampElementToViewport(el) {
-  if (!el || el.dataset.userDragged !== '1') return;
-  if (el.classList.contains('hidden')) return;
-
-  const style = window.getComputedStyle(el);
-  if (style.display === 'none') return;
-
-  const isFixed = style.position === 'fixed';
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0 || rect.height === 0) return;
-
-  let curLeft = parseFloat(el.style.left);
-  let curTop = parseFloat(el.style.top);
-  if (Number.isNaN(curLeft) || Number.isNaN(curTop)) return;
-
-  let maxLeft = Math.max(6, window.innerWidth - rect.width - 6);
-  let maxTop = Math.max(6, window.innerHeight - rect.height - 6);
-
-  if (!isFixed) {
-    const parent = el.offsetParent || document.body;
-    maxLeft = Math.max(6, parent.clientWidth - rect.width - 6);
-    maxTop = Math.max(6, parent.clientHeight - rect.height - 6);
-  }
-
-  el.style.left = `${Math.round(Math.max(6, Math.min(maxLeft, curLeft)))}px`;
-  el.style.top = `${Math.round(Math.max(6, Math.min(maxTop, curTop)))}px`;
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
 }
 
-/**
- * Convierte un elemento flotante en arrastrable con clic izquierdo o dedo.
- * @param {HTMLElement} el Elemento que se desplazará.
- * @param {object} opts { handle?: HTMLElement, onDragEnd?: Function }
- */
-export function makeElementDraggable(el, opts = {}) {
-  if (!el || el.dataset.tpDraggable === '1') return;
-  el.dataset.tpDraggable = '1';
-  trackedDraggables.add(el);
-
-  const handle = opts.handle || el;
-  if (!handle.style.cursor) {
-    handle.style.cursor = opts.handle ? 'grab' : 'move';
+export function createSpecialImplantDefaults(type) {
+  const base = { type, viewMode: 'front', rotation: 0, flipped: 1, opacity: 0.78 };
+  switch (type) {
+    case 'plate_clavicle':
+      return { ...base, system: 3.5, holes: 7, rotation: -Math.PI / 2, color: '#38bdf8' };
+    case 'plate_hook':
+      return { ...base, system: 3.5, holes: 5, rotation: -Math.PI / 2, color: '#22d3ee' };
+    case 'plate_dhs':
+      return { ...base, system: 4.5, holes: 4, color: '#a855f7' };
+    case 'tension_band':
+      return { ...base, lengthMm: 75, obenqueMode: 'kwire', color: '#f59e0b' };
+    default:
+      return null;
   }
-  handle.style.touchAction = 'none';
+}
 
-  let drag = null;
+export function getSpecialDimensionsMm(imp) {
+  const isProfile = imp.viewMode === 'profile';
 
-  const onPointerMove = (e) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
+  if (imp.type === 'plate_clavicle') {
+    const spec = getPlateSystemSpec(imp.system || 3.5);
+    const lengthMm = (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
+    return { widthMm: isProfile ? 10 : spec.widthMm * 2.1, lengthMm, spec };
+  }
 
-    if (!drag.active) {
-      if (Math.hypot(dx, dy) < 4) return;
-      drag.active = true;
-      el.style.right = 'auto';
-      el.style.bottom = 'auto';
-      el.style.transform = 'none';
-      el.style.margin = '0';
-      if (opts.handle) handle.style.cursor = 'grabbing';
-    }
+  if (imp.type === 'plate_hook') {
+    const spec = getPlateSystemSpec(imp.system || 3.5);
+    const hookZoneMm = 26;
+    const lengthMm = hookZoneMm + (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
+    return { widthMm: isProfile ? 24 : spec.widthMm * 1.6, hookZoneMm, lengthMm, spec };
+  }
 
-    if (e.cancelable) e.preventDefault();
+  if (imp.type === 'plate_dhs') {
+    const spec = getPlateSystemSpec(4.5);
+    const barrelZoneMm = 30;
+    const lengthMm = barrelZoneMm + (imp.holes - 1) * spec.pitchMm + spec.marginMm * 2;
+    return { widthMm: isProfile ? spec.widthMm : 42, barrelZoneMm, lengthMm, spec };
+  }
 
-    const nextLeft = Math.max(
-      drag.minLeft,
-      Math.min(drag.maxLeft, drag.originLeft + dx)
-    );
-    const nextTop = Math.max(
-      drag.minTop,
-      Math.min(drag.maxTop, drag.originTop + dy)
-    );
+  if (imp.type === 'tension_band') {
+    return { widthMm: isProfile ? 24 : 34, lengthMm: imp.lengthMm || 75 };
+  }
 
-    el.style.left = `${Math.round(nextLeft)}px`;
-    el.style.top = `${Math.round(nextTop)}px`;
-    el.dataset.userDragged = '1';
-  };
+  return null;
+}
 
-  const endDrag = (e) => {
-    if (!drag || (e && e.pointerId !== drag.pointerId)) return;
-    const wasActive = drag.active;
-    drag = null;
-    if (opts.handle) handle.style.cursor = 'grab';
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', endDrag);
-    window.removeEventListener('pointercancel', endDrag);
-    if (wasActive && typeof opts.onDragEnd === 'function') {
-      opts.onDragEnd({ left: el.style.left, top: el.style.top });
-    }
-  };
-
-  handle.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (e.target.closest(INTERACTIVE_SELECTOR)) return;
-
-    e.stopPropagation();
-
-    const style = window.getComputedStyle(el);
-    const isFixed = style.position === 'fixed';
-    const rect = el.getBoundingClientRect();
-
-    let originLeft = rect.left;
-    let originTop = rect.top;
-    let maxLeft = Math.max(6, window.innerWidth - rect.width - 6);
-    let maxTop = Math.max(6, window.innerHeight - rect.height - 6);
-
-    if (!isFixed) {
-      const parent = el.offsetParent || document.body;
-      const pRect = parent.getBoundingClientRect();
-      originLeft = rect.left - pRect.left - (parent.clientLeft || 0);
-      originTop = rect.top - pRect.top - (parent.clientTop || 0);
-      maxLeft = Math.max(6, parent.clientWidth - rect.width - 6);
-      maxTop = Math.max(6, parent.clientHeight - rect.height - 6);
-    }
-
-    drag = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originLeft,
-      originTop,
-      minLeft: 6,
-      minTop: 6,
-      maxLeft,
-      maxTop,
-      active: false
+export function buildSpecialImplantScrews(imp, dims, prevMap) {
+  const merge = (def) => {
+    const prev = prevMap.get(def.id);
+    if (!prev) return def;
+    return {
+      ...def,
+      active: typeof prev.active === 'boolean' ? prev.active : def.active,
+      lengthMm: typeof prev.lengthMm === 'number' ? clamp(prev.lengthMm, def.minLenMm, def.maxLenMm) : def.lengthMm,
+      angleOffsetDeg:
+        typeof prev.angleOffsetDeg === 'number'
+          ? clamp(prev.angleOffsetDeg, -def.maxVarAngleDeg, def.maxVarAngleDeg)
+          : def.angleOffsetDeg
     };
-
-    window.addEventListener('pointermove', onPointerMove, { passive: false });
-    window.addEventListener('pointerup', endDrag);
-    window.addEventListener('pointercancel', endDrag);
-  });
-}
-
-function isFloatingOverlayBox(el) {
-  if (!(el instanceof HTMLElement)) return false;
-  if (el.dataset.tpDraggable === '1') return false;
-  if (el.classList.contains('modal-overlay') || el.classList.contains('tp-pro-overlay')) {
-    return false;
-  }
-  const style = window.getComputedStyle(el);
-  if (style.position !== 'fixed' && style.position !== 'absolute') return false;
-  const rect = el.getBoundingClientRect();
-  if (rect.width > window.innerWidth * 0.9 && rect.height > window.innerHeight * 0.9) {
-    return false;
-  }
-  return true;
-}
-
-function scanAndBindDraggables() {
-  const guide = document.getElementById('measurement-guide');
-  if (guide) makeElementDraggable(guide);
-
-  const stage = document.getElementById('canvas-stage');
-  if (stage) {
-    Array.from(stage.children).forEach((child) => {
-      if (!(child instanceof HTMLElement)) return;
-      if (EXCLUDED_STAGE_IDS.has(child.id)) return;
-      if (child.tagName === 'CANVAS') return;
-      if (child.classList.contains('canvas-bottom-bar') || child.classList.contains('bottom-controls')) {
-        return;
-      }
-      if (isFloatingOverlayBox(child)) {
-        makeElementDraggable(child);
-      }
-    });
-  }
-
-  Array.from(document.body.children).forEach((child) => {
-    if (!(child instanceof HTMLElement)) return;
-    if (child.id === 'app' || child.classList.contains('app-shell')) return;
-    if (isFloatingOverlayBox(child)) {
-      makeElementDraggable(child);
-    }
-  });
-
-  document.querySelectorAll('.modal-card').forEach((card) => {
-    const header = card.querySelector('.modal-header');
-    if (header && card.dataset.tpDraggable !== '1') {
-      card.style.position = 'relative';
-      makeElementDraggable(card, { handle: header });
-    }
-  });
-}
-
-export function initGlobalFloatingDraggables() {
-  injectMobileUxStyles();
-  if (globalObserverInitialized) return;
-  globalObserverInitialized = true;
-
-  scanAndBindDraggables();
-
-  const observer = new MutationObserver(() => {
-    scanAndBindDraggables();
-  });
-
-  observer.observe(document.body, { childList: true, subtree: false });
-  const stage = document.getElementById('canvas-stage');
-  if (stage) {
-    observer.observe(stage, { childList: true, subtree: false });
-  }
-
-  const reclampAll = () => {
-    trackedDraggables.forEach((el) => clampElementToViewport(el));
   };
-  window.addEventListener('resize', reclampAll);
-  window.addEventListener('orientationchange', () => setTimeout(reclampAll, 150));
+
+  const screws = [];
+  const halfL = dims.lengthMm / 2;
+  const spec = dims.spec || getPlateSystemSpec(imp.system || 3.5);
+
+  if (imp.type === 'plate_clavicle') {
+    const startY = -halfL + spec.marginMm;
+    const mid = Math.floor(imp.holes / 2);
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      screws.push(merge({
+        id: `clav_${i}`,
+        label: `Clavícula #${i + 1}`,
+        role: 'shaft',
+        view: 'profile',
+        originX: spec.thicknessMm / 2,
+        originY: y,
+        baseAngleDeg: 180,
+        angleOffsetDeg: 0,
+        maxVarAngleDeg: 15,
+        lengthMm: 16,
+        minLenMm: 10,
+        maxLenMm: 28,
+        diameterMm: spec.system,
+        active: !(imp.holes >= 6 && i === mid),
+        color: '#fbbf24'
+      }));
+    }
+    return screws;
+  }
+
+  if (imp.type === 'plate_hook') {
+    const startY = -halfL + dims.hookZoneMm + spec.marginMm;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      screws.push(merge({
+        id: `hook_${i}`,
+        label: `Medial #${i + 1}`,
+        role: 'shaft',
+        view: 'profile',
+        originX: spec.thicknessMm / 2,
+        originY: y,
+        baseAngleDeg: 180,
+        angleOffsetDeg: 0,
+        maxVarAngleDeg: 12,
+        lengthMm: 16,
+        minLenMm: 10,
+        maxLenMm: 28,
+        diameterMm: spec.system,
+        active: true,
+        color: '#fbbf24'
+      }));
+    }
+    return screws;
+  }
+
+  if (imp.type === 'plate_dhs') {
+    const plateX = -10;
+    screws.push(merge({
+      id: 'dhs_lag',
+      label: 'Tornillo Deslizante DHS (135°)',
+      role: 'cephalic',
+      view: 'front',
+      originX: plateX - 2,
+      originY: -halfL + 18,
+      baseAngleDeg: -45,
+      angleOffsetDeg: 0,
+      maxVarAngleDeg: 5,
+      lengthMm: 95,
+      minLenMm: 65,
+      maxLenMm: 130,
+      diameterMm: 12.5,
+      active: true,
+      color: '#fbbf24'
+    }));
+
+    const startY = -halfL + dims.barrelZoneMm + spec.marginMm;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      screws.push(merge({
+        id: `dhs_cort_${i}`,
+        label: `Cortical DHS #${i + 1}`,
+        role: 'shaft',
+        view: 'front',
+        originX: plateX - 2,
+        originY: y,
+        baseAngleDeg: 0,
+        angleOffsetDeg: 0,
+        maxVarAngleDeg: 10,
+        lengthMm: 38,
+        minLenMm: 20,
+        maxLenMm: 68,
+        diameterMm: 4.5,
+        active: true,
+        color: '#38bdf8'
+      }));
+    }
+    return screws;
+  }
+
+  return screws;
+}
+
+function drawClaviclePlate(ctx, imp, dims, strokeMm) {
+  const { lengthMm: L, spec } = dims;
+  const halfL = L / 2;
+  const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#38bdf8';
+
+  if (isProfile) {
+    const halfT = spec.thicknessMm / 2;
+    drawRoundedRect(ctx, -halfT, -halfL, spec.thicknessMm, L, halfT * 0.85);
+    ctx.fillStyle = hexToRgba(col, 0.32);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.5;
+    ctx.stroke();
+
+    const startY = -halfL + spec.marginMm;
+    ctx.strokeStyle = hexToRgba(col, 0.85);
+    ctx.lineWidth = strokeMm * 1.05;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      ctx.beginPath();
+      ctx.moveTo(-halfT, y);
+      ctx.lineTo(halfT, y);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  const halfW = spec.widthMm / 2;
+  const amp = Math.min(7.5, L * 0.085);
+  const steps = 36;
+  const freq = Math.PI * 1.6;
+  const curveX = (t) => Math.sin((t - 0.5) * freq) * amp;
+  const curveDxDt = (t) => Math.cos((t - 0.5) * freq) * amp * freq;
+
+  const leftPts = [];
+  const rightPts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const y = -halfL + t * L;
+    const x = curveX(t);
+    const tx = curveDxDt(t);
+    const ty = L;
+    const mag = Math.hypot(tx, ty) || 1;
+    const nx = ty / mag;
+    const ny = -tx / mag;
+    const cap = t < 0.05 ? Math.sqrt(t / 0.05) : t > 0.95 ? Math.sqrt((1 - t) / 0.05) : 1;
+    const w = halfW * (0.42 + 0.58 * cap);
+    leftPts.push({ x: x - nx * w, y: y - ny * w });
+    rightPts.push({ x: x + nx * w, y: y + ny * w });
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(leftPts[0].x, leftPts[0].y);
+  leftPts.forEach((p) => ctx.lineTo(p.x, p.y));
+  for (let i = rightPts.length - 1; i >= 0; i--) {
+    ctx.lineTo(rightPts[i].x, rightPts[i].y);
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = hexToRgba(col, 0.25);
+  ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
+  ctx.stroke();
+
+  const startY = -halfL + spec.marginMm;
+  for (let i = 0; i < imp.holes; i++) {
+    const y = startY + i * spec.pitchMm;
+    const t = (y + halfL) / L;
+    const angle = Math.atan2(L, curveDxDt(t)) - Math.PI / 2;
+    ctx.save();
+    ctx.translate(curveX(t), y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawHookPlate(ctx, imp, dims, strokeMm) {
+  const { lengthMm: L, hookZoneMm, spec } = dims;
+  const halfL = L / 2;
+  const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#22d3ee';
+
+  if (isProfile) {
+    const t = spec.thicknessMm;
+    const ht = t / 2;
+    const hookDrop = 16;
+    const yStep = -halfL + hookZoneMm - 3;
+    const yTip = -halfL + 2;
+    const rBend = ht * 1.1;
+
+    ctx.beginPath();
+    ctx.moveTo(ht, halfL - ht);
+    ctx.lineTo(ht, yStep - ht + rBend);
+    ctx.quadraticCurveTo(ht, yStep - ht, ht - rBend, yStep - ht);
+    ctx.lineTo(-hookDrop + ht + rBend, yStep - ht);
+    ctx.quadraticCurveTo(-hookDrop + ht, yStep - ht, -hookDrop + ht, yStep - ht - rBend);
+    ctx.lineTo(-hookDrop + ht, yTip + ht);
+    ctx.quadraticCurveTo(-hookDrop, yTip - ht * 1.1, -hookDrop - ht, yTip + ht);
+    ctx.lineTo(-hookDrop - ht, yStep + ht - rBend);
+    ctx.quadraticCurveTo(-hookDrop - ht, yStep + ht, -hookDrop - ht + rBend, yStep + ht);
+    ctx.lineTo(-ht - rBend, yStep + ht);
+    ctx.quadraticCurveTo(-ht, yStep + ht, -ht, yStep + ht + rBend);
+    ctx.lineTo(-ht, halfL - ht);
+    ctx.quadraticCurveTo(0, halfL + ht * 0.7, ht, halfL - ht);
+    ctx.closePath();
+
+    ctx.fillStyle = hexToRgba(col, 0.32);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.5;
+    ctx.stroke();
+
+    const startY = -halfL + hookZoneMm + spec.marginMm;
+    ctx.strokeStyle = hexToRgba(col, 0.85);
+    ctx.lineWidth = strokeMm * 1.05;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      ctx.beginPath();
+      ctx.moveTo(-ht, y);
+      ctx.lineTo(ht, y);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  const halfW = spec.widthMm / 2;
+  const yNeck = -halfL + hookZoneMm * 0.62;
+  const hookW = spec.widthMm * 0.52;
+
+  ctx.beginPath();
+  ctx.moveTo(-halfW, -halfL + 2.5);
+  ctx.quadraticCurveTo(-halfW, -halfL, -halfW + hookW * 0.5, -halfL);
+  ctx.quadraticCurveTo(-halfW + hookW, -halfL, -halfW + hookW, -halfL + 2.5);
+  ctx.lineTo(-halfW + hookW, yNeck - 3);
+  ctx.quadraticCurveTo(-halfW + hookW, yNeck + 2, halfW, yNeck + 5);
+  ctx.lineTo(halfW, halfL - halfW * 0.8);
+  ctx.quadraticCurveTo(halfW, halfL, 0, halfL);
+  ctx.quadraticCurveTo(-halfW, halfL, -halfW, halfL - halfW * 0.8);
+  ctx.closePath();
+
+  ctx.fillStyle = hexToRgba(col, 0.25);
+  ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
+  ctx.stroke();
+
+  const startY = -halfL + hookZoneMm + spec.marginMm;
+  for (let i = 0; i < imp.holes; i++) {
+    const y = startY + i * spec.pitchMm;
+    ctx.beginPath();
+    ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 10, 20, 0.76)';
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm;
+    ctx.stroke();
+  }
+}
+
+function drawDhsPlate(ctx, imp, dims, strokeMm) {
+  const { lengthMm: L, barrelZoneMm, spec } = dims;
+  const halfL = L / 2;
+  const isProfile = imp.viewMode === 'profile';
+  const col = imp.color || '#a855f7';
+
+  if (isProfile) {
+    const halfW = spec.widthMm / 2;
+    drawRoundedRect(ctx, -halfW, -halfL, spec.widthMm, L, halfW * 0.72);
+    ctx.fillStyle = hexToRgba(col, 0.25);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, -halfL + 18, 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(col, 0.36);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = strokeMm * 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, -halfL + 18, 3.8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = strokeMm;
+    ctx.stroke();
+
+    const startY = -halfL + barrelZoneMm + spec.marginMm;
+    for (let i = 0; i < imp.holes; i++) {
+      const y = startY + i * spec.pitchMm;
+      ctx.beginPath();
+      ctx.ellipse(0, y, spec.holeR, spec.holeR * 1.38, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(3, 10, 20, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = strokeMm;
+      ctx.stroke();
+    }
+    return;
+  }
+
+  const plateX = -10;
+  const thick = 5.4;
+  const halfT = thick / 2;
+  const lagScrew = (imp.screws || []).find((s) => s.id === 'dhs_lag');
+  const angleOffsetDeg = lagScrew?.angleOffsetDeg || 0;
+  const bRad = ((-45 + angleOffsetDeg) * Math.PI) / 180;
+  const bLen = 38;
+
+  ctx.save();
+  ctx.translate(plateX, -halfL + 18);
+  ctx.rotate(bRad);
+  drawRoundedRect(ctx, -2.2, -6.3, bLen, 12.6, 2.8);
+  ctx.fillStyle = hexToRgba(col, 0.30);
+  ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(col, 0.72);
+  ctx.lineWidth = strokeMm * 0.9;
+  ctx.setLineDash([strokeMm * 3, strokeMm * 2]);
+  ctx.beginPath();
+  ctx.moveTo(1, -3.5);
+  ctx.lineTo(bLen - 2, -3.5);
+  ctx.moveTo(1, 3.5);
+  ctx.lineTo(bLen - 2, 3.5);
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+
+  drawRoundedRect(ctx, plateX - halfT, -halfL, thick, L, halfT * 0.55);
+  ctx.fillStyle = hexToRgba(col, 0.34);
+  ctx.fill();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = strokeMm * 1.5;
+  ctx.stroke();
+
+  const startY = -halfL + barrelZoneMm + spec.marginMm;
+  ctx.strokeStyle = hexToRgba(col, 0.85);
+  ctx.lineWidth = strokeMm * 1.05;
+  for (let i = 0; i < imp.holes; i++) {
+    const y = startY + i * spec.pitchMm;
+    ctx.beginPath();
+    ctx.moveTo(plateX - halfT, y);
+    ctx.lineTo(plateX + halfT, y);
+    ctx.stroke();
+  }
+}
+
+function drawTensionBand(ctx, imp, dims, strokeMm) {
+  const L = dims.lengthMm;
+  const halfL = L / 2;
+  const isProfile = imp.viewMode === 'profile';
+  const isScrew = imp.obenqueMode === 'screw';
+  const col = imp.color || '#38bdf8';
+  const pinD = isScrew ? 4.0 : 2.0;
+  const xs = isProfile ? [-1.8, 1.8] : [-9.5, 9.5];
+
+  xs.forEach((px, idx) => {
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.fillStyle = hexToRgba(col, 0.32);
+    ctx.lineWidth = strokeMm * 1.3;
+    if (isScrew) {
+      drawRoundedRect(ctx, px - pinD * 0.85, -halfL, pinD * 1.7, 5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.rect(px - pinD * 0.42, -halfL + 5, pinD * 0.84, L - 9);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(px + (idx === 0 ? -4 : 4), -halfL + 6);
+      ctx.quadraticCurveTo(px + (idx === 0 ? -3 : 3), -halfL - 2, px, -halfL + 2);
+      ctx.lineTo(px, halfL);
+      ctx.lineWidth = Math.max(pinD, strokeMm * 2.2);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  ctx.save();
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = Math.max(1.3, strokeMm * 1.7);
+  ctx.lineJoin = 'round';
+  const topY = -halfL + 3;
+  const botY = halfL - 10;
+  if (!isProfile) {
+    ctx.beginPath();
+    ctx.moveTo(xs[0] - 2, topY);
+    ctx.lineTo(xs[1] + 2, topY);
+    ctx.lineTo(xs[0] - 3, botY);
+    ctx.lineTo(xs[1] + 3, botY);
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    const surfX = -11;
+    ctx.beginPath();
+    ctx.moveTo(2, topY);
+    ctx.quadraticCurveTo(surfX - 2, topY - 2, surfX, topY + 10);
+    ctx.lineTo(surfX, botY - 8);
+    ctx.quadraticCurveTo(surfX, botY + 3, 2, botY);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawSpecialImplantGeometry(ctx, imp, dims, strokeMm) {
+  switch (imp.type) {
+    case 'plate_clavicle':
+      drawClaviclePlate(ctx, imp, dims, strokeMm);
+      break;
+    case 'plate_hook':
+      drawHookPlate(ctx, imp, dims, strokeMm);
+      break;
+    case 'plate_dhs':
+      drawDhsPlate(ctx, imp, dims, strokeMm);
+      break;
+    case 'tension_band':
+      drawTensionBand(ctx, imp, dims, strokeMm);
+      break;
+    default:
+      break;
+  }
 }
