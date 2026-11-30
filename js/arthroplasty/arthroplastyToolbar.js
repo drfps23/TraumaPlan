@@ -1,7 +1,7 @@
 /**
  * TraumaPlan Pro — Barra Contextual y Compuerta de Licencia (arthroplastyToolbar.js)
- * Controles en vivo para prótesis (Cadera, Rodilla, Hombro): color libre, escala,
- * ancho/grosor, longitud, inclinación libre de copa, tornillos (0–4) y recentrado.
+ * Controles en vivo para prótesis (Cadera, Rodilla, Hombro): color libre, escala amplia,
+ * ancho/grosor, longitud, inclinación libre de copa (-180° a 180°), offset y tornillos (0–4).
  */
 
 import {
@@ -39,7 +39,7 @@ const TOOLBAR_STYLES = `
     color: #f8fafc; padding: 3px 5px; font-size: 11px; font-weight: 700;
   }
   .tp-art-range { width: 58px; accent-color: #38bdf8; cursor: pointer; }
-  .tp-art-val { color: #7dd3fc; font-weight: 700; font-size: 10.5px; min-width: 28px; }
+  .tp-art-val { color: #7dd3fc; font-weight: 700; font-size: 10.5px; min-width: 30px; }
   .tp-art-swatch {
     width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent;
     cursor: pointer; padding: 0;
@@ -168,6 +168,18 @@ export class ArthroplastyToolbar {
     this.bar.innerHTML = '';
   }
 
+  /**
+   * Actualiza valores numéricos/sliders en vivo sin reconstruir la barra (ideal al rotar sobre el lienzo).
+   */
+  updateLiveReadouts(item) {
+    if (!item || this.bar.classList.contains('hidden')) return;
+    const deg = Math.round(item.cupInclinationDeg ?? 45);
+    const rng = this.bar.querySelector('input[data-range="cupInclinationDeg"]');
+    const lbl = this.bar.querySelector('[data-val="cupInclinationDeg"]');
+    if (rng) rng.value = deg;
+    if (lbl) lbl.textContent = `${deg}°`;
+  }
+
   sync(item) {
     if (!item) return this.hide();
     this.currentItem = item;
@@ -180,8 +192,9 @@ export class ArthroplastyToolbar {
     if (isHip) {
       if (spec.hasCup) {
         const scCount = Array.isArray(item.cupScrewsList) ? item.cupScrewsList.length : 0;
+        const inc = Math.round(item.cupInclinationDeg ?? 45);
         r1.push(`<span class="tp-art-grp"><label>Cotilo</label><select class="tp-art-sel" data-prop="cupMm">${buildOptions(spec.cupSizesMm, item.cupMm, (v) => `Ø${v}`)}</select></span>`);
-        r1.push(`<span class="tp-art-grp"><label>Incl.</label><input type="range" class="tp-art-range" data-range="cupInclinationDeg" min="0" max="90" step="1" value="${Math.round(item.cupInclinationDeg ?? 45)}" /><span class="tp-art-val" data-val="cupInclinationDeg">${Math.round(item.cupInclinationDeg ?? 45)}°</span></span>`);
+        r1.push(`<span class="tp-art-grp"><label>Incl.</label><input type="range" class="tp-art-range" data-range="cupInclinationDeg" min="-180" max="180" step="1" value="${inc}" /><span class="tp-art-val" data-val="cupInclinationDeg">${inc}°</span></span>`);
         if (spec.id !== 'hip_tha_cemented') {
           r1.push(`<span class="tp-art-grp"><label>Torn.</label><select class="tp-art-sel" data-screws="hip">${buildOptions([0, 1, 2, 3, 4], scCount)}</select></span>`);
         }
@@ -191,6 +204,10 @@ export class ArthroplastyToolbar {
       r1.push(`<span class="tp-art-grp"><label>Vást.</label><select class="tp-art-sel" data-prop="stemSize">${buildOptions(spec.stemSizes, item.stemSize, (v) => (spec.id === 'hip_revision' ? `Ø${v}` : `T${v}`))}</select></span>`);
       r1.push(`<span class="tp-art-grp"><label>CCD</label><select class="tp-art-sel" data-prop="ccdDeg">${buildOptions(spec.ccdOptions, item.ccdDeg, (v) => `${v}°`)}</select></span>`);
       r1.push(`<span class="tp-art-grp"><label>Cuello</label><select class="tp-art-sel" data-prop="neckOffsetMm">${buildOptions(spec.neckOffsetsMm, item.neckOffsetMm, (v) => (v > 0 ? `+${v}` : `${v}`))}</select></span>`);
+      if (!spec.isMonoblock) {
+        const high = item.lateralOffsetMode === 'high';
+        r1.push(`<button type="button" class="tp-art-btn ${high ? 'active' : ''}" data-toggle="lateralOffsetMode">${high ? 'High Off' : 'Std Off'}</button>`);
+      }
       if (spec.id === 'hip_bipolar') {
         r1.push(`<button type="button" class="tp-art-btn ${item.cementedVariant ? 'active' : ''}" data-toggle="cementedVariant">Cemento</button>`);
       }
@@ -228,9 +245,9 @@ export class ArthroplastyToolbar {
       .join('');
 
     const r2 = [
-      `<span class="tp-art-grp"><label>Escala</label><input type="range" class="tp-art-range" data-range="sizeScale" min="0.5" max="2.0" step="0.05" value="${item.sizeScale || 1}" /><span class="tp-art-val" data-val="sizeScale">${scPct}%</span></span>`,
-      `<span class="tp-art-grp"><label>Grosor</label><input type="range" class="tp-art-range" data-range="widthScale" min="0.6" max="1.6" step="0.05" value="${item.widthScale || 1}" /><span class="tp-art-val" data-val="widthScale">${wPct}%</span></span>`,
-      `<span class="tp-art-grp"><label>Largo</label><input type="range" class="tp-art-range" data-range="lengthScale" min="0.6" max="1.6" step="0.05" value="${item.lengthScale || 1}" /><span class="tp-art-val" data-val="lengthScale">${lPct}%</span></span>`,
+      `<span class="tp-art-grp"><label>Escala</label><input type="range" class="tp-art-range" data-range="sizeScale" min="0.25" max="3.0" step="0.05" value="${item.sizeScale || 1}" /><span class="tp-art-val" data-val="sizeScale">${scPct}%</span></span>`,
+      `<span class="tp-art-grp"><label>Grosor</label><input type="range" class="tp-art-range" data-range="widthScale" min="0.5" max="2.0" step="0.05" value="${item.widthScale || 1}" /><span class="tp-art-val" data-val="widthScale">${wPct}%</span></span>`,
+      `<span class="tp-art-grp"><label>Largo</label><input type="range" class="tp-art-range" data-range="lengthScale" min="0.5" max="2.0" step="0.05" value="${item.lengthScale || 1}" /><span class="tp-art-val" data-val="lengthScale">${lPct}%</span></span>`,
       `<span class="tp-art-grp"><label>Color</label>${swatches}<input type="color" class="tp-art-color-input" data-color-picker value="${curColor}" title="Elegir cualquier color" /></span>`,
       `<button type="button" class="tp-art-btn" data-action="flip">${item.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>`,
       `<button type="button" class="tp-art-btn" data-action="opacity">Opac ${Math.round((item.opacity ?? 0.85) * 100)}%</button>`,
@@ -283,6 +300,8 @@ export class ArthroplastyToolbar {
         const key = btn.dataset.toggle;
         if (key === 'viewMode') {
           this.onPatch({ viewMode: this.currentItem.viewMode === 'lat' ? 'ap' : 'lat' });
+        } else if (key === 'lateralOffsetMode') {
+          this.onPatch({ lateralOffsetMode: this.currentItem.lateralOffsetMode === 'high' ? 'standard' : 'high' });
         } else {
           this.onPatch({ [key]: !this.currentItem[key] });
         }
