@@ -1,8 +1,7 @@
 /**
  * TraumaPlan — Motor Universal de Cuadros Flotantes Movibles y UX Táctil (draggablePanels.js)
- * Permite mover con clic izquierdo o dedo cualquier cuadro flotante (prótesis, implantes,
- * fragmentos, guía clínica, menú de mediciones y modales), evita scroll accidental en iOS/Android,
- * mantiene los paneles dentro de la pantalla al rotar el dispositivo e inyecta mejoras táctiles.
+ * Limita el arrastre táctil al encabezado para no bloquear el scroll en celular,
+ * excluye el aviso legal y protege el arranque ante cualquier cambio del DOM.
  */
 
 const INTERACTIVE_SELECTOR =
@@ -15,10 +14,9 @@ const EXCLUDED_STAGE_IDS = new Set([
 ]);
 
 const MOBILE_UX_STYLES = `
-  /* Evitar selección de texto y menú contextual nativo de iOS sobre el lienzo y paneles */
   #trauma-canvas,
-  .tp-art-panel,
-  .tp-imp-panel,
+  .tp-art-head,
+  .tp-imp-head,
   .tp-frag-bar {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
@@ -26,19 +24,19 @@ const MOBILE_UX_STYLES = `
   }
 
   .tp-art-head,
-  .tp-imp-head,
-  .tp-frag-bar,
-  #measurement-guide {
+  .tp-imp-head {
     touch-action: none;
   }
 
   .tp-art-body,
-  .tp-imp-body {
+  .tp-imp-body,
+  #surgical-tools-list,
+  #module-tools-list {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 
-  /* Ajustes táctiles para pantallas móviles (iPhone / Android) */
   @media (max-width: 640px), (pointer: coarse) {
     .tp-art-panel,
     .tp-imp-panel {
@@ -108,8 +106,8 @@ function clampElementToViewport(el) {
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) return;
 
-  let curLeft = parseFloat(el.style.left);
-  let curTop = parseFloat(el.style.top);
+  const curLeft = parseFloat(el.style.left);
+  const curTop = parseFloat(el.style.top);
   if (Number.isNaN(curLeft) || Number.isNaN(curTop)) return;
 
   let maxLeft = Math.max(6, window.innerWidth - rect.width - 6);
@@ -125,21 +123,21 @@ function clampElementToViewport(el) {
   el.style.top = `${Math.round(Math.max(6, Math.min(maxTop, curTop)))}px`;
 }
 
-/**
- * Convierte un elemento flotante en arrastrable con clic izquierdo o dedo.
- * @param {HTMLElement} el Elemento que se desplazará.
- * @param {object} opts { handle?: HTMLElement, onDragEnd?: Function }
- */
 export function makeElementDraggable(el, opts = {}) {
   if (!el || el.dataset.tpDraggable === '1') return;
   el.dataset.tpDraggable = '1';
   trackedDraggables.add(el);
 
-  const handle = opts.handle || el;
+  const autoHeader = el.querySelector('.tp-art-head, .tp-imp-head, .modal-header');
+  const handle = opts.handle || autoHeader || el;
+  const hasDedicatedHandle = handle !== el;
+
   if (!handle.style.cursor) {
-    handle.style.cursor = opts.handle ? 'grab' : 'move';
+    handle.style.cursor = hasDedicatedHandle ? 'grab' : 'move';
   }
-  handle.style.touchAction = 'none';
+  if (hasDedicatedHandle) {
+    handle.style.touchAction = 'none';
+  }
 
   let drag = null;
 
@@ -155,19 +153,13 @@ export function makeElementDraggable(el, opts = {}) {
       el.style.bottom = 'auto';
       el.style.transform = 'none';
       el.style.margin = '0';
-      if (opts.handle) handle.style.cursor = 'grabbing';
+      if (hasDedicatedHandle) handle.style.cursor = 'grabbing';
     }
 
     if (e.cancelable) e.preventDefault();
 
-    const nextLeft = Math.max(
-      drag.minLeft,
-      Math.min(drag.maxLeft, drag.originLeft + dx)
-    );
-    const nextTop = Math.max(
-      drag.minTop,
-      Math.min(drag.maxTop, drag.originTop + dy)
-    );
+    const nextLeft = Math.max(drag.minLeft, Math.min(drag.maxLeft, drag.originLeft + dx));
+    const nextTop = Math.max(drag.minTop, Math.min(drag.maxTop, drag.originTop + dy));
 
     el.style.left = `${Math.round(nextLeft)}px`;
     el.style.top = `${Math.round(nextTop)}px`;
@@ -178,7 +170,7 @@ export function makeElementDraggable(el, opts = {}) {
     if (!drag || (e && e.pointerId !== drag.pointerId)) return;
     const wasActive = drag.active;
     drag = null;
-    if (opts.handle) handle.style.cursor = 'grab';
+    if (hasDedicatedHandle) handle.style.cursor = 'grab';
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', endDrag);
     window.removeEventListener('pointercancel', endDrag);
@@ -233,6 +225,7 @@ export function makeElementDraggable(el, opts = {}) {
 function isFloatingOverlayBox(el) {
   if (!(el instanceof HTMLElement)) return false;
   if (el.dataset.tpDraggable === '1') return false;
+  if (el.id === 'disclaimer-modal') return false;
   if (el.classList.contains('modal-overlay') || el.classList.contains('tp-pro-overlay')) {
     return false;
   }
@@ -246,39 +239,44 @@ function isFloatingOverlayBox(el) {
 }
 
 function scanAndBindDraggables() {
-  const guide = document.getElementById('measurement-guide');
-  if (guide) makeElementDraggable(guide);
+  try {
+    const guide = document.getElementById('measurement-guide');
+    if (guide) makeElementDraggable(guide);
 
-  const stage = document.getElementById('canvas-stage');
-  if (stage) {
-    Array.from(stage.children).forEach((child) => {
+    const stage = document.getElementById('canvas-stage');
+    if (stage) {
+      Array.from(stage.children).forEach((child) => {
+        if (!(child instanceof HTMLElement)) return;
+        if (EXCLUDED_STAGE_IDS.has(child.id)) return;
+        if (child.tagName === 'CANVAS') return;
+        if (child.classList.contains('canvas-bottom-bar') || child.classList.contains('bottom-controls')) {
+          return;
+        }
+        if (isFloatingOverlayBox(child)) {
+          makeElementDraggable(child);
+        }
+      });
+    }
+
+    Array.from(document.body.children).forEach((child) => {
       if (!(child instanceof HTMLElement)) return;
-      if (EXCLUDED_STAGE_IDS.has(child.id)) return;
-      if (child.tagName === 'CANVAS') return;
-      if (child.classList.contains('canvas-bottom-bar') || child.classList.contains('bottom-controls')) {
-        return;
-      }
+      if (child.id === 'app' || child.classList.contains('app-shell')) return;
       if (isFloatingOverlayBox(child)) {
         makeElementDraggable(child);
       }
     });
+
+    document.querySelectorAll('.modal-card').forEach((card) => {
+      if (card.closest('#disclaimer-modal')) return;
+      const header = card.querySelector('.modal-header');
+      if (header && card.dataset.tpDraggable !== '1') {
+        card.style.position = 'relative';
+        makeElementDraggable(card, { handle: header });
+      }
+    });
+  } catch (err) {
+    console.warn('[TraumaPlan] draggablePanels:', err);
   }
-
-  Array.from(document.body.children).forEach((child) => {
-    if (!(child instanceof HTMLElement)) return;
-    if (child.id === 'app' || child.classList.contains('app-shell')) return;
-    if (isFloatingOverlayBox(child)) {
-      makeElementDraggable(child);
-    }
-  });
-
-  document.querySelectorAll('.modal-card').forEach((card) => {
-    const header = card.querySelector('.modal-header');
-    if (header && card.dataset.tpDraggable !== '1') {
-      card.style.position = 'relative';
-      makeElementDraggable(card, { handle: header });
-    }
-  });
 }
 
 export function initGlobalFloatingDraggables() {
