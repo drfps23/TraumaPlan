@@ -1,324 +1,695 @@
-/**
- * TraumaPlan — Adaptación Móvil, Scroll Táctil e Ícono de Inicio (mobileFix.js)
- * Ajustado a las clases exactas de index.html (.topbar, #clinical-phase-bar,
- * #dock-drawer, .dock-drawer-body, .bottom-bar).
- */
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TraumaPlan — Planificación Quirúrgica Traumatológica</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TraumaPlan" />
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
 
-const MOBILE_FIX_CSS = `
-  /* Evita scroll/rebote de página al tocar la radiografía */
-  #trauma-canvas {
-    touch-action: none !important;
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-  }
+  <!-- MODAL DE AVISO LEGAL NO DIAGNÓSTICO (SCROLL OBLIGATORIO) -->
+  <div id="disclaimer-modal" class="modal-overlay active" role="dialog" aria-modal="true" aria-labelledby="disclaimer-title">
+    <div class="modal-card disclaimer-card">
+      <div class="modal-header">
+        <div class="brand-logo-slot logo-modal"></div>
+        <div>
+          <h2 id="disclaimer-title">Aviso Legal y Uso Clínico — TraumaPlan</h2>
+          <p class="modal-subtitle">Lea el documento completo hasta el final para habilitar la plataforma</p>
+        </div>
+      </div>
 
-  /* Garantiza scroll vertical fluido dentro de Cirugía, Medir, Imagen y Datos */
-  #dock-drawer {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100% - 16px) !important;
-    overflow: hidden !important;
-  }
-  #dock-drawer.hidden {
-    display: none !important;
-  }
-  #dock-drawer .dock-drawer-header {
-    flex: 0 0 auto !important;
-  }
-  #dock-drawer .dock-drawer-body {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch !important;
-    overscroll-behavior-y: contain !important;
-    touch-action: pan-y !important;
-    padding-bottom: 52px !important;
-  }
+      <div id="disclaimer-scroll-box" class="disclaimer-scroll-box">
+        <h4>1. Naturaleza de la Herramienta (Uso No Diagnóstico)</h4>
+        <p>
+          <strong>TraumaPlan</strong> es una herramienta de apoyo académico, geométrico y de planificación quirúrgica preoperatoria diseñada exclusivamente para profesionales de la salud, cirujanos ortopedistas, traumatólogos y residentes en formación. Esta aplicación <strong>no constituye un dispositivo médico certificado</strong> ni emite diagnósticos médicos, prescripciones ni indicaciones quirúrgicas automatizadas.
+        </p>
 
-  @media (max-width: 860px), (pointer: coarse) {
-    /* Barra superior limpia: logo + TraumaPlan fijo a la izquierda, botones compactos desplazables a la derecha */
-    .topbar {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      justify-content: space-between !important;
-      gap: 6px !important;
-      padding: max(6px, env(safe-area-inset-top)) 8px 6px 8px !important;
-      height: auto !important;
-      min-height: 46px !important;
-      max-width: 100vw !important;
-      box-sizing: border-box !important;
-      overflow: hidden !important;
-    }
+        <h4>2. Responsabilidad Profesional</h4>
+        <p>
+          Todas las mediciones angulares, longitudes calibradas, cálculos de pérdida anatómica, localización de CORA, simulaciones de osteotomías, reducciones de fragmentos y plantillas genéricas de osteosíntesis son aproximaciones bidimensionales sujetas a la calidad, proyección y magnificación de la radiografía cargada. La decisión quirúrgica definitiva, la selección del implante real y la verificación intraoperatoria son responsabilidad exclusiva del médico tratante.
+        </p>
 
-    .topbar-left {
-      display: flex !important;
-      align-items: center !important;
-      gap: 5px !important;
-      flex: 0 0 auto !important;
-      max-width: 44vw !important;
-      overflow: hidden !important;
-    }
+        <h4>3. Privacidad y Almacenamiento 100% Local</h4>
+        <p>
+          TraumaPlan opera completamente de forma local en el navegador de su dispositivo. <strong>Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.</strong> Los perfiles guardados y archivos .trauma permanecen exclusivamente en su dispositivo y pueden eliminarse en cualquier momento.
+        </p>
 
-    .topbar .brand {
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 5px !important;
-      flex-shrink: 0 !important;
-    }
+        <h4>4. Plantillas de Implantes y Propiedad Intelectual</h4>
+        <p>
+          Las representaciones de placas, tornillos, clavos, bandas de tensión y fijadores externos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.
+        </p>
 
-    .topbar .brand-name {
-      font-size: 14px !important;
-      font-weight: 800 !important;
-      white-space: nowrap !important;
-    }
+        <h4>5. Aceptación de Términos</h4>
+        <p>
+          Al pulsar "Aceptar y Continuar", usted declara ser un profesional o estudiante del área médica, comprende las limitaciones inherentes a la planificación radiográfica 2D y asume total responsabilidad por la interpretación y uso clínico de los resultados obtenidos.
+        </p>
+      </div>
 
-    .topbar .logo-topbar svg {
-      width: 22px !important;
-      height: 22px !important;
-      display: block !important;
-    }
+      <div class="disclaimer-footer">
+        <span id="scroll-hint" class="scroll-hint">Desplácese hasta el final del texto para aceptar ↓</span>
+        <button id="accept-disclaimer-btn" class="btn btn-primary" disabled>
+          Aceptar y Continuar
+        </button>
+      </div>
+    </div>
+  </div>
 
-    #active-module-pill,
-    #active-profile-pill {
-      font-size: 10px !important;
-      padding: 2px 6px !important;
-      max-width: 70px !important;
-      overflow: hidden !important;
-      text-overflow: ellipsis !important;
-      white-space: nowrap !important;
-    }
+  <!-- MODAL DE CALIBRACIÓN EN MILÍMETROS / CENTÍMETROS -->
+  <div id="calibration-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="calib-title">
+    <div class="modal-card calib-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="calib-title">Calibrar Escala Radiográfica (mm / cm)</h3>
+          <p class="modal-subtitle">Indique la medida real del objeto de referencia trazado</p>
+        </div>
+        <button id="close-calib-modal" class="icon-btn" aria-label="Cerrar">×</button>
+      </div>
 
-    .topbar-actions {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      justify-content: flex-start !important;
-      gap: 4px !important;
-      flex: 1 1 auto !important;
-      flex-shrink: 1 !important;
-      min-width: 0 !important;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
-      -webkit-overflow-scrolling: touch !important;
-      touch-action: pan-x !important;
-      scrollbar-width: none !important;
-    }
+      <div class="calib-body">
+        <div class="calib-presets">
+          <button type="button" class="chip-btn" data-mm="25">Esfera estándar (25 mm)</button>
+          <button type="button" class="chip-btn" data-mm="30">Esfera 30 mm</button>
+          <button type="button" class="chip-btn" data-mm="100">Regla (100 mm / 10 cm)</button>
+        </div>
 
-    .topbar-actions::-webkit-scrollbar,
-    #clinical-phase-bar::-webkit-scrollbar,
-    .bottom-bar::-webkit-scrollbar {
-      display: none !important;
-    }
+        <label class="input-group" for="calib-mm-input">
+          <span>Longitud real de la línea trazada:</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="number" id="calib-mm-input" min="0.1" max="1000" step="0.1" value="25" style="flex:1;" />
+            <select id="calib-modal-unit" aria-label="Unidad de entrada" style="width:82px;background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:8px 6px;font-size:13px;font-weight:700;">
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+            </select>
+          </div>
+        </label>
 
-    .topbar-actions .btn {
-      flex: 0 0 auto !important;
-      white-space: nowrap !important;
-      font-size: 11px !important;
-      padding: 5px 7px !important;
-      min-height: 29px !important;
-    }
+        <p id="calib-pixel-info" class="calib-info">Distancia medida en pantalla: 0 px</p>
+      </div>
 
-    .topbar-actions .privacy-pill {
-      display: none !important;
-    }
+      <div class="modal-actions">
+        <button id="cancel-calib-btn" class="btn btn-ghost">Cancelar</button>
+        <button id="confirm-calib-btn" class="btn btn-primary">Aplicar Calibración</button>
+      </div>
+    </div>
+  </div>
 
-    /* Franja clínica en una sola fila deslizable horizontalmente */
-    #clinical-phase-bar {
-      flex-wrap: nowrap !important;
-      justify-content: flex-start !important;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
-      -webkit-overflow-scrolling: touch !important;
-      touch-action: pan-x !important;
-      scrollbar-width: none !important;
-      padding: 4px 8px !important;
-      gap: 5px !important;
-    }
+  <!-- INPUT OCULTO GLOBAL PARA ABRIR ARCHIVOS EDITABLES .TRAUMA / .JSON -->
+  <input type="file" id="load-trauma-input" accept=".trauma,.json,application/json" hidden />
 
-    #clinical-phase-bar > div {
-      flex-wrap: nowrap !important;
-      flex: 0 0 auto !important;
-    }
+  <!-- BARRA SUPERIOR COMPACTA -->
+  <header class="topbar">
+    <div class="topbar-left" style="min-width:0;">
+      <div class="brand" id="go-home-btn" title="Volver al selector anatómico">
+        <span class="brand-logo-slot logo-topbar"></span>
+        <span class="brand-name">TraumaPlan</span>
+      </div>
+      <span id="active-module-pill" class="module-pill hidden">Módulo activo</span>
+      <span id="active-profile-pill" class="module-pill hidden" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.45);color:#6ee7b7;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Perfil clínico abierto"></span>
+    </div>
 
-    #clinical-phase-bar button {
-      white-space: nowrap !important;
-      font-size: 11px !important;
-      padding: 4px 7px !important;
-    }
+    <div class="topbar-actions" style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
+      <button type="button" id="open-patient-btn" class="btn btn-ghost btn-xs" style="max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Datos del paciente (Nombre, Edad, Cédula, Sexo y Planteamiento)">
+        👤 Paciente
+      </button>
+      <button type="button" id="open-export-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff;background:rgba(147,51,234,0.18);" title="Guardar y exportar estudio (PNG, comparativo Pre/Post, archivo editable .trauma y PDF)">
+        💾 Guardar
+      </button>
+      <button type="button" id="open-report-btn" class="btn btn-ghost btn-xs" title="Generar Informe Clínico imprimible / PDF">
+        📄 Informe
+      </button>
+      <button type="button" id="open-profiles-btn" class="btn btn-ghost btn-xs" title="Perfiles y casos clínicos locales">
+        📁 Perfiles
+      </button>
+      <button type="button" id="open-settings-btn" class="btn btn-ghost btn-xs" title="Configuraciones del especialista y de la plataforma">
+        ⚙️ Config
+      </button>
+      <span class="privacy-pill" title="Las radiografías se procesan únicamente en tu dispositivo">
+        ● Local
+      </span>
+    </div>
+  </header>
 
-    /* Drawer lateral adaptado al ancho del teléfono */
-    #dock-drawer {
-      width: min(295px, calc(100vw - 66px)) !important;
-      max-width: calc(100vw - 66px) !important;
-    }
+  <!-- VISTA 1: SELECTOR ANATÓMICO POR MÓDULOS -->
+  <main id="module-selector-view" class="selector-view">
+    <div class="selector-header">
+      <h1>Seleccione la Región Anatómica</h1>
+      <p>
+        Cada módulo carga sus ángulos radiográficos específicos, valores normales de referencia, cálculo automático de pérdida anatómica y herramientas de planificación quirúrgica.
+      </p>
+    </div>
 
-    /* Cuadros movibles de Prótesis y Osteosíntesis compactos en celular */
-    .tp-art-panel,
-    .tp-imp-panel {
-      width: min(214px, calc(100vw - 66px)) !important;
-      max-height: 50vh !important;
-      right: 6px !important;
-    }
+    <div id="anatomy-grid" class="anatomy-grid">
+      <!-- Tarjetas generadas dinámicamente desde js/data/anatomyIcons.js -->
+    </div>
+  </main>
 
-    .tp-art-head,
-    .tp-imp-head {
-      touch-action: none !important;
-      padding: 7px 8px !important;
-    }
+  <!-- VISTA 2: VISOR RADIOGRÁFICO A PANTALLA COMPLETA -->
+  <main id="workspace-view" class="workspace-view hidden">
 
-    .tp-art-body,
-    .tp-imp-body {
-      overflow-y: auto !important;
-      -webkit-overflow-scrolling: touch !important;
-      touch-action: pan-y !important;
-    }
+    <!-- FRANJA CLÍNICA SUPERIOR -->
+    <div id="clinical-phase-bar" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 10px;background:#0c1320;border-bottom:1px solid #1e2c42;z-index:20;">
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <div style="display:inline-flex;background:#070b12;border:1px solid #253349;border-radius:8px;padding:2px;gap:2px;">
+          <button type="button" id="phase-preop-btn" class="btn btn-primary btn-xs" style="border-radius:6px;" title="Fase Prequirúrgica (planificación inicial)">
+            Pre-Op <span id="phase-preop-dot" style="display:none;color:#031521;">●</span>
+          </button>
+          <button type="button" id="phase-postop-btn" class="btn btn-ghost btn-xs" style="border-radius:6px;" title="Fase Posquirúrgica (control postoperatorio)">
+            Post-Op <span id="phase-postop-dot" style="display:none;color:#34d399;">●</span>
+          </button>
+        </div>
 
-    /* Barra inferior compacta con safe-area para iPhone */
-    .bottom-bar {
-      flex-wrap: nowrap !important;
-      overflow-x: auto !important;
-      gap: 6px !important;
-      padding: 6px 8px max(6px, env(safe-area-inset-bottom)) 8px !important;
-      touch-action: pan-x !important;
-      scrollbar-width: none !important;
-    }
+        <div style="display:inline-flex;background:#070b12;border:1px solid #253349;border-radius:8px;padding:2px;gap:2px;">
+          <button type="button" id="proj-ap-btn" class="btn btn-secondary btn-xs" style="border-radius:6px;" title="Proyección Anteroposterior (AP)">
+            AP <span id="proj-ap-dot" style="display:none;color:#38bdf8;">●</span>
+          </button>
+          <button type="button" id="proj-lat-btn" class="btn btn-ghost btn-xs" style="border-radius:6px;" title="Proyección Lateral (Perfil)">
+            Lateral <span id="proj-lat-dot" style="display:none;color:#34d399;">●</span>
+          </button>
+        </div>
 
-    .bottom-bar-group {
-      flex: 0 0 auto !important;
-      gap: 4px !important;
-    }
+        <button type="button" id="toggle-split-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(56,189,248,0.4);color:#bae6fd;" title="Ver proyecciones AP y Lateral simultáneamente en pantalla dividida">
+          ⊞ Dividida
+        </button>
 
-    .bottom-bar .btn {
-      white-space: nowrap !important;
-      font-size: 11px !important;
-      padding: 5px 8px !important;
-    }
-  }
-`;
+        <button type="button" id="open-compare-btn" class="btn btn-secondary btn-xs" title="Comparar mediciones Prequirúrgicas vs. Posquirúrgicas">
+          ⚖️ Comparar
+        </button>
 
-function injectMobileCss() {
-  if (document.getElementById('tp-mobile-fix-css')) return;
-  const style = document.createElement('style');
-  style.id = 'tp-mobile-fix-css';
-  style.textContent = MOBILE_FIX_CSS;
-  document.head.appendChild(style);
-}
+        <button type="button" id="toggle-unit-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(56,189,248,0.45);color:#7dd3fc;font-weight:700;" title="Cambiar todas las longitudes entre milímetros (mm) y centímetros (cm)">
+          Unidad: mm ⇄ cm
+        </button>
+      </div>
 
-function ensureAppleTouchPngIcon() {
-  try {
-    const size = 180;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <button type="button" id="open-order-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(16,185,129,0.45);color:#6ee7b7;background:rgba(16,185,129,0.12);" title="Generar solicitud de sistemas a casa comercial (Plan A / Plan B / WhatsApp)">
+          📋 Pedido
+        </button>
+        <button type="button" id="toggle-lock-btn" class="btn btn-ghost btn-xs" style="color:#cbd5e1;" title="Bloquear mediciones para mover implantes o fragmentos sin desplazar ángulos por accidente">
+          🔓 Mediciones
+        </button>
+      </div>
+    </div>
 
-    const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(1, '#070d18');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
+    <!-- CONTENEDOR DUAL: LIENZO PRINCIPAL + PANEL DE REFERENCIA EN PANTALLA DIVIDIDA -->
+    <div id="stage-shell" class="tp-stage-shell" style="flex:1;min-height:0;display:flex;position:relative;overflow:hidden;">
+      <!-- LIENZO PRINCIPAL A PANTALLA COMPLETA -->
+      <section class="canvas-stage" id="canvas-stage" style="flex:1 1 auto;min-width:0;min-height:0;">
+        <!-- Estado vacío antes de cargar radiografía -->
+        <div id="empty-canvas-state" class="empty-canvas-state">
+          <div id="empty-module-icon" class="empty-module-icon"></div>
+          <h2 id="empty-module-title">Módulo Seleccionado</h2>
+          <p id="empty-phase-hint">Cargue la radiografía AP Prequirúrgica (JPG, PNG, WEBP o DICOM .dcm desde CD) o abra un estudio guardado en "Guardar".</p>
+          <button id="center-upload-btn" class="btn btn-primary btn-lg">
+            Seleccionar Radiografía / DICOM
+          </button>
+        </div>
 
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(90, 90, 64, 0, Math.PI * 2);
-    ctx.stroke();
+        <canvas id="trauma-canvas"></canvas>
 
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([12, 7]);
-    ctx.beginPath();
-    ctx.arc(90, 90, 52, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+        <!-- CARRUSEL VERTICAL IZQUIERDO CON ICONOS SVG UNIFORMES -->
+        <nav id="dock-rail" class="dock-rail" data-tp-draggable="1" data-no-drag="1" aria-label="Menú de herramientas">
+          <button type="button" class="dock-btn" data-dock-tab="measurements" title="Mediciones anatómicas">
+            <span class="dock-btn-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="20" height="20" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M4 20 L4 5 L19 20 Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M4 13 A7 7 0 0 1 11 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="4" cy="20" r="1.5" fill="currentColor"/>
+              </svg>
+            </span>
+            <span class="dock-btn-label">Medir</span>
+          </button>
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(90, 22);
-    ctx.lineTo(90, 158);
-    ctx.moveTo(22, 90);
-    ctx.lineTo(158, 90);
-    ctx.stroke();
+          <button type="button" class="dock-btn" data-dock-tab="calibration" title="Calibración en milímetros / centímetros">
+            <span class="dock-btn-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="20" height="20" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="3" y="8" width="18" height="8" rx="1.8" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/>
+                <line x1="7" y1="8" x2="7" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <line x1="10.5" y1="8" x2="10.5" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <line x1="14" y1="8" x2="14" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <line x1="17.5" y1="8" x2="17.5" y2="11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="dock-btn-label">Escala</span>
+            <span id="dock-calib-dot" class="dock-calib-dot" title="Estado de calibración"></span>
+          </button>
 
-    const px = 76;
-    const py = 36;
-    const pw = 28;
-    const ph = 108;
-    const r = 13;
-    ctx.beginPath();
-    ctx.moveTo(px + r, py);
-    ctx.lineTo(px + pw - r, py);
-    ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
-    ctx.lineTo(px + pw, py + ph - r);
-    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
-    ctx.lineTo(px + r, py + ph);
-    ctx.quadraticCurveTo(px, py + ph, px, py + ph - r);
-    ctx.lineTo(px, py + r);
-    ctx.quadraticCurveTo(px, py, px + r, py);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-    ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 5;
-    ctx.stroke();
+          <button type="button" class="dock-btn" data-dock-tab="surgery" title="Planificación quirúrgica">
+            <span class="dock-btn-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="20" height="20" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                <line x1="6.4" y1="16.4" x2="7.9" y2="17.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                <line x1="8.7" y1="14.1" x2="10.2" y2="15.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="dock-btn-label">Cirugía</span>
+          </button>
 
-    [56, 78, 102, 124].forEach((hy) => {
-      ctx.beginPath();
-      ctx.arc(90, hy, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#090d14';
-      ctx.fill();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    });
+          <button type="button" class="dock-btn" data-dock-tab="image" title="Ajustes de radiografía y Ventana/Nivel PACS">
+            <span class="dock-btn-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="20" height="20" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M12 4 A8 8 0 0 1 12 20 Z" fill="currentColor" fill-opacity="0.35"/>
+                <line x1="12" y1="4" x2="12" y2="20" stroke="currentColor" stroke-width="1.4"/>
+              </svg>
+            </span>
+            <span class="dock-btn-label">Imagen</span>
+          </button>
 
-    const pngUrl = c.toDataURL('image/png');
-    let appleLink = document.querySelector('link[rel="apple-touch-icon"]');
-    if (!appleLink) {
-      appleLink = document.createElement('link');
-      appleLink.rel = 'apple-touch-icon';
-      document.head.appendChild(appleLink);
-    }
-    appleLink.setAttribute('sizes', '180x180');
-    appleLink.href = pngUrl;
-  } catch (err) {
-    console.warn('[TraumaPlan] icon:', err);
-  }
-}
+          <button type="button" class="dock-btn" data-dock-tab="results" title="Resultados y pérdida anatómica">
+            <span class="dock-btn-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 24 24" width="20" height="20" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="4" y="13" width="3.8" height="7" rx="1" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
+                <rect x="10.1" y="9" width="3.8" height="11" rx="1" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
+                <rect x="16.2" y="4.5" width="3.8" height="15.5" rx="1" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>
+              </svg>
+            </span>
+            <span class="dock-btn-label">Datos</span>
+            <span id="dock-results-badge" class="dock-badge hidden">0</span>
+          </button>
+        </nav>
 
-function protectDrawerScroll() {
-  const drawer = document.getElementById('dock-drawer');
-  const rail = document.getElementById('dock-rail');
-  if (rail) {
-    rail.dataset.tpDraggable = '1';
-    rail.dataset.noDrag = '1';
-  }
-  if (drawer) {
-    drawer.dataset.tpDraggable = '1';
-    drawer.dataset.noDrag = '1';
-    const body = drawer.querySelector('.dock-drawer-body');
-    if (body && body.dataset.tpTouchReady !== '1') {
-      body.dataset.tpTouchReady = '1';
-      body.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-      body.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
-      body.addEventListener('pointerdown', (e) => e.stopPropagation());
-    }
-  }
-}
+        <!-- PANEL FLOTANTE DESPLEGABLE AL LADO DEL CARRUSEL -->
+        <aside id="dock-drawer" class="dock-drawer hidden" data-tp-draggable="1" data-no-drag="1" aria-label="Opciones del panel seleccionado">
+          <div class="dock-drawer-header">
+            <h3 id="dock-drawer-title">Mediciones Anatómicas</h3>
+            <button type="button" id="dock-drawer-close" class="icon-btn" aria-label="Cerrar panel">×</button>
+          </div>
 
-function initMobileFix() {
-  injectMobileCss();
-  ensureAppleTouchPngIcon();
-  protectDrawerScroll();
-}
+          <div class="dock-drawer-body">
+            <!-- PANE 1: MEDICIONES -->
+            <div class="dock-pane" data-dock-pane="measurements">
+              <div id="module-tools-list" class="tools-list">
+                <!-- Cargado dinámicamente según el módulo anatómico -->
+              </div>
+            </div>
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initMobileFix);
-} else {
-  initMobileFix();
-}
+            <!-- PANE 2: CALIBRACIÓN Y UNIDAD (mm / cm) -->
+            <div class="dock-pane hidden" data-dock-pane="calibration">
+              <p class="pane-desc">Calibre con una esfera radiopaca (25 mm), regla o implante conocido. Los estudios DICOM con PixelSpacing se calibran automáticamente.</p>
+              <button id="start-calib-btn" class="tool-btn">
+                <span class="tool-icon">📏</span>
+                <span class="tool-label">Calibrar Escala (mm / cm)</span>
+              </button>
+
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <button type="button" id="calib-unit-mm-btn" class="btn btn-primary btn-xs" style="flex:1;">Milímetros (mm)</button>
+                <button type="button" id="calib-unit-cm-btn" class="btn btn-ghost btn-xs" style="flex:1;">Centímetros (cm)</button>
+              </div>
+
+              <div id="calib-status-badge" class="status-badge status-warn" style="margin-top:8px;">
+                Sin calibrar (solo ángulos)
+              </div>
+            </div>
+
+            <!-- PANE 3: PLANIFICACIÓN QUIRÚRGICA -->
+            <div class="dock-pane hidden" data-dock-pane="surgery">
+              <p class="pane-desc">Anotaciones quirúrgicas, diámetro de canal, CORA/osteotomías, reducción de fragmentos y plantillas escalables con tornillos calibrables.</p>
+
+              <div id="surgical-tools-list" class="tools-list">
+                <div style="margin:2px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Anotaciones y Canal Medular
+                </div>
+
+                <button type="button" class="tool-btn" data-surgery-annot="surg_canal_diameter">
+                  <span class="tool-icon">↔</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Diámetro de Canal (Istmo)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cortical a cortical interna · Ref. calibre clavo</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-surgery-annot="surg_osteotomy_line">
+                  <span class="tool-icon">✂</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Línea de Corte / Osteotomía</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Plano libre de corte · Longitud e inclinación</span>
+                  </span>
+                </button>
+
+                <button type="button" class="tool-btn" data-surgery-annot="surg_arrow">
+                  <span class="tool-icon">➔</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Flecha Quirúrgica + Texto</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Señalar fragmento, entrada o zona de riesgo</span>
+                  </span>
+                </button>
+
+                <button type="button" class="tool-btn" data-surgery-annot="surg_text_note">
+                  <span class="tool-icon">🏷️</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Nota / Etiqueta Libre</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Texto movible y editable sobre la radiografía</span>
+                  </span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  CORA y Osteotomías (Paley)
+                </div>
+
+                <div style="display:flex;align-items:stretch;gap:5px;">
+                  <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_opening" style="flex:1;min-width:0;">
+                    <span class="tool-icon">📐</span>
+                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Apertura</span>
+                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de apertura (Opening Wedge)</span>
+                    </span>
+                  </button>
+                  <button type="button" data-surgery-cora-info="surgery_cora_opening" title="Ver protocolo de CORA Apertura" aria-label="Protocolo CORA Apertura" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                </div>
+
+                <div style="display:flex;align-items:stretch;gap:5px;">
+                  <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_closing" style="flex:1;min-width:0;">
+                    <span class="tool-icon">📐</span>
+                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Cierre</span>
+                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de resección (Closing Wedge)</span>
+                    </span>
+                  </button>
+                  <button type="button" data-surgery-cora-info="surgery_cora_closing" title="Ver protocolo de CORA Cierre" aria-label="Protocolo CORA Cierre" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                </div>
+
+                <button type="button" id="btn-simulate-osteotomy" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                  <span class="tool-icon">⚡</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Simular Osteotomía (CORA)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Corta y alinea el hueso automáticamente</span>
+                  </span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Reducción de la Fractura
+                </div>
+
+                <div style="display:flex;align-items:stretch;gap:5px;">
+                  <button type="button" id="btn-cut-fragment" class="tool-btn" style="flex:1;min-width:0;">
+                    <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+                      <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                        <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                      </svg>
+                    </span>
+                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
+                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rodear, cerrar y rotar sobre bisagra</span>
+                    </span>
+                  </button>
+                  <button type="button" id="btn-cut-fragment-info" title="Cómo recortar y reducir un fragmento óseo paso a paso" aria-label="Guía de Recortar Fragmento" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                </div>
+
+                <button type="button" id="btn-reduce-to-implant" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                  <span class="tool-icon">🎯</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Reducir al Implante</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Alinea el fragmento contra la placa o clavo</span>
+                  </span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Placas Bloqueadas y Especiales
+                </div>
+
+                <button type="button" class="tool-btn" data-add-implant="lcp_straight">
+                  <span class="tool-icon">🔩</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_clavicle">
+                  <span class="tool-icon">🦴</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Anatómica Clavícula</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Curva en S · Der./Izq. · Superior / AP</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_hook">
+                  <span class="tool-icon">🪝</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Gancho Clavicular</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Gancho subacromial · Der./Izq. · AP/Sup</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_dhs">
+                  <span class="tool-icon">📐</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Sistema DHS (135°)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Tornillo deslizante 130–140° + Placa 4.5</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_dvr">
+                  <span class="tool-icon">🦴</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Volar Muñeca (DVR)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ángulo variable · Doble fila distal · AP/Lat</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="lcp_t">
+                  <span class="tool-icon">🔩</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en T (LCP-T)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Radio distal / tibia · Frente/Perfil + Espejo</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="lcp_l">
+                  <span class="tool-icon">🔩</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en L (LCP-L)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Soporte medial/lateral · Frente/Perfil + Espejo</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_philos">
+                  <span class="tool-icon">🦴</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Húmero Prox. (PHILOS)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Abanico cefálico + Calcar D/E · Frente/Perfil</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="plate_liss">
+                  <span class="tool-icon">🦴</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar / LISS</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Fémur distal / tibia prox. · Frente/Perfil</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Obenque y Tornillos
+                </div>
+
+                <button type="button" class="tool-btn" data-add-implant="tension_band">
+                  <span class="tool-icon">∞</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Banda de Tensión (Obenque)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Patela / Olécranon · Agujas K o Tornillos + 8</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="screw_cortical">
+                  <span class="tool-icon">🪛</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rosca completa · Ø2.4–7.3 mm · Lat/Axial</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="screw_cancellous_partial">
+                  <span class="tool-icon">🪛</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Parcial</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Compresión interfragmentaria · Ø2.4–7.3 mm</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="screw_cancellous_full">
+                  <span class="tool-icon">🪛</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Completa</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Posición y sostén metafisario · Ø2.4–7.3 mm</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Clavos Endomedulares (AP / Perfil)
+                </div>
+
+                <button type="button" class="tool-btn" data-add-implant="nail_tibia">
+                  <span class="tool-icon">📍</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo de Tibia</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto AP / Curva Herzog Perfil · Bloq. calibr.</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="nail_femur_std">
+                  <span class="tool-icon">📍</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Estándar</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">120° TM→tm + Transv. + Distales · 1ª/2ª Gen</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" class="tool-btn" data-add-implant="nail_cephalomedullary">
+                  <span class="tool-icon">📍</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Cefalomedular (3ª/4ª)</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos calibrables · AP/Lat</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
+                  Fijación Externa
+                </div>
+
+                <button type="button" class="tool-btn" data-add-implant="ext_fixator">
+                  <span class="tool-icon">🔧</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Monolateral</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz calibrables · AP/Lat</span>
+                  </span>
+                  <span class="soon-tag">mm</span>
+                </button>
+
+                <button type="button" id="btn-surgery-order-list" class="tool-btn" style="margin-top:8px;border-color:rgba(16,185,129,0.55);background:rgba(16,185,129,0.14);">
+                  <span class="tool-icon">📋</span>
+                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                    <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Solicitud a Casa Comercial</span>
+                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Sets completos, biomaterial, Plan A y Plan B</span>
+                  </span>
+                </button>
+
+                <div id="surgery-status-badge" class="status-badge status-ok hidden" style="margin-top:8px;">
+                  0 fragmentos · 0 implantes
+                </div>
+
+                <button type="button" id="btn-clear-surgery" class="btn btn-danger-ghost btn-sm hidden" style="width:100%;margin-top:4px;">
+                  Limpiar fragmentos e implantes
+                </button>
+              </div>
+            </div>
+
+            <!-- PANE 4: IMAGEN RADIOGRÁFICA Y VENTANA/NIVEL PACS -->
+            <div class="dock-pane hidden" data-dock-pane="image">
+              <button type="button" id="pacs-wl-btn" class="tool-btn" style="margin-bottom:10px;border-color:rgba(56,189,248,0.45);">
+                <span class="tool-icon">◐</span>
+                <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                  <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Ventana / Nivel (PACS)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Arrastre directo sobre la Rx (↔ Contraste / ↕ Brillo)</span>
+                </span>
+              </button>
+
+              <div class="slider-control">
+                <label for="brightness-slider">Brillo <span id="brightness-val">100%</span></label>
+                <input type="range" id="brightness-slider" min="40" max="200" value="100" />
+              </div>
+              <div class="slider-control">
+                <label for="contrast-slider">Contraste <span id="contrast-val">100%</span></label>
+                <input type="range" id="contrast-slider" min="40" max="220" value="100" />
+              </div>
+              <div class="slider-control">
+                <label for="rotation-slider">Rotación <span id="rotation-val">0°</span></label>
+                <input type="range" id="rotation-slider" min="-180" max="180" step="1" value="0" />
+              </div>
+              <div class="rotate-btn-row">
+                <button id="rotate-left-btn" class="btn btn-ghost btn-sm" title="Rotar 90° a la izquierda">↶ 90°</button>
+                <button id="rotate-reset-btn" class="btn btn-ghost btn-sm" title="Restablecer rotación a 0°">0°</button>
+                <button id="rotate-right-btn" class="btn btn-ghost btn-sm" title="Rotar 90° a la derecha">90° ↷</button>
+              </div>
+              <div class="image-btn-row">
+                <button id="invert-rx-btn" class="btn btn-ghost btn-sm">Invertir</button>
+                <button id="reset-view-btn" class="btn btn-ghost btn-sm">Centrar</button>
+              </div>
+            </div>
+
+            <!-- PANE 5: RESULTADOS Y PÉRDIDA ANATÓMICA -->
+            <div class="dock-pane hidden" data-dock-pane="results">
+              <p class="pane-desc">Arrastre cualquier punto o cuadro en la Rx. Clic derecho (PC) o mantenga pulsado (móvil) para editar nombre, color, grosor o tamaño.</p>
+              <div id="results-list" class="results-list">
+                <div class="results-empty">
+                  Aún no hay mediciones ni anotaciones trazadas en esta radiografía.
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- MINI-GUÍA FLOTANTE DE PUNTOS ANATÓMICOS -->
+        <div id="measurement-guide" class="measurement-guide hidden">
+          <div class="guide-header">
+            <strong id="guide-title">Guía de Medición</strong>
+            <button id="close-guide-btn" class="icon-btn" aria-label="Ocultar guía">×</button>
+          </div>
+          <div id="guide-diagram" class="guide-diagram"></div>
+          <div id="guide-active-step" style="margin:6px 0;padding:6px 8px;border-radius:7px;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.45);color:#e0f2fe;font-size:11.5px;line-height:1.35;font-weight:600;"></div>
+          <p id="guide-instruction" class="guide-instruction"></p>
+        </div>
+
+        <!-- PÍLDORA INFORMATIVA AUTO-OCULTABLE -->
+        <div id="prompt-pill" class="prompt-pill" style="transition: opacity 0.35s ease, transform 0.35s ease; pointer-events: none;">
+          <span id="tool-prompt-text">Seleccione una radiografía para comenzar.</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- BARRA INFERIOR DE ACCIONES PRINCIPALES -->
+    <footer class="bottom-bar">
+      <div class="bottom-bar-group">
+        <button id="change-region-btn" class="btn btn-secondary btn-sm">
+          Región
+        </button>
+        <label class="btn btn-primary btn-sm file-upload-btn" id="topbar-upload-label" title="Cargar radiografía (JPG/PNG/WEBP) o estudio DICOM (.dcm o sin extensión desde CD)">
+          Cargar Rx / DCM
+          <input type="file" id="rx-file-input" hidden />
+        </label>
+      </div>
+
+      <div class="bottom-bar-group">
+        <button id="zoom-out-btn" class="icon-btn-sm" title="Alejar">−</button>
+        <span id="zoom-indicator">100%</span>
+        <button id="zoom-in-btn" class="icon-btn-sm" title="Acercar">+</button>
+        <button id="undo-btn" class="btn btn-ghost btn-xs" title="Deshacer la última acción (paso a paso)">Deshacer</button>
+        <button id="clear-all-btn" class="btn btn-ghost btn-xs" style="border-color:rgba(245,158,11,0.45);color:#fcd34d;" title="Quitar todas las mediciones, fragmentos e implantes manteniendo la radiografía">Limpiar</button>
+        <button id="delete-rx-btn" class="btn btn-danger-ghost btn-xs" title="Eliminar todo incluida la radiografía actual">Eliminar</button>
+      </div>
+    </footer>
+
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/core/mobileFix.js"></script>
+</body>
+</html>
