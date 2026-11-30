@@ -1,6 +1,7 @@
 /**
  * TraumaPlan Pro — Motor Interactivo de Artroplastia (arthroplastyEngine.js)
- * Gestiona inserción, arrastre, rotación, copa/tibia/glenoide independientes,
+ * Gestiona inserción con escala proporcional, detección exacta sobre silueta,
+ * arrastre, rotación, tirador directo de tamaño (⤢), copa/tibia/glenoide independientes,
  * tornillos orientables en mm, color libre y serialización (.trauma / Deshacer).
  */
 
@@ -29,6 +30,10 @@ import {
 } from './arthroplastyToolbar.js';
 
 const FALLBACK_PX_PER_MM = 4.0;
+const MIN_SIZE_SCALE = 0.25;
+const MAX_SIZE_SCALE = 3.0;
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 function isHipType(type) {
   return Boolean(HIP_SYSTEMS[type]);
@@ -53,6 +58,21 @@ function getHandlesMm(item) {
 function normalizeDeg(deg) {
   let d = ((deg + 180) % 360 + 360) % 360 - 180;
   return Math.round(d * 10) / 10;
+}
+
+function drawPillRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
 }
 
 function cloneItem(item) {
@@ -111,6 +131,9 @@ export class ArthroplastyManager {
     this.hoverZone = null;
     this.dragState = null;
 
+    this._hitCanvas = null;
+    this._hitCtx = null;
+
     this.toolbar = new ArthroplastyToolbar(stageEl, {
       onPatch: (patch, opts) => this._patchSelected(patch, opts),
       onDelete: () => this.deleteSelected(),
@@ -148,9 +171,24 @@ export class ArthroplastyManager {
       y: centerImg.y,
       angleRad: 0,
       flipped: 1,
+      sizeScale: 1.0,
       opacity: typeof opts.defaultOpacity === 'number' ? opts.defaultOpacity : 0.85,
       ...spec.defaults
     });
+
+    // Si la Rx aún no está calibrada en mm, ajustar la escala inicial para que no tape toda la pantalla
+    if (!calibration?.isCalibrated()) {
+      const tf1 = getHipScreenTransform(engine, calibration, item);
+      const b = getBoundsMm(item);
+      const hScr = Math.max(40, b.maxY - b.minY) * tf1.pxPerMm;
+      const wScr = Math.max(30, b.maxX - b.minX) * tf1.pxPerMm;
+      const targetH = Math.max(150, rect.height * 0.42);
+      const targetW = Math.max(120, rect.width * 0.42);
+      const fitScale = Math.min(targetH / hScr, targetW / wScr);
+      if (Number.isFinite(fitScale) && (fitScale < 0.85 || fitScale > 1.4)) {
+        item.sizeScale = clamp(Math.round(fitScale * 20) / 20, MIN_SIZE_SCALE, 2.2);
+      }
+    }
 
     this.prostheses.push(item);
     this.selectedId = item.id;
@@ -158,9 +196,9 @@ export class ArthroplastyManager {
 
     const calNote = calibration?.isCalibrated()
       ? 'Escala real en mm activa.'
-      : 'Use "Escala", "Grosor" y "Largo" en la barra inferior o calibre en mm.';
+      : 'Arrastre ⤢ para ajustar tamaño o calibre la Rx en mm.';
     this.onStatus(
-      `${spec.name} insertada. Nodo verde: mover copa/tibia/glenoide · Nodos amarillos: rotar y orientar tornillos. ${calNote}`
+      `${spec.name} insertada. Nodo verde: mover copa/tibia/glenoide · ↻ rotar · ⤢ tamaño. ${calNote}`
     );
     this.onChange();
     return item;
@@ -202,6 +240,73 @@ export class ArthroplastyManager {
   }
 
   /* ============================================================
+     TIRADOR DIRECTO DE ESCALA (⤢) Y DETECCIÓN EXACTA DE SILUETA
+     ============================================================ */
+
+  _getScaleHandleLocalMm(item, tf) {
+    const b = getBoundsMm(item);
+    const h = getHandlesMm(item);
+    const cx = (b.minX + b.maxX) / 2;
+    const midY = (b.minY + b.maxY) / 2;
+    const extraMm = 26 / Math.max(0.1, tf.pxPerMm);
+
+    // Ubicar ⤢ en el extremo opuesto al tirador de rotación (↻) para que nunca se encimen
+    const rotIsBottom = h.stemRotate && h.stemRotate.y > midY;
+    if (rotIsBottom) {
+      return {
+        anchor: { x: cx, y: b.minY },
+        handle: { x: cx, y: b.minY - extraMm }
+      };
+    }
+    return {
+      anchor: { x: cx, y: b.maxY },
+      handle: { x: cx, y: b.maxY + extraMm }
+    };
+  }
+
+  _hitTestSilhouette(item, screenPt, engine, calibration, pointerType) {
+    const radius = pointerType === 'touch' ? 14 : 7;
+    const size = radius * 2 + 1;
+
+    if (!this._hitCanvas) {
+      this._hitCanvas = document.createElement('canvas');
+      this._hitCtx = this._hitCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    const hc = this._hitCanvas;
+    const hctx = this._hitCtx;
+    if (!hctx) return true;
+
+    if (hc.width !== size || hc.height !== size) {
+      hc.width = size;
+      hc.height = size;
+    }
+
+    try {
+      hctx.setTransform(1, 0, 0, 1, 0, 0);
+      hctx.clearRect(0, 0, size, size);
+      hctx.save();
+      hctx.translate(radius - screenPt.x, radius - screenPt.y);
+
+      const hitItem = { ...item, opacity: 1.0 };
+      const opts = { isSelected: false, isHovered: false };
+      if (isHipType(item.type)) {
+        drawHipProsthesis(hctx, engine, calibration, hitItem, opts);
+      } else {
+        drawKneeShoulderProsthesis(hctx, engine, calibration, hitItem, opts);
+      }
+      hctx.restore();
+
+      const data = hctx.getImageData(0, 0, size, size).data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 10) return true;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /* ============================================================
      HIT-TESTING, ARRASTRE, COPA INDEPENDIENTE Y TORNILLOS
      ============================================================ */
 
@@ -234,9 +339,12 @@ export class ArthroplastyManager {
         if (near(h.secMove, tf)) return { item: sel, zone: 'secMove' };
       }
       if (near(h.stemRotate, tf)) return { item: sel, zone: 'rotate' };
+
+      const scaleH = this._getScaleHandleLocalMm(sel, tf);
+      if (near(scaleH.handle, tf)) return { item: sel, zone: 'scale' };
     }
 
-    // 2. Probar cuerpos de arriba hacia abajo
+    // 2. Probar cuerpos reales de arriba hacia abajo (descarte rápido por bounds + verificación exacta de silueta)
     for (let i = this.prostheses.length - 1; i >= 0; i--) {
       const item = this.prostheses[i];
       const tf = getHipScreenTransform(engine, calibration, item);
@@ -249,7 +357,9 @@ export class ArthroplastyManager {
         loc.y >= b.minY - padMm &&
         loc.y <= b.maxY + padMm
       ) {
-        return { item, zone: 'body' };
+        if (this._hitTestSilhouette(item, screenPt, engine, calibration, pointerType)) {
+          return { item, zone: 'body' };
+        }
       }
     }
     return null;
@@ -257,7 +367,13 @@ export class ArthroplastyManager {
 
   tryStartDrag(screenPt, imgPt, engine, calibration, pointerType = 'mouse') {
     const hit = this._hitTest(screenPt, engine, calibration, pointerType);
-    if (!hit) return false;
+    if (!hit) {
+      if (this.selectedId !== null) {
+        this.deselect();
+        this.onChange();
+      }
+      return false;
+    }
 
     const { item, zone, screwIndex } = hit;
     this.selectedId = item.id;
@@ -273,6 +389,14 @@ export class ArthroplastyManager {
         itemId: item.id,
         startMouseAngle: Math.atan2(imgPt.y - item.y, imgPt.x - item.x),
         startItemAngle: item.angleRad || 0,
+        moved: false
+      };
+    } else if (zone === 'scale') {
+      this.dragState = {
+        mode: 'scale',
+        itemId: item.id,
+        startDist: Math.max(12, Math.hypot(imgPt.x - item.x, imgPt.y - item.y)),
+        initialSizeScale: clamp(item.sizeScale || 1.0, MIN_SIZE_SCALE, MAX_SIZE_SCALE),
         moved: false
       };
     } else if (zone === 'cupMove') {
@@ -334,6 +458,24 @@ export class ArthroplastyManager {
     } else if (d.mode === 'rotate') {
       const cur = Math.atan2(imgPt.y - item.y, imgPt.x - item.x);
       item.angleRad = d.startItemAngle + (cur - d.startMouseAngle);
+    } else if (d.mode === 'scale') {
+      const curDist = Math.max(6, Math.hypot(imgPt.x - item.x, imgPt.y - item.y));
+      const ratio = curDist / Math.max(12, d.startDist);
+      item.sizeScale = clamp(
+        Math.round(d.initialSizeScale * ratio * 100) / 100,
+        MIN_SIZE_SCALE,
+        MAX_SIZE_SCALE
+      );
+      if (typeof this.toolbar.updateLiveReadouts === 'function') {
+        this.toolbar.updateLiveReadouts(item);
+      }
+      const panel = this.stageEl?.querySelector?.('.tp-art-panel');
+      if (panel) {
+        const rng = panel.querySelector('input[data-prop="sizeScale"], input[data-range="sizeScale"]');
+        if (rng) rng.value = String(item.sizeScale);
+        const valEl = panel.querySelector('[data-val="sizeScale"]');
+        if (valEl) valEl.textContent = `${Math.round(item.sizeScale * 100)}%`;
+      }
     } else {
       const loc = imgToLocalMm(imgPt, item, d.imgPxPerMm);
       if (d.mode === 'cupMove') {
@@ -379,10 +521,16 @@ export class ArthroplastyManager {
 
   endDrag() {
     if (!this.dragState) return { moved: false };
-    const moved = Boolean(this.dragState.moved);
+    const { moved, mode, itemId } = this.dragState;
     this.dragState = null;
-    if (moved) this.onChange();
-    return { moved };
+    if (moved) {
+      if (mode === 'scale') {
+        const item = this.prostheses.find((p) => p.id === itemId);
+        if (item) this.toolbar.sync(item);
+      }
+      this.onChange();
+    }
+    return { moved: Boolean(moved) };
   }
 
   updateHover(screenPt, engine, calibration, pointerType = 'mouse') {
@@ -396,7 +544,10 @@ export class ArthroplastyManager {
   }
 
   getCursor() {
-    if (this.dragState) return 'grabbing';
+    if (this.dragState) {
+      return this.dragState.mode === 'scale' ? 'nwse-resize' : 'grabbing';
+    }
+    if (this.hoverZone === 'scale') return 'nwse-resize';
     if (this.hoverZone === 'hipScrew' || this.hoverZone === 'shoulderScrew') return 'crosshair';
     if (this.hoverZone === 'rotate' || this.hoverZone === 'cupRotate' || this.hoverZone === 'secRotate') return 'alias';
     if (this.hoverZone === 'cupMove' || this.hoverZone === 'secMove' || this.hoverZone === 'body') return 'move';
@@ -407,6 +558,61 @@ export class ArthroplastyManager {
      RENDERIZADO Y SERIALIZACIÓN (.TRAUMA / PERFILES / PEDIDOS)
      ============================================================ */
 
+  _drawScaleHandle(ctx, engine, calibration, item) {
+    const tf = getHipScreenTransform(engine, calibration, item);
+    const { anchor, handle } = this._getScaleHandleLocalMm(item, tf);
+    const anchorScr = localMmToScreen(anchor, tf);
+    const handleScr = localMmToScreen(handle, tf);
+
+    const isDraggingThis =
+      this.dragState && this.dragState.mode === 'scale' && this.dragState.itemId === item.id;
+    const isActive = isDraggingThis || (this.hoveredId === item.id && this.hoverZone === 'scale');
+
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(anchorScr.x, anchorScr.y);
+    ctx.lineTo(handleScr.x, handleScr.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = isActive ? '#7dd3fc' : '#0ea5e9';
+    ctx.strokeStyle = '#031521';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(handleScr.x, handleScr.y, isActive ? 11.5 : 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#031521';
+    ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⤢', handleScr.x, handleScr.y + 0.5);
+
+    if (isDraggingThis) {
+      const pctText = `${Math.round((item.sizeScale || 1) * 100)}%`;
+      ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const bw = ctx.measureText(pctText).width + 12;
+      const bh = 18;
+      const px = handleScr.x + 16;
+      const py = handleScr.y - bh / 2;
+      drawPillRect(ctx, px, py, bw, bh, 5);
+      ctx.fillStyle = 'rgba(9, 13, 20, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pctText, px + bw / 2, py + bh / 2 + 0.5);
+    }
+    ctx.restore();
+  }
+
   draw(ctx, engine, calibration) {
     this.prostheses.forEach((item) => {
       const opts = {
@@ -415,6 +621,10 @@ export class ArthroplastyManager {
       };
       if (isHipType(item.type)) drawHipProsthesis(ctx, engine, calibration, item, opts);
       else drawKneeShoulderProsthesis(ctx, engine, calibration, item, opts);
+
+      if (opts.isSelected) {
+        this._drawScaleHandle(ctx, engine, calibration, item);
+      }
     });
   }
 
