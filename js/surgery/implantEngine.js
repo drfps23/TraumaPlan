@@ -2,7 +2,8 @@
  * TraumaPlan — Motor Quirúrgico 3: Gestor Interactivo de Osteosíntesis (implantEngine.js)
  * Unifica implantes clásicos (LCP, PHILOS, LISS, DHS, DVR, clavos, fijador) e implantes
  * avanzados (Obenque refinado, Clavo Húmero, Helicoidal, Húmero Distal, Recon Maleable)
- * con panel lateral movible, Escala/Grosor/Largo libres, color personalizable y moldeo directo.
+ * con panel lateral movible, vistas AP/Lateral (Frente/Perfil), Escala/Grosor/Largo,
+ * color personalizable y moldeo directo.
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
@@ -32,6 +33,7 @@ import {
   ADVANCED_TRAUMA_CATALOG,
   ADVANCED_TRAUMA_LIST,
   isAdvancedTraumaType,
+  getAdvancedViewLabel,
   getAdvancedTraumaHandlesLocalMm,
   getAdvancedTraumaBoundsMm,
   describeAdvancedTraumaImplant,
@@ -432,7 +434,7 @@ export class ImplantManager {
         sizeScale: 1.0,
         widthScale: 1.0,
         lengthScale: 1.0,
-        color: '#38bdf8',
+        color: defaults.color || '#38bdf8',
         showScrews: NAIL_TYPES.has(type) || type === 'plate_dhs',
         screws: [],
         x: center.x + jitter,
@@ -446,9 +448,9 @@ export class ImplantManager {
     this.selectedScrewId = null;
     this._syncToolbar();
 
-    let hint = 'Use el panel lateral movible para ajustar Escala, Grosor, Largo y Color.';
-    if (type === 'tension_band') hint = 'Obenque: cambie entre Rótula (arrastre nodo verde para el ancho) y Olécranon (2K o 1 Tornillo Ø6.5).';
-    else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: arrastre los 3 nodos verdes directamente sobre el hueso para curvarla a medida.';
+    let hint = 'Use "Vista" para alternar AP/Lateral y el panel movible para Escala, Grosor, Largo y Color.';
+    if (type === 'tension_band') hint = 'Obenque: alterne AP/Lateral, Rótula (ancho libre) y Olécranon (2K o 1 Tornillo Ø6.5).';
+    else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: arrastre los 3 nodos verdes para moldearla y use "Vista: Frente/Perfil" para canto con tornillos.';
 
     this.onStatus(`Plantilla insertada. ${hint}`);
     this.onChange();
@@ -506,6 +508,7 @@ export class ImplantManager {
           ...raw,
           type,
           id: raw.id || this.nextId++,
+          viewMode: raw.viewMode === 'profile' ? 'profile' : 'front',
           rotation: rot,
           angleRad: rot,
           flipped: raw.flipped === -1 ? -1 : 1,
@@ -525,7 +528,6 @@ export class ImplantManager {
         const defaults = createImplantDefaults(type);
         imp = {
           ...defaults,
-          color: '#38bdf8',
           widthScale: 1.0,
           lengthScale: 1.0,
           ...raw,
@@ -550,7 +552,7 @@ export class ImplantManager {
       if (isAdvancedTraumaType(imp.type)) {
         return {
           title: describeAdvancedTraumaImplant(imp),
-          view: imp.flipped === -1 ? 'Izq.' : 'Der.',
+          view: `${getAdvancedViewLabel(imp)} · ${imp.flipped === -1 ? 'Izq.' : 'Der.'}`,
           screwsDetail: ''
         };
       }
@@ -660,7 +662,8 @@ export class ImplantManager {
     let bestDist = Infinity;
     for (const screw of imp.screws) {
       if (!screw.active || !shouldRenderScrew(imp, screw) || !isScrewVisibleInView(screw, imp.viewMode)) continue;
-      const tipScr = engine.imageToScreen(...Object.values(this._localMmToImg(imp, getScrewEndpointsLocal(screw).tip, pxPerMm)));
+      const tipImg = this._localMmToImg(imp, getScrewEndpointsLocal(screw).tip, pxPerMm);
+      const tipScr = engine.imageToScreen(tipImg.x, tipImg.y);
       const d = distance(screenPt, tipScr);
       if (d <= tipTol && d < bestDist) { bestDist = d; closestTip = screw; }
     }
@@ -668,7 +671,8 @@ export class ImplantManager {
 
     for (const screw of imp.screws) {
       if (screw.active || !shouldRenderScrew(imp, screw) || !isScrewVisibleInView(screw, imp.viewMode)) continue;
-      const origScr = engine.imageToScreen(...Object.values(this._localMmToImg(imp, { x: screw.originX, y: screw.originY }, pxPerMm)));
+      const origImg = this._localMmToImg(imp, { x: screw.originX, y: screw.originY }, pxPerMm);
+      const origScr = engine.imageToScreen(origImg.x, origImg.y);
       if (distance(screenPt, origScr) <= holeTol) return { kind: 'screw_hole', screw };
     }
     return null;
@@ -870,6 +874,7 @@ export class ImplantManager {
      ============================================================ */
 
   _getViewLabel(imp) {
+    if (isAdvancedTraumaType(imp.type)) return getAdvancedViewLabel(imp);
     if (imp.type.startsWith('screw_')) return imp.viewMode === 'profile' ? 'Axial' : 'Lateral';
     if (imp.type === 'plate_clavicle' || imp.type === 'plate_hook') return imp.viewMode === 'profile' ? 'AP/Perfil' : 'Superior';
     if (NAIL_TYPES.has(imp.type) || imp.type === 'plate_dhs') return imp.viewMode === 'profile' ? 'Perfil' : 'AP';
@@ -946,11 +951,14 @@ export class ImplantManager {
 
     const fields = [];
     const extras = [];
+    const topBtns = [
+      `<button type="button" class="tp-imp-btn view-btn" id="tp-adv-view" title="Cambiar proyección radiográfica">Vista: ${getAdvancedViewLabel(imp)}</button>`
+    ];
     const actions = [];
 
     if (imp.type === 'tension_band') {
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Configuración</span><select class="tp-imp-sel" data-adv-str="variant">${spec.variants.map((v) => `<option value="${v.id}" ${v.id === imp.variant ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
-      if (imp.variant !== 'olecranon_screw') {
+      if (imp.variant !== 'olecranon_screw' && imp.viewMode !== 'profile') {
         const wMm = Math.round(imp.widthMm || 22);
         extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Ancho</span><input type="range" class="tp-imp-range" data-range="widthMm" min="8" max="65" step="1" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
       }
@@ -962,12 +970,12 @@ export class ImplantManager {
     } else {
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(spec.holeOptions, imp.holes, (v) => `${v} orif.`)}</select></div>`);
       if (imp.type === 'plate_recon_malleable') {
-        actions.push('<button type="button" class="tp-imp-btn view-btn" id="tp-adv-straight">Enderezar</button>');
+        topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight">Enderezar</button>');
       }
     }
 
     if (imp.type !== 'tension_band') {
-      actions.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">Tornillos</button>`);
+      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">Tornillos</button>`);
     }
     if (typeof this.onReduceToImplant === 'function' && imp.type !== 'tension_band') {
       actions.push('<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>');
@@ -980,6 +988,7 @@ export class ImplantManager {
 
     this.bodyEl.innerHTML = `
       <div class="tp-imp-stat" id="tp-imp-stat-val">${this._formatSpecText(imp)}</div>
+      <div class="tp-imp-row">${topBtns.join('')}</div>
       <div class="tp-imp-grid">${fields.join('')}</div>
       ${extras.join('')}
       ${this._buildSharedVisualControls(imp)}
@@ -987,6 +996,12 @@ export class ImplantManager {
     `;
 
     this._bindCommonEvents(imp);
+    this.bodyEl.querySelector('#tp-adv-view')?.addEventListener('click', () => {
+      imp.viewMode = imp.viewMode === 'profile' ? 'front' : 'profile';
+      this._syncToolbar();
+      this.onStatus(`${spec.shortName}: vista cambiada a ${getAdvancedViewLabel(imp)}.`);
+      this.onChange();
+    });
     this.bodyEl.querySelectorAll('[data-adv-str]').forEach((sel) => {
       sel.addEventListener('change', () => {
         imp[sel.dataset.advStr] = sel.value;
@@ -1236,8 +1251,10 @@ export class ImplantManager {
       const isAct = isDrag && this.dragState.screwId === screw.id;
 
       const { start, tip } = getScrewEndpointsLocal(screw);
-      const sScr = engine.imageToScreen(...Object.values(this._localMmToImg(imp, start, pxPerMm)));
-      const tScr = engine.imageToScreen(...Object.values(this._localMmToImg(imp, tip, pxPerMm)));
+      const sImg = this._localMmToImg(imp, start, pxPerMm);
+      const tImg = this._localMmToImg(imp, tip, pxPerMm);
+      const sScr = engine.imageToScreen(sImg.x, sImg.y);
+      const tScr = engine.imageToScreen(tImg.x, tImg.y);
       const vLen = Math.hypot(tScr.x - sScr.x, tScr.y - sScr.y) || 1;
       const pad = isSel || isHov || isAct ? 22 : 16;
       const cx = tScr.x + ((tScr.x - sScr.x) / vLen) * pad;
