@@ -48,10 +48,41 @@ const EXTRA_SUPPLIES = [
   { id: 'carm', label: 'Intensificador de imágenes (Arco en C) + mesa radiolúcida' }
 ];
 
+const ORDER_MODAL_STYLES = `
+  #order-list-modal .tp-ord-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  #order-list-modal .tp-ord-top-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  @media (max-width: 580px) {
+    #order-list-modal .tp-ord-top-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+`;
+
 function escHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&').replace(/</g, '<')
-    .replace(/>/g, '>').replace(/"/g, '"');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
+}
+
+function isReconBent(imp) {
+  if (!Array.isArray(imp?.ctrlPts) || imp.ctrlPts.length !== 3) return false;
+  const [p0, p1, p2] = imp.ctrlPts;
+  const midX = (p0.x + p2.x) / 2;
+  return Math.abs(p1.x - midX) > 3;
 }
 
 function mapTraumaImplantToSet(imp) {
@@ -60,7 +91,8 @@ function mapTraumaImplantToSet(imp) {
   const sys = sysVal ? `${sysVal} mm` : '';
   const side = imp.flipped === -1 ? 'Izq.' : 'Der.';
   const holes = imp.holes ? `${imp.holes} orificios` : '';
-  const effLen = imp.lengthMm ? Math.round(imp.lengthMm * (imp.lengthScale || 1)) : 0;
+  const scaleFactor = (imp.lengthScale || 1) * (imp.sizeScale || 1);
+  const effLen = imp.lengthMm ? Math.round(imp.lengthMm * scaleFactor) : 0;
   const len = effLen ? `~${effLen} mm` : '';
   const dia = imp.diameterMm ? `Ø${imp.diameterMm} mm` : '';
 
@@ -75,7 +107,9 @@ function mapTraumaImplantToSet(imp) {
       };
     }
     const loc = variant === 'olecranon_k' ? 'Olécranon' : 'Rótula';
-    const widthTxt = variant === 'patella_k' && imp.widthMm ? ` · ancho ~${Math.round(imp.widthMm)} mm` : '';
+    const widthTxt = variant === 'patella_k' && imp.widthMm
+      ? ` · ancho ~${Math.round(imp.widthMm * (imp.widthScale || 1) * (imp.sizeScale || 1))} mm`
+      : '';
     return {
       key: `tr_tension_band_${variant}`,
       setName: `Set Banda de Tensión (${loc}): 2 Agujas de Kirschner 1.6/2.0 mm + alambre cerclaje 1.0–1.2 mm + pinza tensora`,
@@ -84,7 +118,15 @@ function mapTraumaImplantToSet(imp) {
     };
   }
 
-  const det = [side, sys, holes, dia, len].filter(Boolean).join(' · ');
+  const activeScrews = Array.isArray(imp.screws) ? imp.screws.filter((s) => s.active) : [];
+  const screwCountTxt = activeScrews.length ? `${activeScrews.length} torn. activos` : '';
+  const cephTxt = imp.type === 'nail_cephalomedullary' ? `${imp.cephalicCount === 2 ? '2' : '1'} cefál.` : '';
+  const bendTxt = imp.type === 'plate_recon_malleable' && isReconBent(imp) ? 'moldeada en curva' : '';
+  const pinsTxt = imp.type === 'ext_fixator' && imp.pinCount ? `${imp.pinCount} pines Ø${imp.pinDiameterMm || 5} mm` : '';
+
+  const det = [side, sys, holes, dia, len, cephTxt, pinsTxt, bendTxt, screwCountTxt]
+    .filter(Boolean)
+    .join(' · ');
 
   const map = {
     lcp_straight: ['Set completo Placas Rectas Bloqueadas (LCP) — todas las longitudes y tornillos', sys || 'LCP'],
@@ -119,6 +161,43 @@ function mapTraumaImplantToSet(imp) {
   };
 }
 
+function triggerOrderPrint(html) {
+  const win = window.open('', '_blank', 'width=860,height=760');
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => {
+      try {
+        win.print();
+      } catch (_) {}
+    }, 260);
+    return true;
+  }
+
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    iframe.remove();
+    return false;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  setTimeout(() => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } finally {
+      setTimeout(() => iframe.remove(), 2000);
+    }
+  }, 260);
+  return true;
+}
+
 export class OrderListManager {
   constructor({ getContext, onStatus } = {}) {
     this.getContext = getContext || (() => ({}));
@@ -127,7 +206,16 @@ export class OrderListManager {
     this.biomaterial = 'Titanio (Ti-6Al-4V)';
     this.selectedExtras = new Set(['carm']);
     this.notes = '';
+    this._injectStyles();
     this._buildModal();
+  }
+
+  _injectStyles() {
+    if (document.getElementById('tp-ord-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'tp-ord-styles';
+    style.textContent = ORDER_MODAL_STYLES;
+    document.head.appendChild(style);
   }
 
   _buildModal() {
@@ -135,7 +223,7 @@ export class OrderListManager {
     this.overlay.className = 'modal-overlay';
     this.overlay.id = 'order-list-modal';
     this.overlay.innerHTML = `
-      <div class="modal-card" style="width:min(720px,96vw);max-height:90vh;display:flex;flex-direction:column;">
+      <div class="modal-card" style="width:min(720px,96vw);max-height:90dvh;display:flex;flex-direction:column;">
         <div class="modal-header">
           <div>
             <h3 style="margin:0;color:#6ee7b7;">📋 Solicitud a Casa Comercial</h3>
@@ -143,8 +231,8 @@ export class OrderListManager {
           </div>
           <button type="button" class="icon-btn" id="ord-close" aria-label="Cerrar">×</button>
         </div>
-        <div style="overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="tp-ord-body">
+          <div class="tp-ord-top-grid">
             <label style="display:flex;flex-direction:column;gap:4px;">
               <span style="color:#94a3b8;font-weight:700;">Biomaterial preferido</span>
               <select id="ord-bio" style="background:#131c2b;border:1px solid #2c3e58;border-radius:7px;color:#f1f5f9;padding:7px 8px;">
@@ -167,7 +255,7 @@ export class OrderListManager {
 
           <div style="background:#0c1320;border:1px solid #1f2e45;border-radius:8px;padding:9px 10px;">
             <div style="color:#7dd3fc;font-weight:700;margin-bottom:6px;">Insumos complementarios e instrumental</div>
-            <div id="ord-extras" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;"></div>
+            <div id="ord-extras" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px;"></div>
           </div>
 
           <label style="display:flex;flex-direction:column;gap:4px;">
@@ -279,14 +367,20 @@ export class OrderListManager {
   _collectPlanASets(ctx) {
     const grouped = new Map();
     const pushItem = (entry) => {
-      if (!entry) return;
+      if (!entry || !entry.key) return;
       if (!grouped.has(entry.key)) {
         grouped.set(entry.key, { setName: entry.setName, system: entry.system, details: [] });
       }
       if (entry.detail) grouped.get(entry.key).details.push(entry.detail);
     };
     (ctx.implants || []).forEach((imp) => pushItem(mapTraumaImplantToSet(imp)));
-    (ctx.prostheses || []).forEach((pr) => pushItem(mapProsthesisToCommercialSet(pr)));
+    (ctx.prostheses || []).forEach((pr) => {
+      try {
+        pushItem(mapProsthesisToCommercialSet(pr));
+      } catch (err) {
+        console.warn('[TraumaPlan] mapProsthesisToCommercialSet:', err);
+      }
+    });
     return Array.from(grouped.values());
   }
 
@@ -296,7 +390,7 @@ export class OrderListManager {
     const set = ctx.settings || {};
     const setsA = this._collectPlanASets(ctx);
     const canalM = (ctx.measurements || []).find((m) => m.tool?.id === 'surg_canal_diameter');
-    const dateStr = new Date().toLocaleDateString('es-VE', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    const dateStr = new Date().toLocaleDateString('es-ES', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
     const lines = [
       'SOLICITUD DE INSTRUMENTAL E IMPLANTES — CASA COMERCIAL',
@@ -348,14 +442,39 @@ export class OrderListManager {
 
   _printPdf() {
     const txt = this.overlay.querySelector('#ord-preview').value;
-    const win = window.open('', '_blank');
-    if (!win) { this.onStatus('Permita ventanas emergentes para imprimir el pedido en PDF.'); return; }
-    win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Solicitud Casa Comercial — TraumaPlan</title>
-      <style>body{font-family:Arial,sans-serif;padding:28px;color:#0f172a;max-width:780px;margin:auto}h2{margin:0 0 12px;border-bottom:2px solid #0284c7;padding-bottom:6px;color:#0369a1}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.6;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:16px}</style>
-      </head><body><h2>TraumaPlan · Solicitud a Casa Comercial</h2><pre>${escHtml(txt)}</pre></body></html>`);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 250);
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solicitud Casa Comercial — TraumaPlan</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; padding: 18px; color: #0f172a; max-width: 780px; margin: auto; }
+    .no-print { position: sticky; top: 0; background: #0f172a; color: #f8fafc; padding: 10px 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .no-print button { background: #0ea5e9; color: #031521; border: none; border-radius: 6px; padding: 7px 14px; font-weight: 800; cursor: pointer; font-size: 12.5px; }
+    h2 { margin: 0 0 12px; border-bottom: 2px solid #0284c7; padding-bottom: 6px; color: #0369a1; font-size: 17px; }
+    pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12.5px; line-height: 1.6; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; }
+    @media print { .no-print { display: none !important; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <span>Solicitud lista para imprimir o guardar como PDF</span>
+    <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+  </div>
+  <h2>TraumaPlan · Solicitud a Casa Comercial</h2>
+  <pre>${escHtml(txt)}</pre>
+</body>
+</html>`;
+
+    const ok = triggerOrderPrint(html);
+    this.onStatus(
+      ok
+        ? 'Solicitud generada. Seleccione "Guardar como PDF" o imprima directamente.'
+        : 'No se pudo abrir la ventana de impresión. Verifique los permisos del navegador.'
+    );
   }
 
   open() {
