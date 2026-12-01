@@ -11,6 +11,28 @@ import { projectionLabel } from './dualViewManager.js';
 import { dataUrlToFile } from './universalTools.js';
 import { serializeMeasurements, deserializeMeasurements } from './historyManager.js';
 
+const IMAGE_EXT_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  gif: 'image/gif'
+};
+
+function normalizeImageFile(file) {
+  if (!file) return null;
+  if (file.type && file.type.startsWith('image/')) return file;
+  const ext = (file.name || '').split('.').pop()?.toLowerCase() || '';
+  const mime = IMAGE_EXT_MIME[ext];
+  if (!mime) return null;
+  try {
+    return new File([file], file.name, { type: mime, lastModified: file.lastModified });
+  } catch {
+    return file;
+  }
+}
+
 export class StudySessionManager {
   constructor(deps) {
     this.dom = deps.dom;
@@ -88,8 +110,15 @@ export class StudySessionManager {
         return;
       }
 
+      const imgFile = normalizeImageFile(file);
+      if (!imgFile) {
+        this.state.pendingDicomMeta = null;
+        this.onPrompt('Formato no compatible. Seleccione una radiografía JPG, PNG, WEBP o un archivo DICOM (.dcm).');
+        return;
+      }
+
       this.state.pendingDicomMeta = null;
-      this.engine.loadFile(file);
+      this.engine.loadFile(imgFile);
     } catch (err) {
       this.state.pendingDicomMeta = null;
       this.onPrompt(
@@ -194,13 +223,14 @@ export class StudySessionManager {
 
     if (prevFragId !== null) {
       this.fragmentManager.selectedId = prevFragId;
-      this.fragmentManager._syncToolbar();
+      this.fragmentManager._syncToolbar?.();
     } else if (prevImpId !== null) {
       this.implantManager.selectedId = prevImpId;
-      this.implantManager._syncToolbar();
+      this.implantManager._syncToolbar?.();
     } else if (prevArtId !== null && this.arthroplastyManager) {
       this.arthroplastyManager.selectedId = prevArtId;
-      this.arthroplastyManager.toolbar.sync(this.arthroplastyManager.getSelected());
+      const selArt = this.arthroplastyManager.getSelected();
+      if (selArt) this.arthroplastyManager.toolbar.sync(selArt);
     }
     this.engine.render();
     return previewUrl;
@@ -214,6 +244,10 @@ export class StudySessionManager {
       this.state.currentImageDataUrl = extractImageDataUrl(imgEl);
     }
 
+    const phase = this.patientManager.getActivePhase();
+    const proj = this.dualView.getActiveProjection();
+    const prevPreview = this.dualView.getSlot(phase, proj)?.renderedPreviewDataUrl || null;
+
     const traumaSummary = this.implantManager.getClinicalSummaryList();
     const arthroSummary = this.arthroplastyManager
       ? this.arthroplastyManager.getClinicalSummaryList()
@@ -222,7 +256,7 @@ export class StudySessionManager {
     return {
       imageFileName: this.state.currentImageFileName || 'radiografia.jpg',
       imageDataUrl: this.state.currentImageDataUrl,
-      renderedPreviewDataUrl: capturePreview ? this.captureCleanCanvasPreview() : null,
+      renderedPreviewDataUrl: capturePreview ? this.captureCleanCanvasPreview() : prevPreview,
       imageFilters: { ...this.state.imageFilters },
       calibrationData: this.calibration.exportState(),
       dicomCalibSource: this.state.dicomCalibSource || null,
@@ -230,7 +264,8 @@ export class StudySessionManager {
       fragments: this.fragmentManager.exportData(),
       implants: this.implantManager.exportData(),
       prostheses: this.arthroplastyManager ? this.arthroplastyManager.exportData() : [],
-      implantsSummary: [...traumaSummary, ...arthroSummary]
+      implantsSummary: traumaSummary,
+      prosthesesSummary: arthroSummary
     };
   }
 
@@ -432,6 +467,7 @@ export class StudySessionManager {
       if (this.dom.rotationSlider) this.dom.rotationSlider.value = rot;
       if (this.dom.rotationVal) this.dom.rotationVal.textContent = `${rot}°`;
       this.engine.setRotation(rot);
+      if (rot !== 0) this.engine.fitToScreen();
 
       if (inv) {
         const isInv = this.engine.toggleInvert();
@@ -463,6 +499,10 @@ export class StudySessionManager {
     this.onUpdateCursor();
     this.updatePhaseUI();
     this.engine.render();
+
+    if (!record.renderedPreviewDataUrl) {
+      this.syncActivePhaseSnapshot(true);
+    }
 
     const phase = this.patientManager.getActivePhase();
     const proj = this.dualView.getActiveProjection();
