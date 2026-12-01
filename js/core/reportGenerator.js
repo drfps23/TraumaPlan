@@ -3,9 +3,9 @@
  * Construye un documento clínico imprimible / exportable a PDF con:
  * - Datos del paciente (Nombre, Edad, Cédula, Sexo, Lateralidad, Diagnóstico)
  * - Datos del especialista, especialidad y centro hospitalario
- * - Capturas radiográficas Pre-Op y Post-Op con trazos e implantes
+ * - Capturas radiográficas Pre-Op y Post-Op (AP y Lateral si existen) con trazos e implantes
  * - Tabla de mediciones individuales o Comparativa automática Pre-Op vs. Post-Op (Δ)
- * - Inventario de osteosíntesis planificada y planteamiento quirúrgico
+ * - Inventario unificado de osteosíntesis y artroplastia planificada + planteamiento quirúrgico
  */
 
 import {
@@ -70,6 +70,7 @@ const REPORT_MODAL_STYLES = `
   .tp-rep-body {
     padding: 14px 16px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -197,6 +198,11 @@ const REPORT_MODAL_STYLES = `
     flex-wrap: wrap;
   }
 
+  .tp-rep-hint {
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
   .tp-rep-foot-right {
     display: flex;
     align-items: center;
@@ -225,6 +231,100 @@ function statusCssClass(status) {
   return 'st-info';
 }
 
+function normalizeImplantEntry(raw, fallbackKind = '') {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const clean = raw.trim();
+    if (!clean) return null;
+    return {
+      title: clean,
+      view: '',
+      screwsDetail: '',
+      kind: fallbackKind
+    };
+  }
+  if (typeof raw === 'object') {
+    const title = String(raw.title || raw.name || raw.label || '').trim();
+    if (!title) return null;
+    return {
+      title,
+      view: String(raw.view || '').trim(),
+      screwsDetail: String(raw.screwsDetail || '').trim(),
+      kind: raw.kind || fallbackKind
+    };
+  }
+  return null;
+}
+
+function collectSnapHardware(snap) {
+  if (!snap) return [];
+  const out = [];
+  const seen = new Set();
+
+  const pushList = (list, kind) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((raw) => {
+      const entry = normalizeImplantEntry(raw, kind);
+      if (!entry) return;
+      const key = `${entry.title}|${entry.view}|${entry.screwsDetail}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(entry);
+    });
+  };
+
+  pushList(snap.implantsSummary, 'Osteosíntesis');
+  pushList(snap.prosthesesSummary, 'Artroplastia');
+  pushList(snap.arthroplastySummary, 'Artroplastia');
+  return out;
+}
+
+function collectAllHardware(ctx) {
+  const preList = [
+    ...collectSnapHardware(ctx.preSnap),
+    ...collectSnapHardware(ctx.preLatSnap)
+  ];
+  const postList = [
+    ...collectSnapHardware(ctx.postSnap),
+    ...collectSnapHardware(ctx.postLatSnap)
+  ];
+
+  // Si hay implantes en Pre-Op (planificación) se muestran como bloque principal;
+  // si también hay en Post-Op y son distintos, se etiquetan por fase.
+  if (preList.length > 0 && postList.length === 0) return { preList, postList: [] };
+  if (preList.length === 0 && postList.length > 0) return { preList: [], postList };
+  return { preList, postList };
+}
+
+function collectFigures(ctx, opts) {
+  const figures = [];
+  const unit = ctx.unit || 'mm';
+
+  const addSnapFig = (snap, defaultLabel) => {
+    if (!snap) return;
+    const src = snap.renderedPreviewDataUrl || snap.imageDataUrl || null;
+    if (!src) return;
+    const cal = snap.calibrationData?.realMm
+      ? ` · Calibrado (${formatUnitString(`${snap.calibrationData.realMm} mm`, unit)})`
+      : '';
+    figures.push({
+      src,
+      caption: `<strong>${escapeHtml(defaultLabel)}</strong>${escapeHtml(cal)}`
+    });
+  };
+
+  if (opts.includePreImg) {
+    addSnapFig(ctx.preSnap, ctx.preLatSnap ? 'Prequirúrgico (Pre-Op · AP)' : 'Prequirúrgico (Pre-Op)');
+    addSnapFig(ctx.preLatSnap, 'Prequirúrgico (Pre-Op · Lateral)');
+  }
+  if (opts.includePostImg) {
+    addSnapFig(ctx.postSnap, ctx.postLatSnap ? 'Posquirúrgico (Post-Op · AP)' : 'Posquirúrgico (Post-Op)');
+    addSnapFig(ctx.postLatSnap, 'Posquirúrgico (Post-Op · Lateral)');
+  }
+
+  return figures;
+}
+
 function buildPrintableHtml(ctx, opts) {
   const {
     patient,
@@ -243,37 +343,29 @@ function buildPrintableHtml(ctx, opts) {
     year: 'numeric'
   });
 
-  const preImg = opts.includePreImg ? (preSnap?.renderedPreviewDataUrl || preSnap?.imageDataUrl || null) : null;
-  const postImg = opts.includePostImg ? (postSnap?.renderedPreviewDataUrl || postSnap?.imageDataUrl || null) : null;
-
+  const figures = collectFigures(ctx, opts);
   const preMeas = Array.isArray(preSnap?.measurements) ? preSnap.measurements : [];
   const postMeas = Array.isArray(postSnap?.measurements) ? postSnap.measurements : [];
   const hasBothMeas = preMeas.length > 0 && postMeas.length > 0;
 
   // Bloque de imágenes radiográficas
   let imagesHtml = '';
-  if (preImg || postImg) {
-    const gridClass = preImg && postImg ? 'img-grid-2' : 'img-grid-1';
+  if (figures.length > 0) {
+    const gridClass = figures.length >= 2 ? 'img-grid-2' : 'img-grid-1';
     imagesHtml = `
       <section class="sec">
         <h3>Registro Radiográfico y Planificación</h3>
         <div class="${gridClass}">
-          ${
-            preImg
-              ? `<figure class="rx-fig">
-                  <img src="${preImg}" alt="Radiografía Prequirúrgica" />
-                  <figcaption><strong>Prequirúrgico (Pre-Op)</strong>${preSnap?.calibrationData?.realMm ? ` · Calibrado (${formatUnitString(`${preSnap.calibrationData.realMm} mm`, unit)})` : ''}</figcaption>
-                </figure>`
-              : ''
-          }
-          ${
-            postImg
-              ? `<figure class="rx-fig">
-                  <img src="${postImg}" alt="Radiografía Posquirúrgica" />
-                  <figcaption><strong>Posquirúrgico (Post-Op)</strong>${postSnap?.calibrationData?.realMm ? ` · Calibrado (${formatUnitString(`${postSnap.calibrationData.realMm} mm`, unit)})` : ''}</figcaption>
-                </figure>`
-              : ''
-          }
+          ${figures
+            .map(
+              (f) => `
+            <figure class="rx-fig">
+              <img src="${f.src}" alt="Radiografía de planificación quirúrgica" />
+              <figcaption>${f.caption}</figcaption>
+            </figure>
+          `
+            )
+            .join('')}
         </div>
       </section>
     `;
@@ -359,30 +451,41 @@ function buildPrintableHtml(ctx, opts) {
     }
   }
 
-  // Bloque de Implantes / Osteosíntesis Planificada
+  // Bloque de Implantes (Osteosíntesis + Artroplastia)
   let implantsHtml = '';
-  const preImplants = Array.isArray(preSnap?.implantsSummary) ? preSnap.implantsSummary : [];
-  const postImplants = Array.isArray(postSnap?.implantsSummary) ? postSnap.implantsSummary : [];
-  const implantsToShow = preImplants.length > 0 ? preImplants : postImplants;
+  if (opts.includeImplants) {
+    const { preList, postList } = collectAllHardware(ctx);
+    const renderItems = (items) =>
+      items
+        .map(
+          (item) => `
+        <li>
+          ${item.kind ? `<span class="kind-tag">${escapeHtml(item.kind)}</span>` : ''}
+          <strong>${escapeHtml(item.title)}</strong>${item.view ? ` <span class="sub">(${escapeHtml(item.view)})</span>` : ''}
+          ${item.screwsDetail ? `<div class="screws-line">Tornillos / Bloqueos: ${escapeHtml(item.screwsDetail)}</div>` : ''}
+        </li>
+      `
+        )
+        .join('');
 
-  if (opts.includeImplants && implantsToShow.length > 0) {
-    implantsHtml = `
-      <section class="sec">
-        <h3>Osteosíntesis e Implantes Planificados</h3>
-        <ul class="imp-list">
-          ${implantsToShow
-            .map(
-              (item) => `
-            <li>
-              <strong>${escapeHtml(item.title)}</strong> <span class="sub">(${escapeHtml(item.view || 'AP')})</span>
-              ${item.screwsDetail ? `<div class="screws-line">Tornillos / Bloqueos: ${escapeHtml(item.screwsDetail)}</div>` : ''}
-            </li>
-          `
-            )
-            .join('')}
-        </ul>
-      </section>
-    `;
+    if (preList.length > 0 || postList.length > 0) {
+      const hasBothPhases = preList.length > 0 && postList.length > 0;
+      implantsHtml = `
+        <section class="sec">
+          <h3>Implantes, Osteosíntesis y Artroplastia Planificada</h3>
+          ${
+            preList.length > 0
+              ? `${hasBothPhases ? '<div class="phase-sub">Planificación Prequirúrgica (Pre-Op)</div>' : ''}<ul class="imp-list">${renderItems(preList)}</ul>`
+              : ''
+          }
+          ${
+            postList.length > 0
+              ? `${hasBothPhases ? '<div class="phase-sub">Control Posquirúrgico (Post-Op)</div>' : ''}<ul class="imp-list">${renderItems(postList)}</ul>`
+              : ''
+          }
+        </section>
+      `;
+    }
   }
 
   // Bloque de Planteamiento Quirúrgico
@@ -400,10 +503,15 @@ function buildPrintableHtml(ctx, opts) {
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Informe Clínico — TraumaPlan${patient.name ? ` — ${escapeHtml(patient.name)}` : ''}</title>
   <style>
-    @page { size: A4; margin: 14mm; }
-    * { box-sizing: border-box; }
+    @page { size: A4; margin: 13mm; }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     body {
       margin: 0;
       padding: 0;
@@ -416,7 +524,7 @@ function buildPrintableHtml(ctx, opts) {
     .doc {
       max-width: 820px;
       margin: 0 auto;
-      padding: 6px;
+      padding: 8px;
     }
     .header {
       display: flex;
@@ -483,6 +591,7 @@ function buildPrintableHtml(ctx, opts) {
     .sec {
       margin-bottom: 13px;
       page-break-inside: avoid;
+      break-inside: avoid;
     }
     .sec h3 {
       margin: 0 0 7px;
@@ -493,6 +602,12 @@ function buildPrintableHtml(ctx, opts) {
       color: #0369a1;
       border-left: 3px solid #0284c7;
       padding-left: 7px;
+    }
+    .phase-sub {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #334155;
+      margin: 6px 0 4px;
     }
     .img-grid-2 {
       display: grid;
@@ -516,6 +631,9 @@ function buildPrintableHtml(ctx, opts) {
       object-fit: contain;
       display: block;
       background: #070b12;
+    }
+    .img-grid-1 .rx-fig img {
+      max-height: 360px;
     }
     .rx-fig figcaption {
       padding: 5px 8px;
@@ -577,6 +695,17 @@ function buildPrintableHtml(ctx, opts) {
     .imp-list li {
       margin-bottom: 5px;
     }
+    .kind-tag {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 9.5px;
+      font-weight: 700;
+      margin-right: 4px;
+      vertical-align: baseline;
+    }
     .screws-line {
       font-size: 10.2px;
       color: #475569;
@@ -595,6 +724,7 @@ function buildPrintableHtml(ctx, opts) {
       display: flex;
       justify-content: flex-end;
       page-break-inside: avoid;
+      break-inside: avoid;
     }
     .signature-box {
       width: 260px;
@@ -614,25 +744,27 @@ function buildPrintableHtml(ctx, opts) {
     .no-print-bar {
       position: sticky;
       top: 0;
+      z-index: 10;
       background: #0f172a;
       color: #f8fafc;
-      padding: 8px 14px;
+      padding: 10px 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
       margin-bottom: 12px;
       border-radius: 8px;
+      flex-wrap: wrap;
     }
     .no-print-bar button {
       background: #0ea5e9;
       color: #031521;
       border: none;
       border-radius: 6px;
-      padding: 6px 14px;
-      font-weight: 700;
+      padding: 8px 14px;
+      font-weight: 800;
       cursor: pointer;
-      font-size: 12px;
+      font-size: 12.5px;
     }
     @media print {
       .no-print-bar { display: none !important; }
@@ -643,7 +775,7 @@ function buildPrintableHtml(ctx, opts) {
 <body>
   <div class="doc">
     <div class="no-print-bar">
-      <span>Vista lista para imprimir o guardar como PDF</span>
+      <span>Informe listo — elija "Guardar como PDF" en el diálogo de impresión</span>
       <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
     </div>
 
@@ -697,21 +829,59 @@ function buildPrintableHtml(ctx, opts) {
 </html>`;
 }
 
+function waitForImagesAndPrint(targetWin, onAfterPrint = null) {
+  const doc = targetWin?.document;
+  if (!doc) return;
+
+  let fired = false;
+  const doPrint = () => {
+    if (fired) return;
+    fired = true;
+    try {
+      targetWin.focus();
+      targetWin.print();
+    } catch (_) {
+      // El usuario puede pulsar el botón superior en la vista previa
+    } finally {
+      if (typeof onAfterPrint === 'function') {
+        setTimeout(onAfterPrint, 2200);
+      }
+    }
+  };
+
+  const imgs = Array.from(doc.images || []);
+  if (imgs.length === 0) {
+    setTimeout(doPrint, 180);
+    return;
+  }
+
+  let pending = imgs.length;
+  const checkDone = () => {
+    pending -= 1;
+    if (pending <= 0) setTimeout(doPrint, 120);
+  };
+
+  imgs.forEach((img) => {
+    if (img.complete && img.naturalWidth > 0) {
+      checkDone();
+    } else {
+      img.addEventListener('load', checkDone, { once: true });
+      img.addEventListener('error', checkDone, { once: true });
+    }
+  });
+
+  // Respaldo de seguridad por si alguna imagen tarda demasiado
+  setTimeout(doPrint, 1100);
+}
+
 function triggerPrintHtml(html) {
   // 1. Intentar abrir en ventana limpia para imprimir / Guardar como PDF
-  const win = window.open('', '_blank', 'width=920,height=780');
+  const win = window.open('', '_blank', 'width=940,height=800');
   if (win) {
     win.document.open();
     win.document.write(html);
     win.document.close();
-    win.focus();
-    setTimeout(() => {
-      try {
-        win.print();
-      } catch {
-        // El usuario puede pulsar el botón superior en la ventana
-      }
-    }, 350);
+    waitForImagesAndPrint(win);
     return true;
   }
 
@@ -727,14 +897,7 @@ function triggerPrintHtml(html) {
   doc.open();
   doc.write(html);
   doc.close();
-  setTimeout(() => {
-    try {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    } finally {
-      setTimeout(() => iframe.remove(), 2000);
-    }
-  }, 350);
+  waitForImagesAndPrint(iframe.contentWindow, () => iframe.remove());
   return true;
 }
 
@@ -822,13 +985,13 @@ export class ReportGenerator {
               <label class="tp-rep-check"><input type="checkbox" id="tp-rep-inc-pre" checked /> Radiografía Pre-Op</label>
               <label class="tp-rep-check"><input type="checkbox" id="tp-rep-inc-post" checked /> Radiografía Post-Op</label>
               <label class="tp-rep-check"><input type="checkbox" id="tp-rep-inc-meas" checked /> Mediciones / Comparativa</label>
-              <label class="tp-rep-check"><input type="checkbox" id="tp-rep-inc-imp" checked /> Implantes y Tornillos</label>
+              <label class="tp-rep-check"><input type="checkbox" id="tp-rep-inc-imp" checked /> Implantes y Prótesis</label>
             </div>
           </div>
         </div>
 
         <div class="tp-rep-foot">
-          <span class="tp-prof-hint">En el diálogo de impresión elija "Guardar como PDF" si desea archivarlo.</span>
+          <span class="tp-rep-hint">En el diálogo de impresión elija "Guardar como PDF" si desea archivarlo.</span>
           <div class="tp-rep-foot-right">
             <button type="button" class="btn btn-ghost btn-sm" id="tp-rep-cancel">Cancelar</button>
             <button type="button" class="btn btn-primary btn-sm" id="tp-rep-print">🖨️ Imprimir / Guardar PDF</button>
@@ -876,7 +1039,7 @@ export class ReportGenerator {
 
   open(context) {
     this.currentContext = context;
-    const { patient, settings, regionName, preSnap, postSnap, unit } = context;
+    const { patient, settings, regionName, preSnap, postSnap, preLatSnap, postLatSnap, unit } = context;
 
     this.el.surgeon.value = settings?.surgeonName || '';
     this.el.spec.value = settings?.specialty || 'Ortopedia y Traumatología';
@@ -894,11 +1057,18 @@ export class ReportGenerator {
     this.el.dx.value = patient?.diagnosis || '';
     this.el.plan.value = patient?.surgicalPlan || '';
 
-    const hasPre = Boolean(preSnap?.renderedPreviewDataUrl || preSnap?.imageDataUrl);
-    const hasPost = Boolean(postSnap?.renderedPreviewDataUrl || postSnap?.imageDataUrl);
+    const hasPre = Boolean(
+      preSnap?.renderedPreviewDataUrl || preSnap?.imageDataUrl ||
+      preLatSnap?.renderedPreviewDataUrl || preLatSnap?.imageDataUrl
+    );
+    const hasPost = Boolean(
+      postSnap?.renderedPreviewDataUrl || postSnap?.imageDataUrl ||
+      postLatSnap?.renderedPreviewDataUrl || postLatSnap?.imageDataUrl
+    );
     const preM = preSnap?.measurements?.length || 0;
     const postM = postSnap?.measurements?.length || 0;
-    const impCount = (preSnap?.implantsSummary?.length || 0) + (postSnap?.implantsSummary?.length || 0);
+    const { preList, postList } = collectAllHardware(context);
+    const impCount = preList.length + postList.length;
 
     this.el.incPre.checked = hasPre;
     this.el.incPre.disabled = !hasPre;
@@ -911,7 +1081,7 @@ export class ReportGenerator {
       <span class="tp-rep-pill">Región: ${escapeHtml(regionName || 'General')}</span>
       <span class="tp-rep-pill ${hasPre ? 'ok' : ''}">Pre-Op: ${hasPre ? `${preM} med.` : 'Sin Rx'}</span>
       <span class="tp-rep-pill ${hasPost ? 'ok' : ''}">Post-Op: ${hasPost ? `${postM} med.` : 'Sin Rx'}</span>
-      <span class="tp-rep-pill">Implantes: ${impCount}</span>
+      <span class="tp-rep-pill ${impCount > 0 ? 'ok' : ''}">Implantes / Prótesis: ${impCount}</span>
       <span class="tp-rep-pill">Unidad: ${escapeHtml(unit || 'mm')}</span>
     `;
 
