@@ -1,7 +1,8 @@
 /**
  * TraumaPlan — Controlador Principal Modular (app.js)
  * Orquesta los 7 módulos anatómicos, trauma quirúrgico (clásico y avanzado),
- * Artroplastia Pro (Cadera, Rodilla y Hombro), DICOM local, Visor Dual y exportación.
+ * Artroplastia Pro (Cadera, Rodilla y Hombro), DICOM local, Visor Dual,
+ * atajos de precisión en PC y exportación limpia a PDF / .trauma.
  */
 
 import { ANATOMY_REGIONS, getRegionById } from './data/anatomyIcons.js';
@@ -233,7 +234,7 @@ const reportGenerator = new ReportGenerator({
 
 const exportManager = new ExportManager({
   getContext: () => {
-    if (engine.hasImage()) studySession.syncActivePhaseSnapshot(true);
+    captureCleanActiveSnapshot();
     const region = state.currentRegionId ? getRegionById(state.currentRegionId) : null;
     const phases = patientManager.getAllPhases();
     return {
@@ -244,8 +245,8 @@ const exportManager = new ExportManager({
       unit: calibration.getUnit(),
       patient: patientManager.getPatient(),
       settings: settingsManager.get(),
-      preSnap: phases.preop,
-      postSnap: phases.postop
+      preSnap: enrichSnapshotForReport(phases.preop, 'preop'),
+      postSnap: enrichSnapshotForReport(phases.postop, 'postop')
     };
   },
   onOpenTraumaPicker: () => dom.loadTraumaInput?.click(),
@@ -604,17 +605,59 @@ function applyUnitChange(nextUnit) {
   if (engine.hasImage()) engine.render();
 }
 
+function captureCleanActiveSnapshot() {
+  if (!engine.hasImage()) return;
+  const d1 = implantManager.deselect();
+  const d2 = arthroplastyManager.deselect();
+  const d3 = fragmentManager.deselect();
+  pointEditor.clear();
+  if (d1 || d2 || d3) engine.render();
+  studySession.syncActivePhaseSnapshot(true);
+}
+
+function enrichSnapshotForReport(snap, phase) {
+  if (!snap) return null;
+  if (phase !== patientManager.getActivePhase()) return snap;
+
+  const hasImps = Array.isArray(snap.implantsSummary) && snap.implantsSummary.length > 0;
+  const hasProsts = Array.isArray(snap.prosthesesSummary) && snap.prosthesesSummary.length > 0;
+  return {
+    ...snap,
+    implantsSummary: hasImps ? snap.implantsSummary : implantManager.getClinicalSummaryList(),
+    prosthesesSummary: hasProsts ? snap.prosthesesSummary : arthroplastyManager.getClinicalSummaryList()
+  };
+}
+
+function getDistinctSecondaryProjectionSnap(phase, mainSnap) {
+  const activeProj = typeof dualView.getActiveProjection === 'function' ? dualView.getActiveProjection() : 'ap';
+  const otherProj = activeProj === 'lat' ? 'ap' : 'lat';
+  const candidate =
+    typeof dualView.getSnapshot === 'function'
+      ? dualView.getSnapshot(phase, otherProj)
+      : dualView.snapshots?.[phase]?.[otherProj] || null;
+  if (!candidate) return null;
+  const candImg = candidate.renderedPreviewDataUrl || candidate.imageDataUrl;
+  const mainImg = mainSnap?.renderedPreviewDataUrl || mainSnap?.imageDataUrl;
+  if (!candImg || candImg === mainImg) return null;
+  return candidate;
+}
+
 function openClinicalReportModal() {
-  if (engine.hasImage()) studySession.syncActivePhaseSnapshot(true);
+  captureCleanActiveSnapshot();
   const region = state.currentRegionId ? getRegionById(state.currentRegionId) : null;
   const phases = patientManager.getAllPhases();
+  const preSnap = enrichSnapshotForReport(phases.preop, 'preop');
+  const postSnap = enrichSnapshotForReport(phases.postop, 'postop');
+
   reportGenerator.open({
     patient: patientManager.getPatient(),
     settings: settingsManager.get(),
     regionName: region?.name || 'Planificación Traumatológica',
     unit: calibration.getUnit(),
-    preSnap: phases.preop,
-    postSnap: phases.postop
+    preSnap,
+    postSnap,
+    preLatSnap: getDistinctSecondaryProjectionSnap('preop', preSnap),
+    postLatSnap: getDistinctSecondaryProjectionSnap('postop', postSnap)
   });
 }
 
@@ -1710,54 +1753,152 @@ function bindUIEvents() {
   dom.deleteRxBtn?.addEventListener('click', () => studySession.deleteCurrentRx());
 
   window.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    const isTyping =
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean(document.activeElement?.isContentEditable);
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-      const tag = document.activeElement?.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      if (!isTyping) {
         e.preventDefault();
         historyManager.undo();
         return;
       }
     }
-    if (e.key !== 'Escape') return;
 
-    if (arthroplastyManager.isProModalOpen()) return arthroplastyManager.closeProModal();
-    if (orderListManager.isOpen()) return orderListManager.close();
-    if (exportManager.isOpen()) return exportManager.close();
-    if (reportGenerator.isOpen()) return reportGenerator.close();
-    if (patientManager.isAnyModalOpen()) {
-      patientManager.closePatientModal();
-      return patientManager.closeCompareModal();
+    if (e.key === 'Escape') {
+      if (arthroplastyManager.isProModalOpen()) return arthroplastyManager.closeProModal();
+      if (orderListManager.isOpen()) return orderListManager.close();
+      if (exportManager.isOpen()) return exportManager.close();
+      if (reportGenerator.isOpen()) return reportGenerator.close();
+      if (patientManager.isAnyModalOpen()) {
+        patientManager.closePatientModal();
+        return patientManager.closeCompareModal();
+      }
+      if (settingsManager.isOpen()) return settingsManager.close();
+      if (profilesManager.isOpen()) return profilesManager.close();
+      if (clinicalGuideModal.isOpen()) return clinicalGuideModal.close();
+      if (contextMenu.isOpen()) return contextMenu.close();
+      if (dom.calibModal.classList.contains('active')) return closeCalibrationModal(true);
+      if (state.pacsWindowLevelMode) {
+        deactivatePacsMode();
+        return setPrompt('Modo Ventana/Nivel PACS desactivado.');
+      }
+      if (fragmentManager.isCutting) {
+        fragmentManager.cancelCutting();
+        state.pendingReduceImplantId = null;
+        dom.cutFragmentBtn?.classList.remove('active');
+        hideGuide();
+        return setPrompt('Recorte de fragmento cancelado.');
+      }
+      if (calibration.isActive) {
+        calibration.cancel();
+        dom.startCalibBtn.classList.remove('active');
+        updateCanvasCursor();
+        setPrompt('Calibración cancelada.');
+        return engine.render();
+      }
+      if (state.activeTool) {
+        deactivateCurrentTool();
+        setPrompt('Trazo cancelado. Modo edición activo.');
+        return engine.render();
+      }
+      if (implantManager.deselect() || arthroplastyManager.deselect() || fragmentManager.deselect()) {
+        engine.render();
+      }
+      return;
     }
-    if (settingsManager.isOpen()) return settingsManager.close();
-    if (profilesManager.isOpen()) return profilesManager.close();
-    if (clinicalGuideModal.isOpen()) return clinicalGuideModal.close();
-    if (contextMenu.isOpen()) return contextMenu.close();
-    if (dom.calibModal.classList.contains('active')) return closeCalibrationModal(true);
-    if (state.pacsWindowLevelMode) {
-      deactivatePacsMode();
-      return setPrompt('Modo Ventana/Nivel PACS desactivado.');
+
+    if (isTyping || !engine.hasImage()) return;
+
+    const anyModalOpen =
+      dom.disclaimerModal?.classList.contains('active') ||
+      dom.calibModal?.classList.contains('active') ||
+      arthroplastyManager.isProModalOpen() ||
+      orderListManager.isOpen() ||
+      exportManager.isOpen() ||
+      reportGenerator.isOpen() ||
+      patientManager.isAnyModalOpen() ||
+      settingsManager.isOpen() ||
+      profilesManager.isOpen() ||
+      clinicalGuideModal.isOpen() ||
+      contextMenu.isOpen();
+    if (anyModalOpen) return;
+
+    // Ctrl + D: duplicar implante seleccionado
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      if (implantManager.hasSelection()) {
+        e.preventDefault();
+        implantManager.duplicateSelected();
+        historyManager.commit();
+      }
+      return;
     }
-    if (fragmentManager.isCutting) {
-      fragmentManager.cancelCutting();
-      state.pendingReduceImplantId = null;
-      dom.cutFragmentBtn?.classList.remove('active');
-      hideGuide();
-      return setPrompt('Recorte de fragmento cancelado.');
+
+    // Supr / Backspace: eliminar elemento seleccionado
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (implantManager.hasSelection()) {
+        e.preventDefault();
+        implantManager.deleteSelected();
+        historyManager.commit();
+        return;
+      }
+      if (arthroplastyManager.getSelected()) {
+        e.preventDefault();
+        arthroplastyManager.deleteSelected();
+        historyManager.commit();
+        return;
+      }
+      if (typeof fragmentManager.getSelected === 'function' && fragmentManager.getSelected()) {
+        e.preventDefault();
+        if (typeof fragmentManager.deleteSelected === 'function') {
+          fragmentManager.deleteSelected();
+          historyManager.commit();
+        }
+        return;
+      }
     }
-    if (calibration.isActive) {
-      calibration.cancel();
-      dom.startCalibBtn.classList.remove('active');
-      updateCanvasCursor();
-      setPrompt('Calibración cancelada.');
-      return engine.render();
-    }
-    if (state.activeTool) {
-      deactivateCurrentTool();
-      setPrompt('Trazo cancelado. Modo edición activo.');
-      return engine.render();
-    }
-    if (implantManager.deselect() || arthroplastyManager.deselect() || fragmentManager.deselect()) {
+
+    // Flechas: micro-ajuste posicional en pantalla (con Shift: pasos amplios)
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const selImp = implantManager.getSelected();
+      const selProst = arthroplastyManager.getSelected();
+      const target = selImp || selProst;
+      if (!target) return;
+
+      e.preventDefault();
+      const stepPx = e.shiftKey ? 8 : 1.5;
+      const dxScr = e.key === 'ArrowRight' ? stepPx : e.key === 'ArrowLeft' ? -stepPx : 0;
+      const dyScr = e.key === 'ArrowDown' ? stepPx : e.key === 'ArrowUp' ? -stepPx : 0;
+      const p0 = engine.screenToImage(0, 0);
+      const p1 = engine.screenToImage(dxScr, dyScr);
+      target.x += p1.x - p0.x;
+      target.y += p1.y - p0.y;
       engine.render();
+      historyManager.scheduleCommit();
+      return;
+    }
+
+    // Q / E: rotación fina de 1° (5° con Shift)
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.toLowerCase() === 'q' || e.key.toLowerCase() === 'e')) {
+      const selImp = implantManager.getSelected();
+      const selProst = arthroplastyManager.getSelected();
+      if (!selImp && !selProst) return;
+
+      e.preventDefault();
+      const degStep = e.shiftKey ? 5 : 1;
+      const deltaRad = (e.key.toLowerCase() === 'q' ? -degStep : degStep) * (Math.PI / 180);
+      if (selImp) {
+        selImp.rotation = (selImp.rotation || 0) + deltaRad;
+        selImp.angleRad = selImp.rotation;
+        implantManager._updateStatText?.(selImp);
+      } else if (selProst) {
+        selProst.angleRad = (selProst.angleRad || 0) + deltaRad;
+      }
+      engine.render();
+      historyManager.scheduleCommit();
     }
   });
 }
