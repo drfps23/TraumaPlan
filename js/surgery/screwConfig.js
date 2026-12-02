@@ -1,11 +1,8 @@
 /**
  * TraumaPlan — Arquitectura Anatómica de Tornillos y Bloqueos por Implante (screwConfig.js)
- * Define posiciones de orificios, trayectorias anatómicas reales, longitudes iniciales en mm
- * y rangos de ángulo variable para cada sistema de osteosíntesis:
- * - Placas: LCP Recta, LCP-T, LCP-L, DVR (Radio Distal), PHILOS (Húmero Prox.), LISS (Condilar)
- * - Especiales: Clavícula en S, Placa Gancho, DHS (135°), Banda de Tensión / Obenque
- * - Clavos: Tibia (AP/Perfil), Femoral Estándar (120° TM->tm + transverso + distales), Cefalomedular
- * - Fijador Externo Monolateral (pines de Schanz individuales)
+ * Define posiciones de orificios, trayectorias anatómicas reales, longitudes iniciales en mm,
+ * tipo de fijación individual (Bloqueado vs. Cortical), color propio por tornillo
+ * y rangos de ángulo variable para cada sistema de osteosíntesis.
  *
  * Convención de ángulos en espacio local del implante (en mm, +y hacia distal/abajo):
  *   0° = derecha (+x) | 90° = abajo/distal (+y) | 180° = izquierda (-x) | 270° = arriba/proximal (-y)
@@ -13,6 +10,17 @@
 
 import { DEG, RAD } from '../core/geometry.js';
 import { SPECIAL_IMPLANT_TYPES, buildSpecialImplantScrews } from './specialImplants.js';
+
+export const SURGICAL_HIGH_CONTRAST_COLORS = [
+  '#00e5ff', // Cian eléctrico
+  '#22ff66', // Verde neón
+  '#ffee00', // Amarillo flúor
+  '#ff6a00', // Naranja vivo
+  '#ff2a85', // Magenta quirúrgico
+  '#ff3b3b', // Rojo coral
+  '#a855f7', // Violeta brillante
+  '#ffffff'  // Blanco puro
+];
 
 export const PLATE_SYSTEM_SPECS = [
   { system: 2.4, widthMm: 7.5, pitchMm: 8.5, holeR: 1.5, marginMm: 5.5, thicknessMm: 2.2, defaultShaftScrewMm: 16 },
@@ -34,29 +42,132 @@ function normalizeAngleDiff(deg) {
 }
 
 /**
+ * Devuelve el rango angular efectivo permitido para un tornillo.
+ * Los tornillos corticales en placas permiten angulación libre (±25°) para reducción/compresión.
+ */
+export function getScrewMaxAngleDeg(screw) {
+  if (!screw) return 0;
+  const base = Number(screw.maxVarAngleDeg || 0);
+  if (screw.lockType === 'cortical' && screw.supportsLockToggle) {
+    return Math.max(25, base);
+  }
+  return base;
+}
+
+/**
+ * Aplica patrones AO rápidos de distribución de tornillos sobre el arreglo del implante:
+ * - 'all': activa todos los orificios
+ * - 'none': vacía todos los orificios
+ * - 'bridge': deja libres los orificios centrales (longitud de trabajo sobre foco de fractura)
+ * - 'alternating': alterna tornillos en la diáfisis manteniendo cabeza y extremos fijos
+ */
+export function applyScrewPreset(screws, preset) {
+  if (!Array.isArray(screws) || screws.length === 0) return;
+
+  if (preset === 'all') {
+    screws.forEach((s) => { s.active = true; });
+    return;
+  }
+
+  if (preset === 'none') {
+    screws.forEach((s) => { s.active = false; });
+    return;
+  }
+
+  const shaftScrews = screws.filter((s) => s.role === 'shaft');
+  const targetList = shaftScrews.length >= 3 ? shaftScrews : screws;
+  const n = targetList.length;
+
+  if (preset === 'bridge') {
+    screws.forEach((s) => { s.active = true; });
+    if (n >= 4) {
+      const gapCount = n >= 9 ? 3 : n >= 6 ? 2 : 1;
+      const start = Math.floor((n - gapCount) / 2);
+      for (let i = start; i < start + gapCount; i++) {
+        targetList[i].active = false;
+      }
+    }
+    return;
+  }
+
+  if (preset === 'alternating') {
+    screws.forEach((s) => { s.active = true; });
+    targetList.forEach((s, idx) => {
+      if (idx === 0 || idx === n - 1) s.active = true;
+      else s.active = idx % 2 === 0;
+    });
+  }
+}
+
+/**
  * Genera el arreglo de tornillos/bloqueos anatómicos correspondientes al implante actual,
- * preservando los ajustes manuales previos (longitud, ángulo, activo/inactivo) por ID.
+ * preservando los ajustes manuales previos (longitud, ángulo, activo, color y bloqueado/cortical) por ID.
  */
 export function buildImplantScrews(imp, dims, previousScrews = []) {
   const prevMap = new Map();
   (previousScrews || []).forEach((s) => prevMap.set(s.id, s));
 
   if (SPECIAL_IMPLANT_TYPES.has(imp.type)) {
-    return buildSpecialImplantScrews(imp, dims, prevMap);
+    const specialScrews = buildSpecialImplantScrews(imp, dims, prevMap) || [];
+    const isPlateSpecial =
+      imp.type === 'plate_clavicle' || imp.type === 'plate_hook' || imp.type === 'plate_dhs';
+
+    return specialScrews.map((s, idx) => {
+      const prev = prevMap.get(s.id);
+      const isLag = s.role === 'lag_screw' || s.role === 'sliding' || s.role === 'dhs_lag';
+      const supportsToggle =
+        typeof s.supportsLockToggle === 'boolean' ? s.supportsLockToggle : (isPlateSpecial && !isLag);
+      const defaultLock = isLag ? 'cortical' : 'locking';
+      const lockType =
+        prev?.lockType === 'cortical' || prev?.lockType === 'locking'
+          ? prev.lockType
+          : (s.lockType || defaultLock);
+      const customColor = Boolean(prev?.customColor);
+      const color = customColor && prev?.color ? prev.color : (s.color || '#ffee00');
+      const merged = {
+        ...s,
+        shortLabel: s.shortLabel || String(idx + 1),
+        lockType,
+        supportsLockToggle: supportsToggle,
+        color,
+        customColor
+      };
+      const maxAng = getScrewMaxAngleDeg(merged);
+      if (typeof prev?.angleOffsetDeg === 'number') {
+        merged.angleOffsetDeg = clamp(prev.angleOffsetDeg, -maxAng, maxAng);
+      }
+      return merged;
+    });
   }
 
   const mergePrev = (def) => {
-    const prev = prevMap.get(def.id);
-    if (!prev) return def;
-    return {
-      ...def,
-      active: typeof prev.active === 'boolean' ? prev.active : def.active,
-      lengthMm: typeof prev.lengthMm === 'number' ? clamp(prev.lengthMm, def.minLenMm, def.maxLenMm) : def.lengthMm,
-      angleOffsetDeg:
-        typeof prev.angleOffsetDeg === 'number'
-          ? clamp(prev.angleOffsetDeg, -def.maxVarAngleDeg, def.maxVarAngleDeg)
-          : def.angleOffsetDeg
+    const base = {
+      lockType: 'locking',
+      supportsLockToggle: false,
+      customColor: false,
+      ...def
     };
+    const prev = prevMap.get(base.id);
+    if (!prev) return base;
+
+    const lockType =
+      base.supportsLockToggle && (prev.lockType === 'cortical' || prev.lockType === 'locking')
+        ? prev.lockType
+        : base.lockType;
+    const merged = {
+      ...base,
+      active: typeof prev.active === 'boolean' ? prev.active : base.active,
+      lengthMm: typeof prev.lengthMm === 'number' ? clamp(prev.lengthMm, base.minLenMm, base.maxLenMm) : base.lengthMm,
+      lockType,
+      customColor: Boolean(prev.customColor),
+      color: prev.customColor && prev.color ? prev.color : base.color
+    };
+    const maxAng = getScrewMaxAngleDeg(merged);
+    merged.angleOffsetDeg =
+      typeof prev.angleOffsetDeg === 'number'
+        ? clamp(prev.angleOffsetDeg, -maxAng, maxAng)
+        : base.angleOffsetDeg;
+    return merged;
   };
 
   const screws = [];
@@ -74,6 +185,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     screws.push(
       mergePrev({
         id: 'dvr_dist_1',
+        shortLabel: 'D1',
         label: 'Fila Distal (Volar/Central)',
         role: 'subchondral',
         view: 'profile',
@@ -87,10 +199,13 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 30,
         diameterMm: 2.4,
         active: true,
-        color: '#38bdf8'
+        lockType: 'locking',
+        supportsLockToggle: true,
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'dvr_dist_2',
+        shortLabel: 'D2',
         label: 'Fila Distal (Estiloides)',
         role: 'subchondral',
         view: 'profile',
@@ -104,10 +219,13 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 32,
         diameterMm: 2.4,
         active: true,
-        color: '#38bdf8'
+        lockType: 'locking',
+        supportsLockToggle: true,
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'dvr_prox_1',
+        shortLabel: 'P1',
         label: 'Fila Proximal (Soporte Dorsal 1)',
         role: 'dorsal_support',
         view: 'profile',
@@ -121,10 +239,13 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 34,
         diameterMm: 2.4,
         active: true,
-        color: '#fbbf24'
+        lockType: 'locking',
+        supportsLockToggle: true,
+        color: '#ffee00'
       }),
       mergePrev({
         id: 'dvr_prox_2',
+        shortLabel: 'P2',
         label: 'Fila Proximal (Soporte Dorsal 2)',
         role: 'dorsal_support',
         view: 'profile',
@@ -138,7 +259,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 34,
         diameterMm: 2.4,
         active: true,
-        color: '#fbbf24'
+        lockType: 'locking',
+        supportsLockToggle: true,
+        color: '#ffee00'
       })
     );
 
@@ -149,6 +272,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: `shaft_${i}`,
+          shortLabel: `${i + 1}`,
           label: `Diáfisis #${i + 1}`,
           role: 'shaft',
           view: 'profile',
@@ -162,7 +286,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 30,
           diameterMm: 2.7,
           active: true,
-          color: '#fde047'
+          lockType: i === 0 ? 'cortical' : 'locking',
+          supportsLockToggle: true,
+          color: i === 0 ? '#ff6a00' : '#ffee00'
         })
       );
     }
@@ -177,17 +303,18 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const halfT = spec.thicknessMm / 2;
 
     const philosRows = [
-      { id: 'philos_A', label: 'Fila A (Cefálico Sup.)', y: -halfL + 8, ang: 174, len: 42, col: '#fbbf24' },
-      { id: 'philos_B', label: 'Fila B (Cefálico Central)', y: -halfL + 15.5, ang: 180, len: 46, col: '#fbbf24' },
-      { id: 'philos_C', label: 'Fila C (Cefálico Diverg.)', y: -halfL + 23, ang: 186, len: 46, col: '#fbbf24' },
-      { id: 'philos_D', label: 'Fila D (Calcar Medial 1)', y: -halfL + 30.5, ang: 202, len: 48, col: '#34d399' },
-      { id: 'philos_E', label: 'Fila E (Calcar Medial 2)', y: -halfL + 37.5, ang: 212, len: 46, col: '#34d399' }
+      { id: 'philos_A', shortLabel: 'A', label: 'Fila A (Cefálico Sup.)', y: -halfL + 8, ang: 174, len: 42, col: '#ffee00' },
+      { id: 'philos_B', shortLabel: 'B', label: 'Fila B (Cefálico Central)', y: -halfL + 15.5, ang: 180, len: 46, col: '#ffee00' },
+      { id: 'philos_C', shortLabel: 'C', label: 'Fila C (Cefálico Diverg.)', y: -halfL + 23, ang: 186, len: 46, col: '#ffee00' },
+      { id: 'philos_D', shortLabel: 'D', label: 'Fila D (Calcar Medial 1)', y: -halfL + 30.5, ang: 202, len: 48, col: '#22ff66' },
+      { id: 'philos_E', shortLabel: 'E', label: 'Fila E (Calcar Medial 2)', y: -halfL + 37.5, ang: 212, len: 46, col: '#22ff66' }
     ];
 
     philosRows.forEach((row) => {
       screws.push(
         mergePrev({
           id: row.id,
+          shortLabel: row.shortLabel,
           label: row.label,
           role: 'head',
           view: 'profile',
@@ -201,6 +328,8 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 65,
           diameterMm: 3.5,
           active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
           color: row.col
         })
       );
@@ -213,6 +342,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: `shaft_${i}`,
+          shortLabel: `${i + 1}`,
           label: `Diáfisis #${i + 1}`,
           role: 'shaft',
           view: 'profile',
@@ -226,7 +356,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 50,
           diameterMm: 3.5,
           active: true,
-          color: '#fde047'
+          lockType: 'locking',
+          supportsLockToggle: true,
+          color: '#ffee00'
         })
       );
     }
@@ -241,16 +373,17 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     const halfT = spec.thicknessMm / 2;
 
     const condylarRows = [
-      { id: 'liss_A', label: 'Condilar A (Articular)', y: -halfL + 10, ang: 180, len: 68, col: '#38bdf8' },
-      { id: 'liss_B', label: 'Condilar B (Subcondral)', y: -halfL + 19, ang: 178, len: 72, col: '#38bdf8' },
-      { id: 'liss_C', label: 'Condilar C (Central)', y: -halfL + 29, ang: 184, len: 66, col: '#fbbf24' },
-      { id: 'liss_D', label: 'Condilar D (Metafisario)', y: -halfL + 39, ang: 190, len: 56, col: '#fbbf24' }
+      { id: 'liss_A', shortLabel: 'A', label: 'Condilar A (Articular)', y: -halfL + 10, ang: 180, len: 68, col: '#00e5ff' },
+      { id: 'liss_B', shortLabel: 'B', label: 'Condilar B (Subcondral)', y: -halfL + 19, ang: 178, len: 72, col: '#00e5ff' },
+      { id: 'liss_C', shortLabel: 'C', label: 'Condilar C (Central)', y: -halfL + 29, ang: 184, len: 66, col: '#ffee00' },
+      { id: 'liss_D', shortLabel: 'D', label: 'Condilar D (Metafisario)', y: -halfL + 39, ang: 190, len: 56, col: '#ffee00' }
     ];
 
     condylarRows.forEach((row) => {
       screws.push(
         mergePrev({
           id: row.id,
+          shortLabel: row.shortLabel,
           label: row.label,
           role: 'head',
           view: 'profile',
@@ -264,6 +397,8 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 95,
           diameterMm: 5.0,
           active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
           color: row.col
         })
       );
@@ -277,6 +412,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: `shaft_${i}`,
+          shortLabel: `${i + 1}`,
           label: `Diáfisis #${i + 1}`,
           role: 'shaft',
           view: 'profile',
@@ -290,7 +426,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 65,
           diameterMm: 5.0,
           active: !(imp.holes >= 6 && i === midIdx),
-          color: '#fde047'
+          lockType: 'locking',
+          supportsLockToggle: true,
+          color: '#ffee00'
         })
       );
     }
@@ -310,6 +448,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: 'head_1',
+          shortLabel: 'C1',
           label: 'Cabeza Proximal 1',
           role: 'head',
           view: 'profile',
@@ -323,10 +462,13 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 75,
           diameterMm: spec.system,
           active: true,
-          color: '#38bdf8'
+          lockType: 'locking',
+          supportsLockToggle: true,
+          color: '#00e5ff'
         }),
         mergePrev({
           id: 'head_2',
+          shortLabel: 'C2',
           label: 'Cabeza Proximal 2',
           role: 'head',
           view: 'profile',
@@ -340,7 +482,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 75,
           diameterMm: spec.system,
           active: true,
-          color: '#38bdf8'
+          lockType: 'locking',
+          supportsLockToggle: true,
+          color: '#00e5ff'
         })
       );
     }
@@ -353,6 +497,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: `shaft_${i}`,
+          shortLabel: `${i + 1}`,
           label: `Orificio #${i + 1}`,
           role: 'shaft',
           view: 'profile',
@@ -366,7 +511,9 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 80,
           diameterMm: spec.system,
           active: !(imp.holes >= 6 && i === midIdx),
-          color: '#fbbf24'
+          lockType: 'locking',
+          supportsLockToggle: true,
+          color: '#ffee00'
         })
       );
     }
@@ -385,6 +532,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     screws.push(
       mergePrev({
         id: 'fem_prox_oblique120',
+        shortLabel: 'P1',
         label: 'Prox. 120° (Troc. Mayor → Menor)',
         role: 'prox_oblique',
         view: 'front',
@@ -398,10 +546,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 95,
         diameterMm: boltD,
         active: true,
-        color: '#34d399'
+        color: '#22ff66'
       }),
       mergePrev({
         id: 'fem_prox_trans',
+        shortLabel: 'P2',
         label: 'Prox. Transverso (Cort. Lat. → Troc. Menor)',
         role: 'prox_trans',
         view: 'front',
@@ -415,10 +564,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 85,
         diameterMm: boltD,
         active: true,
-        color: '#fbbf24'
+        color: '#ffee00'
       }),
       mergePrev({
         id: 'fem_dist_ml1',
+        shortLabel: 'D1',
         label: 'Distal ML 1 (Transverso)',
         role: 'dist_ml',
         view: 'front',
@@ -432,10 +582,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 85,
         diameterMm: boltD,
         active: true,
-        color: '#38bdf8'
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'fem_dist_ml2',
+        shortLabel: 'D2',
         label: 'Distal ML 2 (Transverso)',
         role: 'dist_ml',
         view: 'front',
@@ -449,10 +600,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 85,
         diameterMm: boltD,
         active: true,
-        color: '#38bdf8'
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'fem_dist_ap',
+        shortLabel: 'AP',
         label: 'Distal AP / Oblicuo (Perfil)',
         role: 'dist_ap',
         view: 'profile',
@@ -466,7 +618,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 80,
         diameterMm: boltD,
         active: true,
-        color: '#f59e0b'
+        color: '#ff6a00'
       })
     );
     return screws;
@@ -485,6 +637,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: 'ceph_main',
+          shortLabel: 'C1',
           label: 'Tornillo / Lámina Cefálica (130°)',
           role: 'cephalic',
           view: 'front',
@@ -498,13 +651,14 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 130,
           diameterMm: 10.5,
           active: true,
-          color: '#fbbf24'
+          color: '#ffee00'
         })
       );
     } else {
       screws.push(
         mergePrev({
           id: 'ceph_antirot',
+          shortLabel: 'C1',
           label: 'Cefálico Superior (Antirrotacional)',
           role: 'cephalic',
           view: 'front',
@@ -518,10 +672,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 125,
           diameterMm: 6.5,
           active: true,
-          color: '#fde047'
+          color: '#22ff66'
         }),
         mergePrev({
           id: 'ceph_main',
+          shortLabel: 'C2',
           label: 'Cefálico Inferior (Principal)',
           role: 'cephalic',
           view: 'front',
@@ -535,7 +690,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 130,
           diameterMm: 8.5,
           active: true,
-          color: '#fbbf24'
+          color: '#ffee00'
         })
       );
     }
@@ -543,6 +698,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     screws.push(
       mergePrev({
         id: 'ceph_dist_1',
+        shortLabel: 'D1',
         label: 'Bloqueo Distal ML',
         role: 'dist_ml',
         view: 'front',
@@ -556,7 +712,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 75,
         diameterMm: boltD,
         active: true,
-        color: '#38bdf8'
+        color: '#00e5ff'
       })
     );
     return screws;
@@ -573,6 +729,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
     screws.push(
       mergePrev({
         id: 'tib_prox_obl',
+        shortLabel: 'P1',
         label: 'Proximal Oblicuo',
         role: 'prox_oblique',
         view: 'front',
@@ -586,10 +743,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 80,
         diameterMm: boltD,
         active: true,
-        color: '#34d399'
+        color: '#22ff66'
       }),
       mergePrev({
         id: 'tib_prox_ml',
+        shortLabel: 'P2',
         label: 'Proximal Transverso ML',
         role: 'prox_trans',
         view: 'front',
@@ -603,10 +761,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 75,
         diameterMm: boltD,
         active: true,
-        color: '#fbbf24'
+        color: '#ffee00'
       }),
       mergePrev({
         id: 'tib_dist_ml1',
+        shortLabel: 'D1',
         label: 'Distal ML 1',
         role: 'dist_ml',
         view: 'front',
@@ -620,10 +779,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 70,
         diameterMm: boltD,
         active: true,
-        color: '#38bdf8'
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'tib_dist_ml2',
+        shortLabel: 'D2',
         label: 'Distal ML 2',
         role: 'dist_ml',
         view: 'front',
@@ -637,10 +797,11 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 70,
         diameterMm: boltD,
         active: true,
-        color: '#38bdf8'
+        color: '#00e5ff'
       }),
       mergePrev({
         id: 'tib_dist_ap',
+        shortLabel: 'AP',
         label: 'Distal AP (Perfil)',
         role: 'dist_ap',
         view: 'profile',
@@ -654,7 +815,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
         maxLenMm: 65,
         diameterMm: boltD,
         active: true,
-        color: '#f59e0b'
+        color: '#ff6a00'
       })
     );
     return screws;
@@ -684,6 +845,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
       screws.push(
         mergePrev({
           id: `pin_${idx}`,
+          shortLabel: `${idx + 1}`,
           label: `Pin Schanz #${idx + 1}`,
           role: 'schanz_pin',
           view: 'front',
@@ -697,7 +859,7 @@ export function buildImplantScrews(imp, dims, previousScrews = []) {
           maxLenMm: 140,
           diameterMm: pinD,
           active: true,
-          color: '#6ee7b7'
+          color: '#22ff66'
         })
       );
     });
@@ -732,10 +894,11 @@ export function updateScrewFromTipLocal(screw, tipLocalMm) {
 
   screw.lengthMm = clamp(Math.round(rawLen), screw.minLenMm, screw.maxLenMm);
 
-  if (rawLen > 4 && screw.maxVarAngleDeg > 0) {
+  const maxAng = getScrewMaxAngleDeg(screw);
+  if (rawLen > 4 && maxAng > 0) {
     const rawAngleDeg = Math.atan2(dy, dx) * DEG;
     const delta = normalizeAngleDiff(rawAngleDeg - screw.baseAngleDeg);
-    screw.angleOffsetDeg = clamp(delta, -screw.maxVarAngleDeg, screw.maxVarAngleDeg);
+    screw.angleOffsetDeg = clamp(delta, -maxAng, maxAng);
   }
 }
 
