@@ -1,0 +1,818 @@
+/**
+ * TraumaPlan — Panel Flotante de Osteosíntesis y Editor de Tornillos (implantToolbar.js)
+ * Módulo de interfaz para ImplantManager: paleta quirúrgica de alto contraste,
+ * mapa numerado de orificios [1..N] con presets AO, editor individual por tornillo
+ * (Bloqueado vs. Cortical, color propio, longitud) y controles de perfil bajo LCP.
+ */
+
+import { DEG, RAD } from '../core/geometry.js';
+import {
+  makeElementDraggable,
+  initGlobalFloatingDraggables
+} from '../core/draggablePanels.js';
+import {
+  SURGICAL_HIGH_CONTRAST_COLORS,
+  getScrewMaxAngleDeg,
+  applyScrewPreset
+} from './screwConfig.js';
+import {
+  PLATE_SYSTEMS,
+  SCREW_DIAMETERS,
+  NAIL_DIAMETERS,
+  FIXATOR_PIN_DIAMETERS,
+  getImplantDimensionsMm
+} from './implantCatalog.js';
+import {
+  ADVANCED_TRAUMA_CATALOG,
+  ADVANCED_TRAUMA_LIST,
+  isAdvancedTraumaType,
+  getAdvancedViewLabel,
+  describeAdvancedTraumaImplant
+} from './advancedTraumaImplants.js';
+
+export const PLATE_TYPES = new Set([
+  'lcp_straight', 'lcp_t', 'lcp_l', 'plate_dvr',
+  'plate_philos', 'plate_liss', 'plate_clavicle', 'plate_hook', 'plate_dhs'
+]);
+
+export const ADV_PLATE_TYPES = new Set([
+  'plate_humeral_helical',
+  'plate_humerus_distal_medial',
+  'plate_humerus_distal_lateral',
+  'plate_recon_malleable'
+]);
+
+export const NAIL_TYPES = new Set(['nail_tibia', 'nail_femur_std', 'nail_cephalomedullary']);
+
+const IMPLANT_STYLES = `
+  .tp-imp-panel {
+    position: absolute; right: 12px; top: 12px; z-index: 27;
+    width: 262px; max-height: calc(100% - 76px);
+    background: rgba(15, 23, 36, 0.96); border: 1px solid #f59e0b;
+    border-radius: 11px; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px); display: flex; flex-direction: column;
+    color: #f1f5f9; font-size: 11px; user-select: none;
+  }
+  .tp-imp-panel.hidden { display: none; }
+  .tp-imp-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; background: rgba(19, 28, 43, 0.94);
+    border-bottom: 1px solid #253349; border-radius: 10px 10px 0 0; cursor: grab;
+  }
+  .tp-imp-head:active { cursor: grabbing; }
+  .tp-imp-title {
+    font-weight: 800; color: #fbbf24; font-size: 11.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tp-imp-head-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .tp-imp-body {
+    padding: 7px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+  }
+  .tp-imp-panel.collapsed .tp-imp-body { display: none; }
+  .tp-imp-panel.collapsed .tp-imp-head { border-bottom: none; border-radius: 10px; }
+  .tp-imp-stat {
+    font-size: 11px; font-weight: 700; color: #e2e8f0; padding: 4px 6px;
+    border-radius: 6px; background: #090d14; border: 1px solid #253349;
+    font-variant-numeric: tabular-nums; line-height: 1.35;
+  }
+  .tp-imp-stat strong { color: #fbbf24; }
+  .tp-imp-stat.screw-stat { border-color: rgba(0, 229, 255, 0.5); }
+  .tp-imp-stat.screw-stat strong { color: #00e5ff; }
+  .tp-imp-stat .uncalib { color: #f87171; font-weight: 600; margin-left: 4px; }
+  .tp-imp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .tp-imp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .tp-imp-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tp-imp-field span { color: #94a3b8; font-weight: 700; font-size: 10px; }
+  .tp-imp-sel {
+    width: 100%; background: #131c2b; border: 1px solid #2c3e58; border-radius: 6px;
+    color: #f8fafc; padding: 3px 5px; font-size: 11px; font-weight: 700;
+  }
+  .tp-imp-slider-row { display: flex; align-items: center; gap: 5px; }
+  .tp-imp-slider-row .lbl { color: #94a3b8; font-weight: 700; font-size: 10px; width: 42px; flex-shrink: 0; }
+  .tp-imp-range { flex: 1; min-width: 0; accent-color: #38bdf8; cursor: pointer; margin: 0; }
+  .tp-imp-val { color: #7dd3fc; font-weight: 700; font-size: 10px; width: 34px; text-align: right; flex-shrink: 0; }
+  .tp-imp-sep { height: 1px; background: #1e293b; margin: 1px 0; }
+  .tp-imp-colors { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .tp-imp-swatch {
+    width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(2, 6, 14, 0.7);
+    cursor: pointer; padding: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+  .tp-imp-swatch.active { border-color: #ffffff; transform: scale(1.16); box-shadow: 0 0 0 1.5px #00e5ff; }
+  .tp-imp-color-input {
+    width: 21px; height: 21px; border: 1px solid #475569; border-radius: 5px;
+    background: transparent; padding: 0; cursor: pointer;
+  }
+  .tp-imp-btn {
+    border: 1px solid #364b6b; background: #182233; color: #f1f5f9;
+    border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+  }
+  .tp-imp-btn:hover { background: #24344d; border-color: #fbbf24; }
+  .tp-imp-btn.active { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a; }
+  .tp-imp-btn.view-btn { background: rgba(14, 165, 233, 0.2); border-color: #38bdf8; color: #bae6fd; }
+  .tp-imp-btn.reduce-btn { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
+  .tp-imp-btn.lock-btn { background: rgba(34, 255, 102, 0.14); border-color: rgba(34, 255, 102, 0.6); color: #86efac; }
+  .tp-imp-btn.cort-btn { background: rgba(255, 106, 0, 0.18); border-color: rgba(255, 106, 0, 0.65); color: #fdba74; }
+  .tp-imp-btn.danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+  .tp-imp-btn.danger:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
+  .tp-imp-mini-btn {
+    border: 1px solid #334155; background: #111a29; color: #cbd5e1;
+    border-radius: 5px; padding: 2px 5px; font-size: 9.5px; font-weight: 700; cursor: pointer;
+  }
+  .tp-imp-mini-btn:hover { border-color: #38bdf8; color: #ffffff; }
+  .tp-imp-holes-box {
+    background: #0a101a; border: 1px solid #223047; border-radius: 7px;
+    padding: 6px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .tp-imp-holes-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap;
+  }
+  .tp-imp-holes-lbl { font-size: 10px; font-weight: 800; color: #7dd3fc; }
+  .tp-imp-holes-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tp-imp-hole-pill {
+    min-width: 26px; height: 22px; padding: 0 5px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    transition: transform 0.1s ease;
+  }
+  .tp-imp-hole-pill.on {
+    background: rgba(15, 23, 42, 0.95); color: #f8fafc; border: 1.5px solid #ffee00;
+  }
+  .tp-imp-hole-pill.off {
+    background: rgba(9, 13, 20, 0.7); color: #64748b; border: 1px dashed #334155;
+  }
+  .tp-imp-hole-pill.sel {
+    box-shadow: 0 0 0 1.5px #ffffff, 0 0 8px rgba(0, 229, 255, 0.65);
+    transform: translateY(-1px);
+  }
+  .tp-imp-hole-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .tp-imp-screw-box {
+    background: #0c1422; border: 1px solid rgba(0, 229, 255, 0.42);
+    border-radius: 7px; padding: 6px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .tp-imp-sub-lbl {
+    font-size: 9.5px; color: #94a3b8; font-weight: 700; display: flex;
+    align-items: center; justify-content: space-between; gap: 4px;
+  }
+`;
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
+export function normalizeDeg180(deg) {
+  let d = ((deg + 180) % 360 + 360) % 360 - 180;
+  return Math.abs(d) < 0.05 ? 0 : d;
+}
+
+export function makeStraightReconPts(holes = 8) {
+  const half = (holes * 14) / 2;
+  return [{ x: 0, y: -half }, { x: 0, y: 0 }, { x: 0, y: half }];
+}
+
+function buildOptions(arr, selectedVal, fmt = (v) => String(v)) {
+  return arr
+    .map((v) => `<option value="${v}" ${String(v) === String(selectedVal) ? 'selected' : ''}>${fmt(v)}</option>`)
+    .join('');
+}
+
+function buildColorSwatchesHtml(currentColor, attrName) {
+  const cur = (currentColor || '#00e5ff').toLowerCase();
+  return SURGICAL_HIGH_CONTRAST_COLORS.map(
+    (c) => `<button type="button" class="tp-imp-swatch ${cur === c ? 'active' : ''}" ${attrName}="${c}" style="background:${c};" title="Color ${c}"></button>`
+  ).join('');
+}
+
+export function mountAdvancedTraumaButtons(containerEl, onAddImplant) {
+  if (!containerEl || containerEl.querySelector('#tp-adv-trauma-section')) return;
+  const newItems = ADVANCED_TRAUMA_LIST.filter((s) => s.id !== 'tension_band');
+  if (!newItems.length) return;
+
+  const box = document.createElement('div');
+  box.id = 'tp-adv-trauma-section';
+  box.style.cssText = 'display:flex;flex-direction:column;gap:5px;margin-top:8px;';
+  box.innerHTML = `
+    <div style="font-size:10.5px;color:#38bdf8;text-transform:uppercase;letter-spacing:0.6px;font-weight:800;">
+      Húmero y Reconstrucción
+    </div>
+  `;
+
+  newItems.forEach((spec) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tool-btn';
+    btn.dataset.addAdvImplant = spec.id;
+    btn.innerHTML = `
+      <span class="tool-icon">🔩</span>
+      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">${spec.name}</span>
+        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">${spec.category}</span>
+      </span>
+      <span class="soon-tag">mm</span>
+    `;
+    btn.addEventListener('click', () => onAddImplant(spec.id));
+    box.appendChild(btn);
+  });
+
+  const anchor =
+    containerEl.querySelector('#arthroplasty-pro-section') ||
+    containerEl.querySelector('#btn-surgery-order-list');
+  if (anchor) containerEl.insertBefore(box, anchor);
+  else containerEl.appendChild(box);
+}
+
+export class ImplantToolbar {
+  constructor(stageEl, mgr) {
+    this.stageEl = stageEl;
+    this.mgr = mgr;
+    this.isCollapsed = false;
+
+    this._injectStyles();
+    this._buildDom();
+    initGlobalFloatingDraggables();
+  }
+
+  _injectStyles() {
+    if (document.getElementById('tp-imp-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'tp-imp-styles';
+    style.textContent = IMPLANT_STYLES;
+    document.head.appendChild(style);
+  }
+
+  _buildDom() {
+    this.el = document.createElement('div');
+    this.el.className = 'tp-imp-panel hidden';
+    this.el.innerHTML = `
+      <div class="tp-imp-head" title="Arrastre con clic izquierdo para mover">
+        <span class="tp-imp-title" id="tp-imp-title">⠿ Osteosíntesis</span>
+        <div class="tp-imp-head-btns">
+          <button type="button" class="tp-imp-btn" id="tp-imp-collapse" title="Plegar / desplegar">−</button>
+          <button type="button" class="tp-imp-btn danger" id="tp-imp-del-head" title="Eliminar implante">✕</button>
+        </div>
+      </div>
+      <div class="tp-imp-body" id="tp-imp-body"></div>
+    `;
+    this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.stageEl.appendChild(this.el);
+
+    this.titleEl = this.el.querySelector('#tp-imp-title');
+    this.bodyEl = this.el.querySelector('#tp-imp-body');
+    this.collapseBtn = this.el.querySelector('#tp-imp-collapse');
+
+    this.collapseBtn.addEventListener('click', () => {
+      this.isCollapsed = !this.isCollapsed;
+      this.el.classList.toggle('collapsed', this.isCollapsed);
+      this.collapseBtn.textContent = this.isCollapsed ? '+' : '−';
+    });
+    this.el.querySelector('#tp-imp-del-head').addEventListener('click', () => this.mgr.deleteSelected());
+    makeElementDraggable(this.el);
+  }
+
+  formatSpecText(imp) {
+    const deg = normalizeDeg180((imp.rotation || 0) * DEG);
+    if (isAdvancedTraumaType(imp.type)) {
+      return `${describeAdvancedTraumaImplant(imp)} · <strong>${deg.toFixed(0)}°</strong>`;
+    }
+    const dims = getImplantDimensionsMm(imp);
+    const lenStr = this.mgr._formatLength(dims.lengthMm * (imp.sizeScale || 1) * (imp.lengthScale || 1));
+    const viewTag = this.mgr._getViewLabel(imp);
+    const cal = this.mgr.lastCalibration?.isCalibrated() ? '' : `<span class="uncalib">(sin ${this.mgr._getUnit()})</span>`;
+    return `${imp.system ? `Sist. <strong>${imp.system}mm</strong>` : imp.diameterMm ? `<strong>Ø${imp.diameterMm}mm</strong>` : 'Implante'} · <strong>${imp.holes ? `${imp.holes} orif.` : lenStr}</strong> · ${viewTag} · ${deg.toFixed(0)}°${cal}`;
+  }
+
+  formatScrewStatText(screw, imp) {
+    const effLenStr = this.mgr._formatLength(screw.lengthMm * (imp?.sizeScale || 1));
+    const ang = screw.angleOffsetDeg || 0;
+    const typeBadge = screw.supportsLockToggle
+      ? (screw.lockType === 'cortical' ? ' · Cortical' : ' · Bloqueado')
+      : '';
+    return `${screw.label}${typeBadge}: <strong>Ø${screw.diameterMm} × ${effLenStr}</strong>${Math.abs(ang) >= 0.5 ? ` (${ang > 0 ? '+' : ''}${ang.toFixed(0)}°)` : ''}`;
+  }
+
+  updateStatText(imp) {
+    const el = this.bodyEl.querySelector('#tp-imp-stat-val');
+    if (el && imp) el.innerHTML = this.formatSpecText(imp);
+  }
+
+  updateScrewStatText(screw, imp) {
+    const el = this.bodyEl.querySelector('#tp-screw-stat-val');
+    if (el && screw) el.innerHTML = this.formatScrewStatText(screw, imp);
+  }
+
+  updateLiveRange(prop, val, formattedText) {
+    const rng = this.bodyEl.querySelector(`input[data-range="${prop}"]`);
+    const lbl = this.bodyEl.querySelector(`[data-val="${prop}"]`);
+    if (rng) rng.value = String(val);
+    if (lbl) lbl.textContent = formattedText;
+  }
+
+  _buildSharedVisualControls(imp) {
+    const scPct = Math.round((imp.sizeScale || 1) * 100);
+    const wPct = Math.round((imp.widthScale || 1) * 100);
+    const lPct = Math.round((imp.lengthScale || 1) * 100);
+    const curColor = (imp.color || '#00e5ff').toLowerCase();
+
+    return `
+      <div class="tp-imp-sep"></div>
+      <div class="tp-imp-slider-row"><span class="lbl">Escala</span><input type="range" class="tp-imp-range" data-range="sizeScale" min="0.25" max="3.0" step="0.05" value="${imp.sizeScale || 1}" /><span class="tp-imp-val" data-val="sizeScale">${scPct}%</span></div>
+      <div class="tp-imp-slider-row"><span class="lbl">Grosor</span><input type="range" class="tp-imp-range" data-range="widthScale" min="0.5" max="2.0" step="0.05" value="${imp.widthScale || 1}" /><span class="tp-imp-val" data-val="widthScale">${wPct}%</span></div>
+      <div class="tp-imp-slider-row"><span class="lbl">Largo</span><input type="range" class="tp-imp-range" data-range="lengthScale" min="0.5" max="2.0" step="0.05" value="${imp.lengthScale || 1}" /><span class="tp-imp-val" data-val="lengthScale">${lPct}%</span></div>
+      <div class="tp-imp-sep"></div>
+      <div class="tp-imp-sub-lbl"><span>Color del implante (alto contraste)</span></div>
+      <div class="tp-imp-colors">
+        ${buildColorSwatchesHtml(curColor, 'data-color')}
+        <input type="color" class="tp-imp-color-input" data-color-picker value="${curColor}" title="Color libre" />
+      </div>
+    `;
+  }
+
+  _buildHoleMapHtml(imp) {
+    const screws = Array.isArray(imp.screws) ? imp.screws : [];
+    if (screws.length === 0) return '';
+
+    const activeCount = screws.filter((s) => s.active).length;
+    const isPlate = PLATE_TYPES.has(imp.type) || ADV_PLATE_TYPES.has(imp.type);
+    const lockCount = screws.filter((s) => s.active && s.supportsLockToggle && s.lockType !== 'cortical').length;
+    const cortCount = screws.filter((s) => s.active && s.supportsLockToggle && s.lockType === 'cortical').length;
+    const detailSub = isPlate && lockCount + cortCount > 0 ? ` · ${lockCount}B/${cortCount}C` : '';
+
+    const pills = screws
+      .map((sc, idx) => {
+        const lbl = sc.shortLabel || String(idx + 1);
+        const isSel = sc.id === this.mgr.selectedScrewId;
+        const scCol = sc.color || '#ffee00';
+        const isCort = sc.supportsLockToggle && sc.lockType === 'cortical';
+        const borderStyle = sc.active ? `border-color:${scCol};` : '';
+        const dotHtml = sc.active
+          ? `<span class="tp-imp-hole-dot" style="background:${scCol};${isCort ? 'border-radius:1px;' : ''}"></span>`
+          : '';
+        const titleTxt = sc.active
+          ? `${sc.label}${sc.supportsLockToggle ? ` (${isCort ? 'Cortical' : 'Bloqueado'})` : ''} — clic para editar, 2º clic para quitar`
+          : `${sc.label} (Libre) — clic para colocar tornillo`;
+        return `<button type="button" class="tp-imp-hole-pill ${sc.active ? 'on' : 'off'} ${isSel ? 'sel' : ''}" data-hole-id="${sc.id}" style="${borderStyle}" title="${titleTxt}">${dotHtml}<span>${lbl}</span></button>`;
+      })
+      .join('');
+
+    const presetsHtml = isPlate
+      ? `
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="all" title="Colocar tornillos en todos los orificios">Todos</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="bridge" title="Dejar foco central libre (placa puente)">Puente</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="alternating" title="Tornillos alternos en diáfisis">Alt.</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="none" title="Vaciar todos los orificios">Vaciar</button>
+      `
+      : `
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="all">Todos</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="none">Vaciar</button>
+      `;
+
+    return `
+      <div class="tp-imp-holes-box">
+        <div class="tp-imp-holes-head">
+          <span class="tp-imp-holes-lbl">Tornillos (${activeCount}/${screws.length}${detailSub})</span>
+          <div class="tp-imp-row">${presetsHtml}</div>
+        </div>
+        <div class="tp-imp-holes-grid">${pills}</div>
+      </div>
+    `;
+  }
+
+  _buildSelectedScrewEditorHtml(activeScrew, imp) {
+    if (!activeScrew) return '';
+    const isCort = activeScrew.lockType === 'cortical';
+    const scColor = (activeScrew.color || '#ffee00').toLowerCase();
+    const maxAng = getScrewMaxAngleDeg(activeScrew);
+
+    return `
+      <div class="tp-imp-screw-box">
+        <div class="tp-imp-stat screw-stat" id="tp-screw-stat-val">${this.formatScrewStatText(activeScrew, imp)}</div>
+        <div class="tp-imp-row">
+          ${
+            activeScrew.supportsLockToggle
+              ? `<button type="button" class="tp-imp-btn ${isCort ? 'cort-btn' : 'lock-btn'}" id="tp-sc-lock-toggle" title="Cambiar entre tornillo de bloqueo (ángulo fijo) y cortical (ángulo libre)">${isCort ? '○ Cortical' : '🔒 Bloqueado'}</button>`
+              : ''
+          }
+          <button type="button" class="tp-imp-btn" id="tp-sc-minus">−2mm</button>
+          <button type="button" class="tp-imp-btn" id="tp-sc-plus">+2mm</button>
+          ${maxAng > 0 ? '<button type="button" class="tp-imp-btn" id="tp-sc-zero">0°</button>' : ''}
+          <button type="button" class="tp-imp-btn danger" id="tp-sc-off">Quitar</button>
+          <button type="button" class="tp-imp-btn" id="tp-sc-done" title="Cerrar editor de tornillo">✓</button>
+        </div>
+        <div class="tp-imp-sub-lbl">
+          <span>Color de este tornillo</span>
+          <button type="button" class="tp-imp-mini-btn" id="tp-sc-color-all" title="Aplicar este color a todos los tornillos del implante">Aplicar a todos</button>
+        </div>
+        <div class="tp-imp-colors">
+          ${buildColorSwatchesHtml(scColor, 'data-sc-color')}
+          <input type="color" class="tp-imp-color-input" id="tp-sc-color-picker" value="${scColor}" title="Color libre del tornillo" />
+        </div>
+      </div>
+    `;
+  }
+
+  _bindScrewEvents(imp, activeScrew) {
+    const m = this.mgr;
+
+    this.bodyEl.querySelectorAll('[data-hole-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sc = (imp.screws || []).find((s) => s.id === btn.dataset.holeId);
+        if (!sc) return;
+        if (!imp.showScrews) imp.showScrews = true;
+
+        if (!sc.active) {
+          sc.active = true;
+          m.selectedScrewId = sc.id;
+        } else if (m.selectedScrewId === sc.id) {
+          sc.active = false;
+          m.selectedScrewId = null;
+        } else {
+          m.selectedScrewId = sc.id;
+        }
+        this.sync();
+        m.onChange();
+      });
+    });
+
+    this.bodyEl.querySelectorAll('[data-sc-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.scPreset;
+        if (preset !== 'none' && !imp.showScrews) imp.showScrews = true;
+        applyScrewPreset(imp.screws, preset);
+        if (m.selectedScrewId) {
+          const cur = (imp.screws || []).find((s) => s.id === m.selectedScrewId);
+          if (!cur || !cur.active) m.selectedScrewId = null;
+        }
+        this.sync();
+        m.onChange();
+      });
+    });
+
+    if (!activeScrew) return;
+
+    this.bodyEl.querySelector('#tp-sc-lock-toggle')?.addEventListener('click', () => {
+      const nextType = activeScrew.lockType === 'cortical' ? 'locking' : 'cortical';
+      activeScrew.lockType = nextType;
+      const maxAng = getScrewMaxAngleDeg(activeScrew);
+      activeScrew.angleOffsetDeg = clamp(activeScrew.angleOffsetDeg || 0, -maxAng, maxAng);
+      if (!activeScrew.customColor) {
+        activeScrew.color = nextType === 'cortical' ? '#ff6a00' : '#ffee00';
+      }
+      this.sync();
+      m.onStatus(
+        nextType === 'cortical'
+          ? `${activeScrew.label}: cambiado a Cortical (angulación libre ±${maxAng}°).`
+          : `${activeScrew.label}: cambiado a Bloqueado (cabeza roscada LCP).`
+      );
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-minus')?.addEventListener('click', () => {
+      activeScrew.lengthMm = Math.max(activeScrew.minLenMm, activeScrew.lengthMm - 2);
+      this.updateScrewStatText(activeScrew, imp);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-plus')?.addEventListener('click', () => {
+      activeScrew.lengthMm = Math.min(activeScrew.maxLenMm, activeScrew.lengthMm + 2);
+      this.updateScrewStatText(activeScrew, imp);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-zero')?.addEventListener('click', () => {
+      activeScrew.angleOffsetDeg = 0;
+      this.updateScrewStatText(activeScrew, imp);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-off')?.addEventListener('click', () => {
+      activeScrew.active = false;
+      m.selectedScrewId = null;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-done')?.addEventListener('click', () => {
+      m.selectedScrewId = null;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelectorAll('[data-sc-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeScrew.color = btn.dataset.scColor;
+        activeScrew.customColor = true;
+        this.sync();
+        m.onChange();
+      });
+    });
+    this.bodyEl.querySelector('#tp-sc-color-picker')?.addEventListener('input', (e) => {
+      activeScrew.color = e.target.value;
+      activeScrew.customColor = true;
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-sc-color-all')?.addEventListener('click', () => {
+      const col = activeScrew.color || '#ffee00';
+      (imp.screws || []).forEach((s) => {
+        s.color = col;
+        s.customColor = true;
+      });
+      this.sync();
+      m.onStatus('Color aplicado a todos los tornillos del implante.');
+      m.onChange();
+    });
+  }
+
+  _bindCommonEvents(imp) {
+    const m = this.mgr;
+    this.bodyEl.querySelectorAll('input[data-range]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const prop = inp.dataset.range;
+        const val = parseFloat(inp.value);
+        imp[prop] = val;
+        const lbl = this.bodyEl.querySelector(`[data-val="${prop}"]`);
+        if (lbl) lbl.textContent = prop === 'widthMm' ? `${Math.round(val)}mm` : `${Math.round(val * 100)}%`;
+        this.updateStatText(imp);
+        const sc = m.getSelectedScrew(imp);
+        if (sc) this.updateScrewStatText(sc, imp);
+        m.onChange();
+      });
+    });
+    this.bodyEl.querySelectorAll('[data-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        imp.color = btn.dataset.color;
+        this.sync();
+        m.onChange();
+      });
+    });
+    this.bodyEl.querySelector('[data-color-picker]')?.addEventListener('input', (e) => {
+      imp.color = e.target.value;
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-reduce')?.addEventListener('click', () => m.onReduceToImplant?.(imp));
+    this.bodyEl.querySelector('#tp-imp-rot-l')?.addEventListener('click', () => {
+      imp.rotation = (imp.rotation || 0) - 1 * RAD;
+      imp.angleRad = imp.rotation;
+      this.updateStatText(imp);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-rot-r')?.addEventListener('click', () => {
+      imp.rotation = (imp.rotation || 0) + 1 * RAD;
+      imp.angleRad = imp.rotation;
+      this.updateStatText(imp);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-flip')?.addEventListener('click', () => {
+      imp.flipped = imp.flipped === -1 ? 1 : -1;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-alpha')?.addEventListener('click', () => {
+      imp.opacity = imp.opacity < 0.7 ? 0.88 : 0.45;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-dup')?.addEventListener('click', () => m.duplicateSelected());
+  }
+
+  sync() {
+    const imp = this.mgr.getSelected();
+    if (!imp) {
+      this.el.classList.add('hidden');
+      this.bodyEl.innerHTML = '';
+      return;
+    }
+    this.el.classList.remove('hidden');
+    if (isAdvancedTraumaType(imp.type)) this._renderAdvanced(imp);
+    else this._renderClassic(imp);
+  }
+
+  _renderAdvanced(imp) {
+    const m = this.mgr;
+    const spec = ADVANCED_TRAUMA_CATALOG[imp.type];
+    const isAdvPlate = ADV_PLATE_TYPES.has(imp.type);
+    const hasScrews = imp.type !== 'tension_band';
+    this.titleEl.textContent = `⠿ ${spec.shortName}`;
+
+    if (hasScrews && !Array.isArray(imp.screws)) m._syncImplantScrews(imp);
+
+    let activeScrew = m.getSelectedScrew(imp);
+    if (activeScrew && !activeScrew.active) {
+      m.selectedScrewId = null;
+      activeScrew = null;
+    }
+
+    const fields = [];
+    const extras = [];
+    const topBtns = [
+      `<button type="button" class="tp-imp-btn view-btn" id="tp-adv-view" title="Cambiar proyección radiográfica">Vista: ${getAdvancedViewLabel(imp)}</button>`
+    ];
+    const actions = [];
+
+    if (imp.type === 'tension_band') {
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Configuración</span><select class="tp-imp-sel" data-adv-str="variant">${spec.variants.map((v) => `<option value="${v.id}" ${v.id === imp.variant ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      if (imp.variant !== 'olecranon_screw' && imp.viewMode !== 'profile') {
+        const wMm = Math.round(imp.widthMm || 22);
+        extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Ancho</span><input type="range" class="tp-imp-range" data-range="widthMm" min="8" max="65" step="1" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
+      }
+    } else if (imp.type === 'nail_humerus') {
+      fields.push(`<div class="tp-imp-field"><span>Diámetro</span><select class="tp-imp-sel" data-adv-num="diameterMm">${buildOptions(spec.diaOptionsMm, imp.diameterMm, (v) => `Ø${v} mm`)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Longitud</span><select class="tp-imp-sel" data-adv-num="lengthMm">${buildOptions(spec.lenOptionsMm, imp.lengthMm, (v) => `${v} mm`)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Prox</span><select class="tp-imp-sel" data-adv-num="proxScrews">${buildOptions([0, 1, 2, 3, 4], imp.proxScrews ?? 3)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Dist</span><select class="tp-imp-sel" data-adv-num="distScrews">${buildOptions([0, 1, 2], imp.distScrews ?? 2)}</select></div>`);
+    } else {
+      fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(spec.holeOptions, imp.holes, (v) => `${v} orif.`)}</select></div>`);
+      if (imp.type === 'plate_recon_malleable') {
+        topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight">Enderezar</button>');
+      }
+    }
+
+    if (isAdvPlate) {
+      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.lowProfile !== false ? 'active' : ''}" id="tp-adv-lowprof" title="Alternar muescas LC-DCP de bajo perfil">${imp.lowProfile !== false ? 'Bajo Perfil' : 'Perfil Est.'}</button>`);
+    }
+    if (hasScrews) {
+      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${imp.type === 'nail_humerus' ? 'Bloqueos' : 'Tornillos'}</button>`);
+    }
+    if (typeof m.onReduceToImplant === 'function' && hasScrews) {
+      actions.push('<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>');
+    }
+    actions.push(`<button type="button" class="tp-imp-btn" id="tp-imp-flip">${imp.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>`);
+    actions.push('<button type="button" class="tp-imp-btn" id="tp-imp-rot-l">↶ 1°</button>');
+    actions.push('<button type="button" class="tp-imp-btn" id="tp-imp-rot-r">1° ↷</button>');
+    actions.push(`<button type="button" class="tp-imp-btn ${imp.opacity < 0.7 ? 'active' : ''}" id="tp-imp-alpha">Transp.</button>`);
+    actions.push('<button type="button" class="tp-imp-btn" id="tp-imp-dup">Duplicar</button>');
+
+    this.bodyEl.innerHTML = `
+      <div class="tp-imp-stat" id="tp-imp-stat-val">${this.formatSpecText(imp)}</div>
+      <div class="tp-imp-row">${topBtns.join('')}</div>
+      <div class="tp-imp-grid">${fields.join('')}</div>
+      ${extras.join('')}
+      ${hasScrews ? this._buildHoleMapHtml(imp) : ''}
+      ${hasScrews ? this._buildSelectedScrewEditorHtml(activeScrew, imp) : ''}
+      ${this._buildSharedVisualControls(imp)}
+      <div class="tp-imp-row">${actions.join('')}</div>
+    `;
+
+    this._bindCommonEvents(imp);
+    if (hasScrews) this._bindScrewEvents(imp, activeScrew);
+
+    this.bodyEl.querySelector('#tp-adv-view')?.addEventListener('click', () => {
+      imp.viewMode = imp.viewMode === 'profile' ? 'front' : 'profile';
+      this.sync();
+      m.onStatus(`${spec.shortName}: vista cambiada a ${getAdvancedViewLabel(imp)}.`);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-lowprof')?.addEventListener('click', () => {
+      imp.lowProfile = imp.lowProfile === false;
+      this.sync();
+      m.onStatus(imp.lowProfile ? `${spec.shortName}: Bajo Perfil (muescas LC-DCP).` : `${spec.shortName}: Perfil Estándar.`);
+      m.onChange();
+    });
+    this.bodyEl.querySelectorAll('[data-adv-str]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        imp[sel.dataset.advStr] = sel.value;
+        this.sync();
+        m.onChange();
+      });
+    });
+    this.bodyEl.querySelectorAll('[data-adv-num]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const key = sel.dataset.advNum;
+        imp[key] = parseFloat(sel.value);
+        if (key === 'proxScrews' || key === 'distScrews') {
+          m._syncImplantScrews(imp);
+          this.sync();
+        } else {
+          this.updateStatText(imp);
+        }
+        m.onChange();
+      });
+    });
+    this.bodyEl.querySelector('[data-adv-holes]')?.addEventListener('change', (e) => {
+      const h = parseInt(e.target.value, 10);
+      imp.holes = h;
+      imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : imp.type === 'plate_recon_malleable' ? h * 14 : 58 + h * 10;
+      if (imp.type === 'plate_recon_malleable') imp.ctrlPts = makeStraightReconPts(h);
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-straight')?.addEventListener('click', () => {
+      imp.ctrlPts = makeStraightReconPts(imp.holes || 8);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-screws')?.addEventListener('click', () => {
+      imp.showScrews = imp.showScrews === false;
+      if (!imp.showScrews) m.selectedScrewId = null;
+      this.sync();
+      m.onChange();
+    });
+  }
+
+  _renderClassic(imp) {
+    const m = this.mgr;
+    const isPlate = PLATE_TYPES.has(imp.type);
+    const isScrew = imp.type.startsWith('screw_');
+    const isNail = NAIL_TYPES.has(imp.type);
+    const isFixator = imp.type === 'ext_fixator';
+    const isDhs = imp.type === 'plate_dhs';
+    const primarySizeLabel = isPlate ? 'Orif.' : 'Long.';
+    const showScrewsToggle = isPlate || isNail;
+    const supportsLowProfile = isPlate && !isDhs && imp.type !== 'plate_clavicle' && imp.type !== 'plate_hook';
+
+    this.titleEl.textContent = `⠿ ${isPlate ? 'Placa' : isNail ? 'Clavo' : isFixator ? 'Fijador Ext.' : 'Tornillo'}`;
+
+    let activeScrew = m.getSelectedScrew(imp);
+    if (activeScrew && !activeScrew.active) {
+      m.selectedScrewId = null;
+      activeScrew = null;
+    }
+
+    this.bodyEl.innerHTML = `
+      <div class="tp-imp-stat" id="tp-imp-stat-val">${this.formatSpecText(imp)}</div>
+      <div class="tp-imp-row">
+        <button type="button" class="tp-imp-btn view-btn" id="tp-imp-view">Vista: ${m._getViewLabel(imp)}</button>
+        <button type="button" class="tp-imp-btn" id="tp-imp-minus">− ${primarySizeLabel}</button>
+        <button type="button" class="tp-imp-btn" id="tp-imp-plus">+ ${primarySizeLabel}</button>
+        ${!isDhs ? '<button type="button" class="tp-imp-btn" id="tp-imp-sys">Ø Calibre</button>' : ''}
+        ${supportsLowProfile ? `<button type="button" class="tp-imp-btn ${imp.lowProfile !== false ? 'active' : ''}" id="tp-imp-lowprof" title="Alternar muescas LC-DCP de bajo perfil">${imp.lowProfile !== false ? 'Bajo Perfil' : 'Perfil Est.'}</button>` : ''}
+        ${isFixator ? '<button type="button" class="tp-imp-btn" id="tp-imp-pins-m">− Pin</button><button type="button" class="tp-imp-btn" id="tp-imp-pins-p">+ Pin</button>' : ''}
+        ${imp.type === 'nail_cephalomedullary' ? `<button type="button" class="tp-imp-btn active" id="tp-imp-ceph">${imp.cephalicCount === 2 ? '2 Cefál.' : '1 Cefál.'}</button>` : ''}
+        ${showScrewsToggle ? `<button type="button" class="tp-imp-btn ${imp.showScrews ? 'active' : ''}" id="tp-imp-screws">${isPlate ? 'Tornillos' : 'Bloqueos'}</button>` : ''}
+      </div>
+      ${this._buildHoleMapHtml(imp)}
+      ${this._buildSelectedScrewEditorHtml(activeScrew, imp)}
+      ${this._buildSharedVisualControls(imp)}
+      <div class="tp-imp-row">
+        ${typeof m.onReduceToImplant === 'function' && (isPlate || isNail || isFixator) ? '<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>' : ''}
+        <button type="button" class="tp-imp-btn" id="tp-imp-rot-l">↶ 1°</button>
+        <button type="button" class="tp-imp-btn" id="tp-imp-rot-r">1° ↷</button>
+        ${!isScrew ? `<button type="button" class="tp-imp-btn" id="tp-imp-flip">${imp.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>` : ''}
+        <button type="button" class="tp-imp-btn ${imp.opacity < 0.7 ? 'active' : ''}" id="tp-imp-alpha">Transp.</button>
+        <button type="button" class="tp-imp-btn" id="tp-imp-dup">Duplicar</button>
+      </div>
+    `;
+
+    this._bindCommonEvents(imp);
+    this._bindScrewEvents(imp, activeScrew);
+
+    this.bodyEl.querySelector('#tp-imp-view')?.addEventListener('click', () => {
+      imp.viewMode = imp.viewMode === 'front' ? 'profile' : 'front';
+      if (isPlate && !isDhs && imp.viewMode === 'profile' && !imp.showScrews) imp.showScrews = true;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-lowprof')?.addEventListener('click', () => {
+      imp.lowProfile = imp.lowProfile === false;
+      this.sync();
+      m.onStatus(imp.lowProfile ? 'Placa en Bajo Perfil (LCP/LC-DCP con muescas de contacto limitado).' : 'Placa en Perfil Estándar.');
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-minus')?.addEventListener('click', () => {
+      if (isDhs) imp.holes = Math.max(2, imp.holes - 1);
+      else if (imp.type === 'lcp_straight' || imp.type === 'plate_clavicle') imp.holes = Math.max(4, imp.holes - 1);
+      else if (isPlate) imp.holes = Math.max(3, imp.holes - 1);
+      else if (isScrew) imp.lengthMm = Math.max(12, imp.lengthMm - 2);
+      else if (isFixator) imp.lengthMm = Math.max(120, imp.lengthMm - 20);
+      else imp.lengthMm = Math.max(170, imp.lengthMm - 10);
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-plus')?.addEventListener('click', () => {
+      if (isDhs) imp.holes = Math.min(8, imp.holes + 1);
+      else if (imp.type === 'lcp_straight' || imp.type === 'plate_clavicle') imp.holes = Math.min(16, imp.holes + 1);
+      else if (isPlate) imp.holes = Math.min(12, imp.holes + 1);
+      else if (isScrew) imp.lengthMm = Math.min(130, imp.lengthMm + 2);
+      else if (isFixator) imp.lengthMm = Math.min(420, imp.lengthMm + 20);
+      else imp.lengthMm = Math.min(460, imp.lengthMm + 10);
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-pins-m')?.addEventListener('click', () => {
+      imp.pinCount = Math.max(2, (imp.pinCount || 4) - 1);
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-pins-p')?.addEventListener('click', () => {
+      imp.pinCount = Math.min(8, (imp.pinCount || 4) + 1);
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-sys')?.addEventListener('click', () => {
+      if (isPlate) imp.system = PLATE_SYSTEMS[(PLATE_SYSTEMS.findIndex((s) => s.system === imp.system) + 1) % PLATE_SYSTEMS.length].system;
+      else if (isScrew) imp.diameterMm = SCREW_DIAMETERS[(SCREW_DIAMETERS.indexOf(imp.diameterMm) + 1) % SCREW_DIAMETERS.length];
+      else if (isFixator) imp.pinDiameterMm = FIXATOR_PIN_DIAMETERS[(FIXATOR_PIN_DIAMETERS.indexOf(imp.pinDiameterMm) + 1) % FIXATOR_PIN_DIAMETERS.length];
+      else imp.diameterMm = NAIL_DIAMETERS[(NAIL_DIAMETERS.indexOf(imp.diameterMm) + 1) % NAIL_DIAMETERS.length];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-ceph')?.addEventListener('click', () => {
+      imp.cephalicCount = imp.cephalicCount === 2 ? 1 : 2;
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-screws')?.addEventListener('click', () => {
+      imp.showScrews = !imp.showScrews;
+      if (!imp.showScrews) m.selectedScrewId = null;
+      this.sync();
+      m.onChange();
+    });
+  }
+}
