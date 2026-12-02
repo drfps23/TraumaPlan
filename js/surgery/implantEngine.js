@@ -2,8 +2,8 @@
  * TraumaPlan — Motor Quirúrgico 3: Gestor Interactivo de Osteosíntesis (implantEngine.js)
  * Unifica implantes clásicos (LCP, PHILOS, LISS, DHS, DVR, clavos, fijador) e implantes
  * avanzados (Obenque refinado, Clavo Húmero, Helicoidal, Húmero Distal, Recon Maleable)
- * con panel lateral movible, vistas AP/Lateral (Frente/Perfil), Escala/Grosor/Largo,
- * tirador directo de tamaño (⤢), color personalizable y moldeo directo.
+ * con paleta viva de alto contraste, mapa individual de orificios/tornillos,
+ * Bloqueado vs. Cortical, color propio por tornillo, perfil bajo LCP y tirador directo (⤢).
  */
 
 import { DEG, RAD, distance } from '../core/geometry.js';
@@ -11,12 +11,14 @@ import {
   makeElementDraggable,
   initGlobalFloatingDraggables
 } from '../core/draggablePanels.js';
-import { PROSTHESIS_COLORS } from '../arthroplasty/hipProsthesisCatalog.js';
 import {
+  SURGICAL_HIGH_CONTRAST_COLORS,
   buildImplantScrews,
   getScrewEndpointsLocal,
   updateScrewFromTipLocal,
-  isScrewVisibleInView
+  isScrewVisibleInView,
+  getScrewMaxAngleDeg,
+  applyScrewPreset
 } from './screwConfig.js';
 import {
   PLATE_SYSTEMS,
@@ -43,7 +45,7 @@ import {
 const IMPLANT_STYLES = `
   .tp-imp-panel {
     position: absolute; right: 12px; top: 12px; z-index: 27;
-    width: 248px; max-height: calc(100% - 76px);
+    width: 262px; max-height: calc(100% - 76px);
     background: rgba(15, 23, 36, 0.96); border: 1px solid #f59e0b;
     border-radius: 11px; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
     backdrop-filter: blur(8px); display: flex; flex-direction: column;
@@ -72,8 +74,8 @@ const IMPLANT_STYLES = `
     font-variant-numeric: tabular-nums; line-height: 1.35;
   }
   .tp-imp-stat strong { color: #fbbf24; }
-  .tp-imp-stat.screw-stat { border-color: rgba(56, 189, 248, 0.45); }
-  .tp-imp-stat.screw-stat strong { color: #38bdf8; }
+  .tp-imp-stat.screw-stat { border-color: rgba(0, 229, 255, 0.5); }
+  .tp-imp-stat.screw-stat strong { color: #00e5ff; }
   .tp-imp-stat .uncalib { color: #f87171; font-weight: 600; margin-left: 4px; }
   .tp-imp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   .tp-imp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
@@ -89,9 +91,15 @@ const IMPLANT_STYLES = `
   .tp-imp-val { color: #7dd3fc; font-weight: 700; font-size: 10px; width: 34px; text-align: right; flex-shrink: 0; }
   .tp-imp-sep { height: 1px; background: #1e293b; margin: 1px 0; }
   .tp-imp-colors { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .tp-imp-swatch { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
-  .tp-imp-swatch.active { border-color: #fff; transform: scale(1.15); }
-  .tp-imp-color-input { width: 20px; height: 20px; border: 1px solid #334155; border-radius: 5px; background: transparent; padding: 0; cursor: pointer; }
+  .tp-imp-swatch {
+    width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(2, 6, 14, 0.7);
+    cursor: pointer; padding: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+  .tp-imp-swatch.active { border-color: #ffffff; transform: scale(1.16); box-shadow: 0 0 0 1.5px #00e5ff; }
+  .tp-imp-color-input {
+    width: 21px; height: 21px; border: 1px solid #475569; border-radius: 5px;
+    background: transparent; padding: 0; cursor: pointer;
+  }
   .tp-imp-btn {
     border: 1px solid #364b6b; background: #182233; color: #f1f5f9;
     border-radius: 6px; padding: 3px 7px; font-size: 10.5px; font-weight: 700;
@@ -101,8 +109,51 @@ const IMPLANT_STYLES = `
   .tp-imp-btn.active { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a; }
   .tp-imp-btn.view-btn { background: rgba(14, 165, 233, 0.2); border-color: #38bdf8; color: #bae6fd; }
   .tp-imp-btn.reduce-btn { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
+  .tp-imp-btn.lock-btn { background: rgba(34, 255, 102, 0.14); border-color: rgba(34, 255, 102, 0.6); color: #86efac; }
+  .tp-imp-btn.cort-btn { background: rgba(255, 106, 0, 0.18); border-color: rgba(255, 106, 0, 0.65); color: #fdba74; }
   .tp-imp-btn.danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
   .tp-imp-btn.danger:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
+  .tp-imp-mini-btn {
+    border: 1px solid #334155; background: #111a29; color: #cbd5e1;
+    border-radius: 5px; padding: 2px 5px; font-size: 9.5px; font-weight: 700; cursor: pointer;
+  }
+  .tp-imp-mini-btn:hover { border-color: #38bdf8; color: #ffffff; }
+  .tp-imp-holes-box {
+    background: #0a101a; border: 1px solid #223047; border-radius: 7px;
+    padding: 6px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .tp-imp-holes-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap;
+  }
+  .tp-imp-holes-lbl { font-size: 10px; font-weight: 800; color: #7dd3fc; }
+  .tp-imp-holes-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tp-imp-hole-pill {
+    min-width: 26px; height: 22px; padding: 0 5px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    transition: transform 0.1s ease;
+  }
+  .tp-imp-hole-pill.on {
+    background: rgba(15, 23, 42, 0.95); color: #f8fafc; border: 1.5px solid #ffee00;
+  }
+  .tp-imp-hole-pill.off {
+    background: rgba(9, 13, 20, 0.7); color: #64748b; border: 1px dashed #334155;
+  }
+  .tp-imp-hole-pill.sel {
+    box-shadow: 0 0 0 1.5px #ffffff, 0 0 8px rgba(0, 229, 255, 0.65);
+    transform: translateY(-1px);
+  }
+  .tp-imp-hole-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  }
+  .tp-imp-screw-box {
+    background: #0c1422; border: 1px solid rgba(0, 229, 255, 0.42);
+    border-radius: 7px; padding: 6px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .tp-imp-sub-lbl {
+    font-size: 9.5px; color: #94a3b8; font-weight: 700; display: flex;
+    align-items: center; justify-content: space-between; gap: 4px;
+  }
 `;
 
 const PLATE_TYPES = new Set([
@@ -152,6 +203,13 @@ function buildOptions(arr, selectedVal, fmt = (v) => String(v)) {
 function makeStraightReconPts(holes = 8) {
   const half = (holes * 14) / 2;
   return [{ x: 0, y: -half }, { x: 0, y: 0 }, { x: 0, y: half }];
+}
+
+function buildColorSwatchesHtml(currentColor, attrName) {
+  const cur = (currentColor || '#00e5ff').toLowerCase();
+  return SURGICAL_HIGH_CONTRAST_COLORS.map(
+    (c) => `<button type="button" class="tp-imp-swatch ${cur === c ? 'active' : ''}" ${attrName}="${c}" style="background:${c};" title="Color ${c}"></button>`
+  ).join('');
 }
 
 /**
@@ -209,7 +267,7 @@ export class ImplantManager {
     this.selectedScrewId = null;
     this.isCollapsed = false;
 
-    this.options = { defaultOpacity: 0.78, showScrewLabels: true };
+    this.options = { defaultOpacity: 0.84, showScrewLabels: true };
     this.dragState = null;
     this.hoverZone = null;
     this.hoveredScrewId = null;
@@ -445,6 +503,8 @@ export class ImplantManager {
         id: this.nextId++,
         type,
         ...spec.defaults,
+        color: spec.defaults.color || '#00e5ff',
+        lowProfile: true,
         ctrlPts: Array.isArray(spec.defaults.ctrlPts) ? spec.defaults.ctrlPts.map((p) => ({ ...p })) : undefined,
         opacity: this.options.defaultOpacity,
         rotation: 0,
@@ -458,11 +518,12 @@ export class ImplantManager {
       imp = {
         id: this.nextId++,
         ...defaults,
+        lowProfile: defaults.lowProfile !== false,
         opacity: this.options.defaultOpacity,
         sizeScale: 1.0,
         widthScale: 1.0,
         lengthScale: 1.0,
-        color: defaults.color || '#38bdf8',
+        color: defaults.color || '#00e5ff',
         showScrews: NAIL_TYPES.has(type) || type === 'plate_dhs',
         screws: [],
         x: center.x + jitter,
@@ -476,7 +537,7 @@ export class ImplantManager {
     this.selectedScrewId = null;
     this._syncToolbar();
 
-    let hint = 'Arrastre ↻ para rotar, ⤢ para cambiar tamaño directo y use "Vista" para AP/Lateral.';
+    let hint = 'Arrastre ↻ para rotar, ⤢ para tamaño y use el mapa de orificios para quitar/poner tornillos y cambiar su color.';
     if (type === 'tension_band') hint = 'Obenque: alterne AP/Lateral, use ⤢ para tamaño y el nodo lateral para ancho.';
     else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: arrastre los 3 nodos verdes para moldearla y ⤢ para ajustar tamaño.';
 
@@ -509,6 +570,7 @@ export class ImplantManager {
   exportData() {
     return this.implants.map((imp) => ({
       ...imp,
+      lowProfile: imp.lowProfile !== false,
       angleRad: imp.rotation || 0,
       sizeScale: imp.sizeScale || 1.0,
       widthScale: imp.widthScale || 1.0,
@@ -536,6 +598,7 @@ export class ImplantManager {
           ...raw,
           type,
           id: raw.id || this.nextId++,
+          lowProfile: raw.lowProfile !== false,
           viewMode: raw.viewMode === 'profile' ? 'profile' : 'front',
           rotation: rot,
           angleRad: rot,
@@ -561,6 +624,7 @@ export class ImplantManager {
           ...raw,
           type,
           id: raw.id || this.nextId++,
+          lowProfile: raw.lowProfile !== false,
           sizeScale: clamp(raw.sizeScale || 1.0, MIN_SIZE_SCALE, MAX_SIZE_SCALE),
           screws: Array.isArray(raw.screws) ? raw.screws.map((s) => ({ ...s })) : []
         };
@@ -588,18 +652,32 @@ export class ImplantManager {
       const scale = (imp.sizeScale || 1.0) * (imp.lengthScale || 1.0);
       const lenStr = this._formatLength(dims.lengthMm * scale);
       const side = imp.flipped === -1 ? 'Izq.' : 'Der.';
-      const activeScrews = (imp.screws || []).filter((s) => s.active && shouldRenderScrew(imp, s));
+      const allScrews = Array.isArray(imp.screws) ? imp.screws : [];
+      const activeScrews = allScrews.filter((s) => s.active && shouldRenderScrew(imp, s));
+      const lockCount = activeScrews.filter((s) => s.supportsLockToggle && s.lockType !== 'cortical').length;
+      const cortCount = activeScrews.filter((s) => s.supportsLockToggle && s.lockType === 'cortical').length;
+      const mixTag =
+        lockCount + cortCount > 0
+          ? `[${activeScrews.length}/${allScrews.length} ocup.: ${lockCount} bloq., ${cortCount} cort.] `
+          : '';
       const screwSummary = activeScrews.length
-        ? activeScrews.map((s) => `${s.label}: Ø${s.diameterMm}×${this._formatLength(s.lengthMm * (imp.sizeScale || 1))}`).join('; ')
+        ? mixTag +
+          activeScrews
+            .map((s) => {
+              const tTag = s.supportsLockToggle ? (s.lockType === 'cortical' ? ' Cort.' : ' Bloq.') : '';
+              return `${s.label}${tTag}: Ø${s.diameterMm}×${this._formatLength(s.lengthMm * (imp.sizeScale || 1))}`;
+            })
+            .join('; ')
         : '';
 
+      const lpTag = PLATE_TYPES.has(imp.type) && imp.type !== 'plate_dhs' && imp.lowProfile !== false ? ' Bajo Perfil' : '';
       const names = {
-        lcp_straight: `Placa Recta LCP ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
-        lcp_t: `Placa en T LCP ${imp.system} mm (4+${imp.holes} orif., ${lenStr})`,
-        lcp_l: `Placa en L LCP ${imp.system} mm (3+${imp.holes} orif., ${lenStr})`,
-        plate_dvr: `Placa Volar DVR ${imp.system} mm (7+${imp.holes} orif., ${lenStr})`,
-        plate_philos: `Placa PHILOS ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
-        plate_liss: `Placa Condilar/LISS ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
+        lcp_straight: `Placa Recta LCP${lpTag} ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
+        lcp_t: `Placa en T LCP${lpTag} ${imp.system} mm (4+${imp.holes} orif., ${lenStr})`,
+        lcp_l: `Placa en L LCP${lpTag} ${imp.system} mm (3+${imp.holes} orif., ${lenStr})`,
+        plate_dvr: `Placa Volar DVR${lpTag} ${imp.system} mm (7+${imp.holes} orif., ${lenStr})`,
+        plate_philos: `Placa PHILOS${lpTag} ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
+        plate_liss: `Placa Condilar/LISS${lpTag} ${imp.system} mm (${imp.holes} diáf., ${lenStr})`,
         plate_clavicle: `Placa Anatómica Clavícula ${side} ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
         plate_hook: `Placa Gancho Clavicular ${side} ${imp.system} mm (${imp.holes} orif., ${lenStr})`,
         plate_dhs: `Sistema DHS 135° (${imp.holes} orif., ${lenStr})`,
@@ -969,7 +1047,10 @@ export class ImplantManager {
   _formatScrewStatText(screw, imp) {
     const effLenStr = this._formatLength(screw.lengthMm * (imp?.sizeScale || 1));
     const ang = screw.angleOffsetDeg || 0;
-    return `${screw.label}: <strong>Ø${screw.diameterMm} × ${effLenStr}</strong>${Math.abs(ang) >= 0.5 ? ` (${ang > 0 ? '+' : ''}${ang.toFixed(0)}°)` : ''}`;
+    const typeBadge = screw.supportsLockToggle
+      ? (screw.lockType === 'cortical' ? ' · Cortical' : ' · Bloqueado')
+      : '';
+    return `${screw.label}${typeBadge}: <strong>Ø${screw.diameterMm} × ${effLenStr}</strong>${Math.abs(ang) >= 0.5 ? ` (${ang > 0 ? '+' : ''}${ang.toFixed(0)}°)` : ''}`;
   }
 
   _updateStatText(imp) {
@@ -986,10 +1067,7 @@ export class ImplantManager {
     const scPct = Math.round((imp.sizeScale || 1) * 100);
     const wPct = Math.round((imp.widthScale || 1) * 100);
     const lPct = Math.round((imp.lengthScale || 1) * 100);
-    const curColor = (imp.color || '#38bdf8').toLowerCase();
-    const swatches = PROSTHESIS_COLORS.slice(0, 6)
-      .map((c) => `<button type="button" class="tp-imp-swatch ${curColor === c ? 'active' : ''}" data-color="${c}" style="background:${c};"></button>`)
-      .join('');
+    const curColor = (imp.color || '#00e5ff').toLowerCase();
 
     return `
       <div class="tp-imp-sep"></div>
@@ -997,7 +1075,94 @@ export class ImplantManager {
       <div class="tp-imp-slider-row"><span class="lbl">Grosor</span><input type="range" class="tp-imp-range" data-range="widthScale" min="0.5" max="2.0" step="0.05" value="${imp.widthScale || 1}" /><span class="tp-imp-val" data-val="widthScale">${wPct}%</span></div>
       <div class="tp-imp-slider-row"><span class="lbl">Largo</span><input type="range" class="tp-imp-range" data-range="lengthScale" min="0.5" max="2.0" step="0.05" value="${imp.lengthScale || 1}" /><span class="tp-imp-val" data-val="lengthScale">${lPct}%</span></div>
       <div class="tp-imp-sep"></div>
-      <div class="tp-imp-colors">${swatches}<input type="color" class="tp-imp-color-input" data-color-picker value="${curColor}" title="Color libre" /></div>
+      <div class="tp-imp-sub-lbl"><span>Color del implante (alto contraste)</span></div>
+      <div class="tp-imp-colors">
+        ${buildColorSwatchesHtml(curColor, 'data-color')}
+        <input type="color" class="tp-imp-color-input" data-color-picker value="${curColor}" title="Color libre" />
+      </div>
+    `;
+  }
+
+  _buildHoleMapHtml(imp) {
+    const screws = Array.isArray(imp.screws) ? imp.screws : [];
+    if (screws.length === 0) return '';
+
+    const activeCount = screws.filter((s) => s.active).length;
+    const isPlate = PLATE_TYPES.has(imp.type);
+    const lockCount = screws.filter((s) => s.active && s.supportsLockToggle && s.lockType !== 'cortical').length;
+    const cortCount = screws.filter((s) => s.active && s.supportsLockToggle && s.lockType === 'cortical').length;
+    const detailSub = isPlate && lockCount + cortCount > 0 ? ` · ${lockCount}B/${cortCount}C` : '';
+
+    const pills = screws
+      .map((sc, idx) => {
+        const lbl = sc.shortLabel || String(idx + 1);
+        const isSel = sc.id === this.selectedScrewId;
+        const scCol = sc.color || '#ffee00';
+        const isCort = sc.supportsLockToggle && sc.lockType === 'cortical';
+        const borderStyle = sc.active ? `border-color:${scCol};` : '';
+        const dotHtml = sc.active
+          ? `<span class="tp-imp-hole-dot" style="background:${scCol};${isCort ? 'border-radius:1px;' : ''}"></span>`
+          : '';
+        const titleTxt = sc.active
+          ? `${sc.label} (${isCort ? 'Cortical' : 'Bloqueado'}) — clic para editar, 2º clic para quitar`
+          : `${sc.label} (Libre) — clic para colocar tornillo`;
+        return `<button type="button" class="tp-imp-hole-pill ${sc.active ? 'on' : 'off'} ${isSel ? 'sel' : ''}" data-hole-id="${sc.id}" style="${borderStyle}" title="${titleTxt}">${dotHtml}<span>${lbl}</span></button>`;
+      })
+      .join('');
+
+    const presetsHtml = isPlate
+      ? `
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="all" title="Colocar tornillos en todos los orificios">Todos</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="bridge" title="Dejar foco central libre (placa puente)">Puente</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="alternating" title="Tornillos alternos en diáfisis">Alt.</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="none" title="Vaciar todos los orificios">Vaciar</button>
+      `
+      : `
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="all">Todos</button>
+        <button type="button" class="tp-imp-mini-btn" data-sc-preset="none">Vaciar</button>
+      `;
+
+    return `
+      <div class="tp-imp-holes-box">
+        <div class="tp-imp-holes-head">
+          <span class="tp-imp-holes-lbl">Tornillos (${activeCount}/${screws.length}${detailSub})</span>
+          <div class="tp-imp-row">${presetsHtml}</div>
+        </div>
+        <div class="tp-imp-holes-grid">${pills}</div>
+      </div>
+    `;
+  }
+
+  _buildSelectedScrewEditorHtml(activeScrew, imp) {
+    if (!activeScrew) return '';
+    const isCort = activeScrew.lockType === 'cortical';
+    const scColor = (activeScrew.color || '#ffee00').toLowerCase();
+    const maxAng = getScrewMaxAngleDeg(activeScrew);
+
+    return `
+      <div class="tp-imp-screw-box">
+        <div class="tp-imp-stat screw-stat" id="tp-screw-stat-val">${this._formatScrewStatText(activeScrew, imp)}</div>
+        <div class="tp-imp-row">
+          ${
+            activeScrew.supportsLockToggle
+              ? `<button type="button" class="tp-imp-btn ${isCort ? 'cort-btn' : 'lock-btn'}" id="tp-sc-lock-toggle" title="Cambiar entre tornillo de bloqueo (ángulo fijo) y cortical (ángulo libre)">${isCort ? '○ Cortical' : '🔒 Bloqueado'}</button>`
+              : ''
+          }
+          <button type="button" class="tp-imp-btn" id="tp-sc-minus">−2mm</button>
+          <button type="button" class="tp-imp-btn" id="tp-sc-plus">+2mm</button>
+          ${maxAng > 0 ? '<button type="button" class="tp-imp-btn" id="tp-sc-zero">0°</button>' : ''}
+          <button type="button" class="tp-imp-btn danger" id="tp-sc-off">Quitar</button>
+          <button type="button" class="tp-imp-btn" id="tp-sc-done" title="Cerrar editor de tornillo">✓</button>
+        </div>
+        <div class="tp-imp-sub-lbl">
+          <span>Color de este tornillo</span>
+          <button type="button" class="tp-imp-mini-btn" id="tp-sc-color-all" title="Aplicar este color a todos los tornillos del implante">Aplicar a todos</button>
+        </div>
+        <div class="tp-imp-colors">
+          ${buildColorSwatchesHtml(scColor, 'data-sc-color')}
+          <input type="color" class="tp-imp-color-input" id="tp-sc-color-picker" value="${scColor}" title="Color libre del tornillo" />
+        </div>
+      </div>
     `;
   }
 
@@ -1115,29 +1280,20 @@ export class ImplantManager {
     const isFixator = imp.type === 'ext_fixator';
     const isDhs = imp.type === 'plate_dhs';
     const primarySizeLabel = isPlate ? 'Orif.' : 'Long.';
-    const showScrewsToggle = (isPlate && !isDhs && imp.viewMode === 'profile') || (isDhs && imp.viewMode === 'front') || isNail;
+    const showScrewsToggle = isPlate || isNail;
+    const supportsLowProfile =
+      isPlate && !isDhs && imp.type !== 'plate_clavicle' && imp.type !== 'plate_hook';
 
     this.titleEl.textContent = `⠿ ${isPlate ? 'Placa' : isNail ? 'Clavo' : isFixator ? 'Fijador Ext.' : 'Tornillo'}`;
 
     let activeScrew = this.getSelectedScrew(imp);
-    if (activeScrew && (!activeScrew.active || !shouldRenderScrew(imp, activeScrew) || !isScrewVisibleInView(activeScrew, imp.viewMode))) {
+    if (activeScrew && !activeScrew.active) {
       this.selectedScrewId = null;
       activeScrew = null;
     }
 
-    const screwBoxHtml = activeScrew
-      ? `
-        <div class="tp-imp-sep"></div>
-        <div class="tp-imp-stat screw-stat" id="tp-screw-stat-val">${this._formatScrewStatText(activeScrew, imp)}</div>
-        <div class="tp-imp-row">
-          <button type="button" class="tp-imp-btn" id="tp-sc-minus">−2mm</button>
-          <button type="button" class="tp-imp-btn" id="tp-sc-plus">+2mm</button>
-          ${activeScrew.maxVarAngleDeg > 0 ? '<button type="button" class="tp-imp-btn" id="tp-sc-zero">0°</button>' : ''}
-          <button type="button" class="tp-imp-btn danger" id="tp-sc-off">Quitar</button>
-          <button type="button" class="tp-imp-btn" id="tp-sc-done">✓</button>
-        </div>
-      `
-      : '';
+    const holeMapHtml = this._buildHoleMapHtml(imp);
+    const screwBoxHtml = this._buildSelectedScrewEditorHtml(activeScrew, imp);
 
     this.bodyEl.innerHTML = `
       <div class="tp-imp-stat" id="tp-imp-stat-val">${this._formatSpecText(imp)}</div>
@@ -1146,10 +1302,17 @@ export class ImplantManager {
         <button type="button" class="tp-imp-btn" id="tp-imp-minus">− ${primarySizeLabel}</button>
         <button type="button" class="tp-imp-btn" id="tp-imp-plus">+ ${primarySizeLabel}</button>
         ${!isDhs ? '<button type="button" class="tp-imp-btn" id="tp-imp-sys">Ø Calibre</button>' : ''}
+        ${
+          supportsLowProfile
+            ? `<button type="button" class="tp-imp-btn ${imp.lowProfile !== false ? 'active' : ''}" id="tp-imp-lowprof" title="Alternar muescas LC-DCP de bajo perfil">${imp.lowProfile !== false ? 'Bajo Perfil' : 'Perfil Est.'}</button>`
+            : ''
+        }
         ${isFixator ? '<button type="button" class="tp-imp-btn" id="tp-imp-pins-m">− Pin</button><button type="button" class="tp-imp-btn" id="tp-imp-pins-p">+ Pin</button>' : ''}
         ${imp.type === 'nail_cephalomedullary' ? `<button type="button" class="tp-imp-btn active" id="tp-imp-ceph">${imp.cephalicCount === 2 ? '2 Cefál.' : '1 Cefál.'}</button>` : ''}
         ${showScrewsToggle ? `<button type="button" class="tp-imp-btn ${imp.showScrews ? 'active' : ''}" id="tp-imp-screws">${isPlate ? 'Tornillos' : 'Bloqueos'}</button>` : ''}
       </div>
+      ${holeMapHtml}
+      ${screwBoxHtml}
       ${this._buildSharedVisualControls(imp)}
       <div class="tp-imp-row">
         ${typeof this.onReduceToImplant === 'function' && (isPlate || isNail || isFixator) ? '<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>' : ''}
@@ -1159,7 +1322,6 @@ export class ImplantManager {
         <button type="button" class="tp-imp-btn ${imp.opacity < 0.7 ? 'active' : ''}" id="tp-imp-alpha">Transp.</button>
         <button type="button" class="tp-imp-btn" id="tp-imp-dup">Duplicar</button>
       </div>
-      ${screwBoxHtml}
     `;
 
     this._bindCommonEvents(imp);
@@ -1167,8 +1329,17 @@ export class ImplantManager {
     this.bodyEl.querySelector('#tp-imp-view')?.addEventListener('click', () => {
       imp.viewMode = imp.viewMode === 'front' ? 'profile' : 'front';
       if (isPlate && !isDhs && imp.viewMode === 'profile' && !imp.showScrews) imp.showScrews = true;
-      this.selectedScrewId = null;
       this._syncToolbar();
+      this.onChange();
+    });
+    this.bodyEl.querySelector('#tp-imp-lowprof')?.addEventListener('click', () => {
+      imp.lowProfile = imp.lowProfile === false;
+      this._syncToolbar();
+      this.onStatus(
+        imp.lowProfile
+          ? 'Placa en Bajo Perfil (LCP/LC-DCP con muescas de contacto limitado).'
+          : 'Placa en Perfil Estándar.'
+      );
       this.onChange();
     });
     this.bodyEl.querySelector('#tp-imp-minus')?.addEventListener('click', () => {
@@ -1227,7 +1398,58 @@ export class ImplantManager {
       this.onChange();
     });
 
+    // Mapa interactivo de orificios/tornillos
+    this.bodyEl.querySelectorAll('[data-hole-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sc = (imp.screws || []).find((s) => s.id === btn.dataset.holeId);
+        if (!sc) return;
+        if (!imp.showScrews) imp.showScrews = true;
+
+        if (!sc.active) {
+          sc.active = true;
+          this.selectedScrewId = sc.id;
+        } else if (this.selectedScrewId === sc.id) {
+          sc.active = false;
+          this.selectedScrewId = null;
+        } else {
+          this.selectedScrewId = sc.id;
+        }
+        this._syncToolbar();
+        this.onChange();
+      });
+    });
+
+    this.bodyEl.querySelectorAll('[data-sc-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.scPreset;
+        if (!imp.showScrews && preset !== 'none') imp.showScrews = true;
+        applyScrewPreset(imp.screws, preset);
+        if (this.selectedScrewId) {
+          const cur = (imp.screws || []).find((s) => s.id === this.selectedScrewId);
+          if (!cur || !cur.active) this.selectedScrewId = null;
+        }
+        this._syncToolbar();
+        this.onChange();
+      });
+    });
+
     if (activeScrew) {
+      this.bodyEl.querySelector('#tp-sc-lock-toggle')?.addEventListener('click', () => {
+        const nextType = activeScrew.lockType === 'cortical' ? 'locking' : 'cortical';
+        activeScrew.lockType = nextType;
+        const maxAng = getScrewMaxAngleDeg(activeScrew);
+        activeScrew.angleOffsetDeg = clamp(activeScrew.angleOffsetDeg || 0, -maxAng, maxAng);
+        if (!activeScrew.customColor) {
+          activeScrew.color = nextType === 'cortical' ? '#ff6a00' : '#ffee00';
+        }
+        this._syncToolbar();
+        this.onStatus(
+          nextType === 'cortical'
+            ? `${activeScrew.label}: cambiado a Cortical (angulación libre ±${maxAng}°).`
+            : `${activeScrew.label}: cambiado a Bloqueado (cabeza roscada LCP).`
+        );
+        this.onChange();
+      });
       this.bodyEl.querySelector('#tp-sc-minus')?.addEventListener('click', () => {
         activeScrew.lengthMm = Math.max(activeScrew.minLenMm, activeScrew.lengthMm - 2);
         this._updateScrewStatText(activeScrew, imp);
@@ -1252,6 +1474,29 @@ export class ImplantManager {
       this.bodyEl.querySelector('#tp-sc-done')?.addEventListener('click', () => {
         this.selectedScrewId = null;
         this._syncToolbar();
+        this.onChange();
+      });
+      this.bodyEl.querySelectorAll('[data-sc-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeScrew.color = btn.dataset.scColor;
+          activeScrew.customColor = true;
+          this._syncToolbar();
+          this.onChange();
+        });
+      });
+      this.bodyEl.querySelector('#tp-sc-color-picker')?.addEventListener('input', (e) => {
+        activeScrew.color = e.target.value;
+        activeScrew.customColor = true;
+        this.onChange();
+      });
+      this.bodyEl.querySelector('#tp-sc-color-all')?.addEventListener('click', () => {
+        const col = activeScrew.color || '#ffee00';
+        (imp.screws || []).forEach((s) => {
+          s.color = col;
+          s.customColor = true;
+        });
+        this._syncToolbar();
+        this.onStatus('Color aplicado a todos los tornillos del implante.');
         this.onChange();
       });
     }
@@ -1301,7 +1546,7 @@ export class ImplantManager {
       this.onChange();
     });
     this.bodyEl.querySelector('#tp-imp-alpha')?.addEventListener('click', () => {
-      imp.opacity = imp.opacity < 0.7 ? 0.85 : 0.45;
+      imp.opacity = imp.opacity < 0.7 ? 0.88 : 0.45;
       this._syncToolbar();
       this.onChange();
     });
@@ -1339,12 +1584,12 @@ export class ImplantManager {
       const bw = ctx.measureText(label).width + 8;
       const bh = 15;
       drawPillRect(ctx, cx - bw / 2, cy - bh / 2, bw, bh, 4);
-      ctx.fillStyle = 'rgba(9, 13, 20, 0.88)';
+      ctx.fillStyle = 'rgba(9, 13, 20, 0.9)';
       ctx.fill();
-      ctx.strokeStyle = isSel || isAct ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)';
+      ctx.strokeStyle = isSel || isAct ? '#00e5ff' : screw.color || 'rgba(148, 163, 184, 0.5)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = isSel || isAct ? '#7dd3fc' : '#f1f5f9';
+      ctx.fillStyle = isSel || isAct ? '#7dd3fc' : '#f8fafc';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, cx, cy + 0.5);
