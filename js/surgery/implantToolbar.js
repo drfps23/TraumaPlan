@@ -25,6 +25,9 @@ import {
 import {
   ADVANCED_TRAUMA_CATALOG,
   ADVANCED_TRAUMA_LIST,
+  RECON_VARIANTS,
+  getReconVariantSpec,
+  makeReconPresetCtrlPts,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   describeAdvancedTraumaImplant
@@ -611,11 +614,15 @@ export class ImplantToolbar {
       fields.push(`<div class="tp-imp-field"><span>Longitud</span><select class="tp-imp-sel" data-adv-num="lengthMm">${buildOptions(spec.lenOptionsMm, imp.lengthMm, (v) => `${v} mm`)}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Bloq. Prox</span><select class="tp-imp-sel" data-adv-num="proxScrews">${buildOptions([0, 1, 2, 3, 4], imp.proxScrews ?? 3)}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Bloq. Dist</span><select class="tp-imp-sel" data-adv-num="distScrews">${buildOptions([0, 1, 2], imp.distScrews ?? 2)}</select></div>`);
+    } else if (imp.type === 'plate_recon_malleable') {
+      const rSpec = getReconVariantSpec(imp.reconVariant || 'straight');
+      const rHoles = rSpec.holeOptions.includes(imp.holes) ? imp.holes : rSpec.defaultHoles;
+      imp.holes = rHoles;
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Forma de Reconstrucción</span><select class="tp-imp-sel" id="tp-adv-recon-var">${RECON_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === rSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(rSpec.holeOptions, rHoles, (v) => `${v} orif.`)}</select></div>`);
+      topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight" title="Restaurar curvatura anatómica base">Reset forma</button>');
     } else {
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(spec.holeOptions, imp.holes, (v) => `${v} orif.`)}</select></div>`);
-      if (imp.type === 'plate_recon_malleable') {
-        topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight">Enderezar</button>');
-      }
     }
 
     if (isAdvPlate) {
@@ -679,17 +686,36 @@ export class ImplantToolbar {
         m.onChange();
       });
     });
+    this.bodyEl.querySelector('#tp-adv-recon-var')?.addEventListener('change', (e) => {
+      const nextVar = e.target.value;
+      const rSpec = getReconVariantSpec(nextVar);
+      imp.reconVariant = rSpec.id;
+      imp.holes = rSpec.defaultHoles;
+      imp.lengthMm = rSpec.defaultHoles * (rSpec.pitchMm || 14);
+      imp.ctrlPts = makeReconPresetCtrlPts(rSpec.id, imp.holes);
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Placa de Reconstrucción: ${rSpec.label}. Moldee los 3 nodos verdes o edite los tornillos.`);
+      m.onChange();
+    });
     this.bodyEl.querySelector('[data-adv-holes]')?.addEventListener('change', (e) => {
       const h = parseInt(e.target.value, 10);
       imp.holes = h;
-      imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : imp.type === 'plate_recon_malleable' ? h * 14 : 58 + h * 10;
-      if (imp.type === 'plate_recon_malleable') imp.ctrlPts = makeStraightReconPts(h);
+      if (imp.type === 'plate_recon_malleable') {
+        const rSpec = getReconVariantSpec(imp.reconVariant || 'straight');
+        imp.lengthMm = h * (rSpec.pitchMm || 14);
+        imp.ctrlPts = makeReconPresetCtrlPts(rSpec.id, h);
+      } else {
+        imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
+      }
       m._syncImplantScrews(imp);
       this.sync();
       m.onChange();
     });
     this.bodyEl.querySelector('#tp-adv-straight')?.addEventListener('click', () => {
-      imp.ctrlPts = makeStraightReconPts(imp.holes || 8);
+      imp.ctrlPts = makeReconPresetCtrlPts(imp.reconVariant || 'straight', imp.holes || 8);
+      m.onStatus('Curvatura anatómica restaurada.');
       m.onChange();
     });
     this.bodyEl.querySelector('#tp-adv-screws')?.addEventListener('click', () => {

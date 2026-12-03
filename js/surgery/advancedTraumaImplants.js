@@ -2,7 +2,8 @@
  * TraumaPlan — Implantes Avanzados de Osteosíntesis con Vistas AP / Lateral (advancedTraumaImplants.js)
  * Incluye Obenque refinado (Rótula ancho libre / Olécranon 2K o 1 Tornillo Ø6.5),
  * Clavo de Húmero, Placa Helicoidal de Húmero (MIPO 90°), Placas Condilares de
- * Húmero Distal (Medial y Dorsolateral) y Placa de Reconstrucción Maleable (Frente y Perfil)
+ * Húmero Distal (Medial y Dorsolateral) y Familia de Placas de Reconstrucción Maleables
+ * (Recta, Curva Pelvis/Acetábulo, En J, En Y, Spring Plate, Sínfisis Púbica y Calcáneo Perimetral)
  * con muescas LC-DCP de bajo perfil, Combi-Holes, halo de contraste radiográfico y
  * gestión individual de tornillos (Bloqueado vs. Cortical, color, longitud y ángulo).
  */
@@ -32,6 +33,139 @@ const BASE_VISUAL = {
   lengthScale: 1.0,
   showScrews: true
 };
+
+export const RECON_VARIANTS = [
+  {
+    id: 'straight',
+    label: 'Recta 3.5 mm (Moldeo libre)',
+    shortLabel: 'Recta',
+    holeOptions: [4, 6, 8, 10, 12, 14],
+    defaultHoles: 8,
+    pitchMm: 14
+  },
+  {
+    id: 'curved_pelvis',
+    label: 'Curva Pelvis / Acetábulo (R88)',
+    shortLabel: 'Curva Pelvis',
+    holeOptions: [6, 8, 10, 12, 14],
+    defaultHoles: 10,
+    pitchMm: 14
+  },
+  {
+    id: 'j_plate',
+    label: 'En J (Pelvis / Columna Post.)',
+    shortLabel: 'En J',
+    holeOptions: [6, 8, 10, 12],
+    defaultHoles: 8,
+    pitchMm: 14
+  },
+  {
+    id: 'y_plate',
+    label: 'En Y (Húmero Distal / Acetábulo)',
+    shortLabel: 'En Y',
+    holeOptions: [6, 8, 10],
+    defaultHoles: 8,
+    pitchMm: 13
+  },
+  {
+    id: 'spring_plate',
+    label: 'Spring Plate / Resorte (Pared Post.)',
+    shortLabel: 'Spring Plate',
+    holeOptions: [3, 4, 5],
+    defaultHoles: 4,
+    pitchMm: 12
+  },
+  {
+    id: 'symphysis',
+    label: 'Sínfisis Púbica (Suprapúbica)',
+    shortLabel: 'Sínfisis Púbica',
+    holeOptions: [4, 6],
+    defaultHoles: 4,
+    pitchMm: 15
+  },
+  {
+    id: 'calcaneus',
+    label: 'Calcáneo Perimetral (Bajo Perfil)',
+    shortLabel: 'Calcáneo',
+    holeOptions: [8, 10, 12],
+    defaultHoles: 10,
+    pitchMm: 11
+  }
+];
+
+export function getReconVariantSpec(variantId) {
+  return RECON_VARIANTS.find((v) => v.id === variantId) || RECON_VARIANTS[0];
+}
+
+export function makeReconPresetCtrlPts(variantId = 'straight', holes = 8) {
+  const v = getReconVariantSpec(variantId);
+  const h = Number(holes || v.defaultHoles);
+  const span = h * (v.pitchMm || 14);
+  const half = span / 2;
+
+  switch (v.id) {
+    case 'curved_pelvis': {
+      // Arco anatómico R88 para línea innominada / pared posterior de acetábulo
+      const sag = Math.min(36, Math.max(16, span * 0.22));
+      return [
+        { x: -sag * 0.35, y: -half * 0.92 },
+        { x: sag * 0.95, y: 0 },
+        { x: -sag * 0.35, y: half * 0.92 }
+      ];
+    }
+    case 'j_plate': {
+      // Tallo proximal recto + curva distal cerrada en "J"
+      const hookX = Math.min(44, Math.max(22, span * 0.32));
+      return [
+        { x: -hookX * 0.22, y: -half },
+        { x: -hookX * 0.16, y: half * 0.42 },
+        { x: hookX * 0.88, y: half * 0.78 }
+      ];
+    }
+    case 'y_plate': {
+      // Tallo proximal + horquilla central + proyección distal entre ramas
+      return [
+        { x: 0, y: -half },
+        { x: 0, y: half * 0.08 },
+        { x: 0, y: half * 0.92 }
+      ];
+    }
+    case 'spring_plate': {
+      // Placa corta con leve arco de contención hacia el reborde posterior
+      return [
+        { x: -3, y: -half },
+        { x: 5, y: 0 },
+        { x: -2, y: half }
+      ];
+    }
+    case 'symphysis': {
+      // Arco suprapúbico horizontal (izquierda -> centro convexo -> derecha)
+      const wHalf = Math.max(32, (h * 15) / 2);
+      const arch = Math.max(11, wHalf * 0.34);
+      return [
+        { x: -wHalf, y: arch * 0.45 },
+        { x: 0, y: -arch },
+        { x: wHalf, y: arch * 0.45 }
+      ];
+    }
+    case 'calcaneus': {
+      // Eje longitudinal del calcáneo lateral: apófisis anterior -> tálamo -> tuberosidad
+      const cHalf = Math.max(30, 24 + h * 1.4);
+      return [
+        { x: -cHalf, y: 5 },
+        { x: 0, y: -7 },
+        { x: cHalf, y: 6 }
+      ];
+    }
+    case 'straight':
+    default:
+      return [
+        { x: 0, y: -half },
+        { x: 0, y: 0 },
+        { x: 0, y: half }
+      ];
+  }
+}
 
 export const ADVANCED_TRAUMA_CATALOG = {
   tension_band: {
@@ -117,13 +251,15 @@ export const ADVANCED_TRAUMA_CATALOG = {
   },
   plate_recon_malleable: {
     id: 'plate_recon_malleable',
-    name: 'Placa de Reconstrucción Maleable (3.5 mm)',
+    name: 'Placas de Reconstrucción Maleables',
     shortName: 'Recon. Maleable',
-    category: 'Moldeo libre 3 nodos · Frente (Cara) y Perfil (Canto + Tornillos)',
+    category: 'Recta · Curva Pelvis · En J · En Y · Spring · Sínfisis · Calcáneo',
     viewLabels: { front: 'Frente', profile: 'Perfil' },
-    holeOptions: [6, 8, 10, 12, 14],
+    reconVariants: RECON_VARIANTS,
+    holeOptions: [4, 6, 8, 10, 12, 14],
     defaults: {
       ...BASE_VISUAL,
+      reconVariant: 'straight',
       systemMm: 3.5,
       holes: 8,
       lengthMm: 112,
@@ -164,12 +300,10 @@ function getTransform(engine, calibration, item) {
 }
 
 function getReconCtrlPts(item) {
-  const halfL =
-    ((Number(item.lengthMm) || Number(item.holes || 8) * 14) * Number(item.lengthScale || 1)) / 2;
   if (Array.isArray(item.ctrlPts) && item.ctrlPts.length === 3) {
     return item.ctrlPts.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }));
   }
-  return [{ x: 0, y: -halfL }, { x: 0, y: 0 }, { x: 0, y: halfL }];
+  return makeReconPresetCtrlPts(item.reconVariant || 'straight', item.holes || 8);
 }
 
 function evalQuadBezier(p0, p1, p2, t) {
@@ -180,6 +314,191 @@ function evalQuadBezier(p0, p1, p2, t) {
   const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
   const mag = Math.hypot(tx, ty) || 1;
   return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+}
+
+/**
+ * Calcula los centros de los orificios (en mm locales) para las 7 variantes de reconstrucción maleable.
+ * Devuelve arreglo de { x, y, tx, ty, nx, ny, branch, role, shortLabel, label }.
+ */
+function getReconHoleLayoutLocalMm(item) {
+  const variant = item.reconVariant || 'straight';
+  const pts = getReconCtrlPts(item);
+  const holes = Math.max(3, Number(item.holes || 8));
+
+  // 1. Placa en Y: tallo proximal + 2 ramas distales divergentes
+  if (variant === 'y_plate') {
+    const p0 = pts[0];
+    const pMid = pts[1];
+    const p2 = pts[2];
+    const armHolesEach = holes >= 10 ? 3 : 2;
+    const stemHoles = Math.max(2, holes - armHolesEach * 2);
+
+    const dxStem = pMid.x - p0.x;
+    const dyStem = pMid.y - p0.y;
+    const stemLen = Math.hypot(dxStem, dyStem) || 1;
+    const stx = dxStem / stemLen;
+    const sty = dyStem / stemLen;
+    const snx = -sty;
+    const sny = stx;
+
+    const dxDist = p2.x - pMid.x;
+    const dyDist = p2.y - pMid.y;
+    const distLen = Math.max(24, Math.hypot(dxDist, dyDist));
+    const dtx = dxDist / (Math.hypot(dxDist, dyDist) || 1);
+    const dty = dyDist / (Math.hypot(dxDist, dyDist) || 1);
+    const dnx = -dty;
+    const dny = dtx;
+
+    const spreadRad = 29 * RAD_PER_DEG;
+    const cosS = Math.cos(spreadRad);
+    const sinS = Math.sin(spreadRad);
+    const leftDir = { x: dtx * cosS - dty * sinS, y: dtx * sinS + dty * cosS };
+    const rightDir = { x: dtx * cosS + dty * sinS, y: -dtx * sinS + dty * cosS };
+
+    const out = [];
+    for (let i = 0; i < stemHoles; i++) {
+      const t = (i + 0.5) / stemHoles;
+      out.push({
+        x: p0.x + dxStem * t,
+        y: p0.y + dyStem * t,
+        tx: stx, ty: sty, nx: snx, ny: sny,
+        branch: 'stem', role: 'shaft',
+        shortLabel: `${i + 1}`,
+        label: `Tallo #${i + 1}`
+      });
+    }
+    for (let i = 0; i < armHolesEach; i++) {
+      const frac = (i + 0.85) / (armHolesEach + 0.25);
+      out.push({
+        x: pMid.x + leftDir.x * distLen * frac,
+        y: pMid.y + leftDir.y * distLen * frac,
+        tx: leftDir.x, ty: leftDir.y, nx: dnx, ny: dny,
+        branch: 'left', role: 'head',
+        shortLabel: `A${i + 1}`,
+        label: `Rama A #${i + 1}`
+      });
+    }
+    for (let i = 0; i < armHolesEach; i++) {
+      const frac = (i + 0.85) / (armHolesEach + 0.25);
+      out.push({
+        x: pMid.x + rightDir.x * distLen * frac,
+        y: pMid.y + rightDir.y * distLen * frac,
+        tx: rightDir.x, ty: rightDir.y, nx: dnx, ny: dny,
+        branch: 'right', role: 'head',
+        shortLabel: `B${i + 1}`,
+        label: `Rama B #${i + 1}`
+      });
+    }
+    return out;
+  }
+
+  // 2. Calcáneo Perimetral: malla anatómica moldeable sobre p0 (Ant.), p1 (Tálamo), p2 (Tuberosidad)
+  if (variant === 'calcaneus') {
+    const [pAnt, pTal, pTub] = pts;
+    const dx = pTub.x - pAnt.x;
+    const dy = pTub.y - pAnt.y;
+    const baseLen = Math.max(40, Math.hypot(dx, dy));
+    const ux = dx / baseLen;
+    const uy = dy / baseLen;
+    // Normal orientada hacia plantar (+y aprox.)
+    let pxDown = -uy;
+    let pyDown = ux;
+    if (pyDown < 0) { pxDown = -pxDown; pyDown = -pyDown; }
+
+    const midBase = { x: (pAnt.x + pTub.x) / 2, y: (pAnt.y + pTub.y) / 2 };
+    const drop = Math.max(15, baseLen * 0.28);
+
+    // Nodos perimetrales en mm locales
+    const antSup = { x: pAnt.x + ux * 3 - pxDown * 2, y: pAnt.y + uy * 3 - pyDown * 2 };
+    const antInf = { x: pAnt.x + ux * 9 + pxDown * (drop * 0.72), y: pAnt.y + uy * 9 + pyDown * (drop * 0.72) };
+    const talAnt = { x: (pAnt.x + pTal.x) * 0.5 - pxDown * 3, y: (pAnt.y + pTal.y) * 0.5 - pyDown * 3 };
+    const talTop = { x: pTal.x - pxDown * 4, y: pTal.y - pyDown * 4 };
+    const talPost = { x: (pTal.x + pTub.x) * 0.5 - pxDown * 2, y: (pTal.y + pTub.y) * 0.5 - pyDown * 2 };
+    const tubSup = { x: pTub.x - ux * 3 - pxDown * 1, y: pTub.y - uy * 3 - pyDown * 1 };
+    const tubMid = { x: pTub.x - ux * 2 + pxDown * (drop * 0.55), y: pTub.y - uy * 2 + pyDown * (drop * 0.55) };
+    const tubInf = { x: pTub.x - ux * 11 + pxDown * (drop * 0.96), y: pTub.y - uy * 11 + pyDown * (drop * 0.96) };
+    const plantMid = { x: midBase.x + pxDown * (drop * 0.92), y: midBase.y + pyDown * (drop * 0.92) };
+    const centBar = { x: pTal.x + pxDown * (drop * 0.42), y: pTal.y + pyDown * (drop * 0.42) };
+    const extraAnt = { x: (antInf.x + plantMid.x) * 0.5, y: (antInf.y + plantMid.y) * 0.5 };
+    const extraPost = { x: (plantMid.x + tubInf.x) * 0.5, y: (plantMid.y + tubInf.y) * 0.5 };
+
+    const baseList = [
+      { pt: antSup, sl: 'A1', lb: 'Apóf. Anterior Sup.', role: 'head' },
+      { pt: antInf, sl: 'A2', lb: 'Apóf. Anterior Inf.', role: 'head' },
+      { pt: talAnt, sl: 'T1', lb: 'Tálamo Anterior', role: 'head' },
+      { pt: talTop, sl: 'T2', lb: 'Tálamo / Sustentáculo', role: 'head' },
+      { pt: talPost, sl: 'T3', lb: 'Tálamo Posterior', role: 'head' },
+      { pt: tubSup, sl: 'P1', lb: 'Tuberosidad Sup.', role: 'shaft' },
+      { pt: tubMid, sl: 'P2', lb: 'Tuberosidad Media', role: 'shaft' },
+      { pt: tubInf, sl: 'P3', lb: 'Tuberosidad Plantar', role: 'shaft' }
+    ];
+    if (holes >= 10) {
+      baseList.push(
+        { pt: plantMid, sl: 'B1', lb: 'Puente Plantar', role: 'shaft' },
+        { pt: centBar, sl: 'C1', lb: 'Barra Subastragalina', role: 'head' }
+      );
+    }
+    if (holes >= 12) {
+      baseList.push(
+        { pt: extraAnt, sl: 'B2', lb: 'Puente Ant-Plantar', role: 'shaft' },
+        { pt: extraPost, sl: 'B3', lb: 'Puente Post-Plantar', role: 'shaft' }
+      );
+    }
+
+    return baseList.slice(0, holes).map((h) => ({
+      x: h.pt.x,
+      y: h.pt.y,
+      tx: ux, ty: uy,
+      nx: pxDown, ny: pyDown,
+      branch: 'calcaneus',
+      role: h.role,
+      shortLabel: h.sl,
+      label: h.lb
+    }));
+  }
+
+  // 3. Sínfisis Púbica: distribución simétrica dejando puente central más amplio sobre la sínfisis
+  if (variant === 'symphysis') {
+    const ts =
+      holes === 4
+        ? [0.13, 0.34, 0.66, 0.87]
+        : [0.09, 0.24, 0.39, 0.61, 0.76, 0.91];
+    return ts.map((t, i) => {
+      const s = evalQuadBezier(pts[0], pts[1], pts[2], t);
+      // Normal hacia caudal (+y)
+      const flipN = s.ny < 0 ? -1 : 1;
+      const sideTxt = i < holes / 2 ? 'Izq.' : 'Der.';
+      return {
+        x: s.x, y: s.y,
+        tx: s.tx, ty: s.ty,
+        nx: s.nx * flipN, ny: s.ny * flipN,
+        branch: 'symphysis',
+        role: 'shaft',
+        shortLabel: `${i + 1}`,
+        label: `Rama ${sideTxt} #${i + 1}`
+      };
+    });
+  }
+
+  // 4. Recta, Curva Pelvis, En J, Spring Plate (curva cuadrática continua)
+  const out = [];
+  for (let i = 0; i < holes; i++) {
+    const t =
+      variant === 'spring_plate'
+        ? 0.14 + (i / Math.max(1, holes - 1)) * 0.62
+        : (i + 0.5) / holes;
+    const s = evalQuadBezier(pts[0], pts[1], pts[2], t);
+    out.push({
+      x: s.x, y: s.y,
+      tx: s.tx, ty: s.ty,
+      nx: s.nx, ny: s.ny,
+      branch: 'main',
+      role: 'shaft',
+      shortLabel: `${i + 1}`,
+      label: `Orificio #${i + 1}`
+    });
+  }
+  return out;
 }
 
 /* ============================================================
@@ -235,7 +554,6 @@ function drawAxialScrewHead(ctx, x, y, r, stroke, isLocking = true) {
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  // Ranura hexagonal central
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI) / 3;
@@ -263,7 +581,6 @@ function drawCombiHolePx(ctx, x, y, rx, ry, angleRad, plateColor, screw, showAxi
   ctx.translate(x, y);
   if (angleRad) ctx.rotate(angleRad);
 
-  // Cápsula del Combi-Hole
   ctx.beginPath();
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(3, 8, 16, 0.86)';
@@ -272,7 +589,6 @@ function drawCombiHolePx(ctx, x, y, rx, ry, angleRad, plateColor, screw, showAxi
   ctx.lineWidth = 1.15;
   ctx.stroke();
 
-  // Aro roscado de bloqueo en un extremo del orificio
   const isHorizontal = rx > ry;
   const lockOff = (isHorizontal ? rx : ry) * 0.28;
   const lockR = Math.min(rx, ry) * 0.72;
@@ -300,11 +616,6 @@ function drawCombiHolePx(ctx, x, y, rx, ry, angleRad, plateColor, screw, showAxi
   ctx.restore();
 }
 
-/**
- * Dibuja un tornillo quirúrgico roscado en píxeles de pantalla entre (x1, y1) y (x2, y2),
- * diferenciando Bloqueado (cabeza cónica roscada) vs Cortical (cabeza esférica),
- * con halo de contraste radiográfico y respeto total al color individual.
- */
 function drawAdvThreadedScrew(ctx, x1, y1, x2, y2, diaPx, opts = {}) {
   const len = Math.hypot(x2 - x1, y2 - y1);
   if (len < 3) return;
@@ -338,7 +649,6 @@ function drawAdvThreadedScrew(ctx, x1, y1, x2, y2, diaPx, opts = {}) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // 1. Cabeza diferenciada (Bloqueada cónica roscada vs Cortical semiesférica)
   ctx.beginPath();
   if (isLocking) {
     ctx.moveTo(0, -rHead);
@@ -382,7 +692,6 @@ function drawAdvThreadedScrew(ctx, x1, y1, x2, y2, diaPx, opts = {}) {
     ctx.stroke();
   }
 
-  // 2. Vástago y dientes de rosca
   ctx.beginPath();
   ctx.moveTo(headLen, -rCore);
   if (threadStart > headLen) ctx.lineTo(threadStart, -rCore);
@@ -418,7 +727,6 @@ function drawAdvThreadedScrew(ctx, x1, y1, x2, y2, diaPx, opts = {}) {
   ctx.lineWidth = lw;
   ctx.stroke();
 
-  // 3. Estrías helicoidales
   ctx.beginPath();
   for (let tx = threadStart + pitch * 0.35; tx < bodyEnd - pitch * 0.25; tx += pitch) {
     ctx.moveTo(tx, -rOut * 0.9);
@@ -653,26 +961,47 @@ export function buildAdvancedImplantScrews(item, previousScrews = []) {
   }
 
   if (item.type === 'plate_recon_malleable') {
-    const holes = Math.max(4, Number(item.holes || 8));
-    for (let i = 0; i < holes; i++) {
+    const variant = item.reconVariant || 'straight';
+    const holeLayout = getReconHoleLayoutLocalMm(item);
+    const defDia = variant === 'calcaneus' ? 2.7 : 3.5;
+    const defLen =
+      variant === 'symphysis'
+        ? 44
+        : variant === 'curved_pelvis' || variant === 'j_plate'
+        ? 36
+        : variant === 'calcaneus'
+        ? 32
+        : variant === 'spring_plate'
+        ? 28
+        : 26;
+    const maxLen = variant === 'symphysis' || variant === 'curved_pelvis' || variant === 'j_plate' ? 95 : 75;
+
+    holeLayout.forEach((h, i) => {
+      const defActive =
+        variant === 'symphysis' || variant === 'spring_plate' || variant === 'calcaneus'
+          ? true
+          : h.role === 'head'
+          ? true
+          : i === 0 || i === holeLayout.length - 1 || i % 2 === 0;
+      const defCol = h.role === 'head' ? '#00e5ff' : '#ffee00';
       out.push(
         mergePrev({
           id: `rec_${i}`,
-          shortLabel: `${i + 1}`,
-          label: `Orificio #${i + 1}`,
-          role: 'shaft',
-          active: i === 0 || i === holes - 1 || i % 2 === 0,
-          lockType: 'locking',
+          shortLabel: h.shortLabel || `${i + 1}`,
+          label: h.label || `Orificio #${i + 1}`,
+          role: h.role || 'shaft',
+          active: defActive,
+          lockType: variant === 'spring_plate' ? 'cortical' : 'locking',
           supportsLockToggle: true,
-          diameterMm: 3.5,
-          lengthMm: 26,
+          diameterMm: defDia,
+          lengthMm: defLen,
           minLenMm: 10,
-          maxLenMm: 75,
-          maxVarAngleDeg: 15,
-          color: '#ffee00'
+          maxLenMm: maxLen,
+          maxVarAngleDeg: 18,
+          color: defCol
         })
       );
-    }
+    });
     return out;
   }
 
@@ -684,10 +1013,6 @@ function getResolvedScrews(item) {
   return buildAdvancedImplantScrews(item, []);
 }
 
-/**
- * Calcula la geometría local (en mm) de cada tornillo según la vista actual y el moldeo.
- * Permite tanto el renderizado como el arrastre directo de la punta desde implantEngine.js.
- */
 export function getAdvancedScrewsLayoutLocalMm(item) {
   const screws = getResolvedScrews(item);
   if (screws.length === 0) return [];
@@ -849,18 +1174,36 @@ export function getAdvancedScrewsLayoutLocalMm(item) {
   }
 
   if (item.type === 'plate_recon_malleable') {
-    const pts = getReconCtrlPts(item);
-    const holes = Math.max(4, Number(item.holes || 8));
-    const halfW = (isProfile ? 1.85 : 5.0) * ws;
+    const variant = item.reconVariant || 'straight';
+    const holeLayout = getReconHoleLayoutLocalMm(item);
+    const halfW = (isProfile ? 1.95 : 5.0) * ws;
+
+    if (isProfile && (variant === 'y_plate' || variant === 'calcaneus')) {
+      // En vista Perfil (de canto), proyectar cada orificio sobre la curva maestra p0-p1-p2
+      const pts = getReconCtrlPts(item);
+      const n = holeLayout.length;
+      screws.forEach((sc, idx) => {
+        const i = sc.id.startsWith('rec_') ? (parseInt(sc.id.replace('rec_', ''), 10) || idx) : idx;
+        const t = (i + 0.5) / Math.max(1, n);
+        const s = evalQuadBezier(pts[0], pts[1], pts[2], t);
+        const flipN = variant === 'calcaneus' && s.ny < 0 ? -1 : 1;
+        const nx = s.nx * flipN;
+        const ny = s.ny * flipN;
+        const baseAng = Math.atan2(ny, nx);
+        const origin = { x: s.x - nx * halfW * 0.72, y: s.y - ny * halfW * 0.72 };
+        pushEntry(sc, origin, baseAng, true);
+      });
+      return res;
+    }
 
     screws.forEach((sc, idx) => {
       const i = sc.id.startsWith('rec_') ? (parseInt(sc.id.replace('rec_', ''), 10) || idx) : idx;
-      const t = (i + 0.5) / holes;
-      const s = evalQuadBezier(pts[0], pts[1], pts[2], t);
-      const baseAng = Math.atan2(s.ny, s.nx);
+      const h = holeLayout[i] || holeLayout[holeLayout.length - 1];
+      if (!h) return;
+      const baseAng = Math.atan2(h.ny, h.nx);
       const origin = isProfile
-        ? { x: s.x - s.nx * halfW * 0.72, y: s.y - s.ny * halfW * 0.72 }
-        : { x: s.x, y: s.y };
+        ? { x: h.x - h.nx * halfW * 0.72, y: h.y - h.ny * halfW * 0.72 }
+        : { x: h.x, y: h.y };
       pushEntry(sc, origin, baseAng, isProfile);
     });
     return res;
@@ -896,7 +1239,7 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
     const pts = getReconCtrlPts(item);
     const endTan = evalQuadBezier(pts[0], pts[1], pts[2], 1);
     return {
-      rotate: { x: pts[2].x + endTan.tx * 18, y: pts[2].y + endTan.ty * 18 },
+      rotate: { x: pts[2].x + endTan.tx * 20, y: pts[2].y + endTan.ty * 20 },
       bendNodes: pts.map((p, idx) => ({ idx, x: p.x, y: p.y })),
       widthNode: null
     };
@@ -923,13 +1266,14 @@ export function getAdvancedTraumaBoundsMm(item) {
   const handles = getAdvancedTraumaHandlesLocalMm(item);
   if (item.type === 'plate_recon_malleable') {
     const pts = getReconCtrlPts(item);
-    const xs = pts.map((p) => p.x);
-    const ys = pts.map((p) => p.y);
+    const holeLayout = getReconHoleLayoutLocalMm(item);
+    const allX = [...pts.map((p) => p.x), ...holeLayout.map((h) => h.x)];
+    const allY = [...pts.map((p) => p.y), ...holeLayout.map((h) => h.y)];
     return {
-      minX: Math.min(...xs) - 16,
-      maxX: Math.max(...xs) + 16,
-      minY: Math.min(...ys) - 16,
-      maxY: Math.max(...ys) + 16,
+      minX: Math.min(...allX) - 16,
+      maxX: Math.max(...allX) + 16,
+      minY: Math.min(...allY) - 16,
+      maxY: Math.max(...allY) + 16,
       handleLocalPt: handles.rotate
     };
   }
@@ -987,12 +1331,10 @@ function drawTensionBandProfile(ctx, px, item, stroke, fill, lw) {
     const tunnelX = 10 * px;
     const tunnelY = halfL * 0.54;
 
-    // Arandela metálica proximal
     ctx.beginPath();
     ctx.rect(-diaPx * 0.95, screwTopY + 1.5 * px, diaPx * 1.9, 2.2 * px);
     fillAndStrokeWithHalo(ctx, stroke, fill, lw * 0.9);
 
-    // Túnel cortical dorsal del cúbito
     ctx.beginPath();
     ctx.arc(tunnelX, tunnelY, 2.1 * px, 0, Math.PI * 2);
     ctx.fillStyle = '#030712';
@@ -1001,7 +1343,6 @@ function drawTensionBandProfile(ctx, px, item, stroke, fill, lw) {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Banda de tensión dorsal en 8 (perfil sagital)
     ctx.beginPath();
     ctx.moveTo(2 * px, screwTopY + 3.5 * px);
     ctx.quadraticCurveTo(13 * px, screwTopY + 8 * px, 10 * px, 0);
@@ -1047,7 +1388,6 @@ function drawTensionBandProfile(ctx, px, item, stroke, fill, lw) {
     return;
   }
 
-  // Rótula Lateral
   [-2.6 * px, 0.8 * px].forEach((kx) => {
     ctx.beginPath();
     ctx.moveTo(kx + 4 * px, -halfL + 4 * px);
@@ -1148,7 +1488,6 @@ function renderAdvancedScrews(ctx, px, item, lw, opts = {}) {
     }
 
     if (!visibleLongitudinal) {
-      // Para clavo o cabeza lateral en vista ortogonal se dibuja cabeza axial
       if (item.type === 'nail_humerus' || (item.type === 'plate_humerus_distal_medial' && item.viewMode === 'profile' && screw.role === 'head')) {
         drawAxialScrewHead(ctx, origin.x * px, origin.y * px, Math.max(2.1 * px, 3.2), scCol, screw.lockType === 'locking');
       }
@@ -1208,7 +1547,6 @@ function drawHumeralNail(ctx, px, item, stroke, fill, lw, opts) {
   ctx.closePath();
   fillAndStrokeWithHalo(ctx, stroke, fill, lw);
 
-  // Orificios vacíos del clavo
   const layout = getAdvancedScrewsLayoutLocalMm(item);
   layout.forEach((entry) => {
     if (item.showScrews === false || !entry.screw.active) {
@@ -1256,7 +1594,6 @@ function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw, opts) {
   ctx.bezierCurveTo(proxW, -halfL + 16 * px, proxW * 0.9, yHeadBot, proxW * 0.75, yHeadBot + 8 * px);
   ctx.bezierCurveTo(proxW * 0.6, yTwistMid - 10 * px, twistW, yTwistMid, distW, yTwistBot);
 
-  // En vista Lateral (segmento distal de canto), trazar muescas de contacto limitado en cara ósea (+x)
   if (isProfile && isLowProfile && distCount >= 2) {
     const notchDepth = distW * 0.72;
     const footHalf = Math.min(2.6 * px, ((yEnd - yStart) / Math.max(1, distCount - 1)) * 0.24);
@@ -1283,7 +1620,6 @@ function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw, opts) {
   ctx.closePath();
   fillAndStrokeWithHalo(ctx, stroke, fill, lw);
 
-  // Línea de torsión helicoidal 90°
   ctx.save();
   ctx.strokeStyle = hexToRgba(stroke, 0.8);
   ctx.lineWidth = 1.15;
@@ -1297,7 +1633,6 @@ function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw, opts) {
   const screws = getResolvedScrews(item);
   const showAxial = item.showScrews !== false;
 
-  // Orificios proximales en Lateral (cara lateral de frente)
   if (isProfile) {
     const proxYs = [-halfL + 11 * px, -halfL + 21 * px, -halfL + 31 * px];
     proxYs.forEach((py, idx) => {
@@ -1317,7 +1652,6 @@ function drawHumeralHelicalPlate(ctx, px, item, stroke, fill, lw, opts) {
     });
   }
 
-  // Orificios distales en AP (Combi-Holes frontales) o marcas de canal en Lateral
   for (let i = 0; i < distCount; i++) {
     const t = distCount > 1 ? i / (distCount - 1) : 0.5;
     const cy = yStart + (yEnd - yStart) * t;
@@ -1358,7 +1692,6 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial, opts)
     ctx.moveTo(-halfT, -halfL + 4 * px);
     ctx.quadraticCurveTo(0, -halfL - 1.5 * px, halfT, -halfL + 4 * px);
 
-    // Muescas de contacto limitado LC-DCP en cara ósea (+halfT) entre orificios diafisarios
     if (isLowProfile && shaftHoles >= 2) {
       const notchDepth = thick * 0.44;
       const footHalf = Math.min(2.4 * px, ((yMid - yTop) / Math.max(1, shaftHoles - 1)) * 0.24);
@@ -1398,7 +1731,6 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial, opts)
     return;
   }
 
-  // Vista AP coronal
   const sw = 4.6 * ws * px;
   const dir = isMedial ? 1 : -1;
 
@@ -1447,51 +1779,283 @@ function drawDistalHumerusPlate(ctx, px, item, stroke, fill, lw, isMedial, opts)
 }
 
 /* ============================================================
-   5. PLACA DE RECONSTRUCCIÓN MALEABLE 3.5 mm (MUESCAS LC-DCP)
+   5. FAMILIA DE PLACAS DE RECONSTRUCCIÓN MALEABLES (7 VARIANTES)
    ============================================================ */
+
+function drawReconRibbonStripPx(ctx, pA, pB, halfW, segments, isLowProfile, stroke, fill, lw) {
+  const dx = pB.x - pA.x;
+  const dy = pB.y - pA.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const steps = Math.max(24, segments * 10);
+  const left = [];
+  const right = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = pA.x + dx * t;
+    const y = pA.y + dy * t;
+    const tipTaper = t < 0.08 ? t / 0.08 : t > 0.92 ? (1 - t) / 0.08 : 1;
+    const wave = isLowProfile
+      ? 0.74 + 0.26 * Math.cos(t * segments * Math.PI * 2 - Math.PI)
+      : 0.88 + 0.12 * Math.cos(t * segments * Math.PI * 2 - Math.PI);
+    const w = halfW * wave * (0.62 + 0.38 * tipTaper);
+    left.push({ x: x + nx * w, y: y + ny * w });
+    right.push({ x: x - nx * w, y: y - ny * w });
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  left.forEach((p) => ctx.lineTo(p.x, p.y));
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+}
+
+function drawReconYPlateFront(ctx, px, item, stroke, fill, lw, opts) {
+  const isLowProfile = item.lowProfile !== false;
+  const pts = getReconCtrlPts(item);
+  const ws = Number(item.widthScale || 1);
+  const holes = Number(item.holes || 8);
+  const armHolesEach = holes >= 10 ? 3 : 2;
+  const stemHoles = Math.max(2, holes - armHolesEach * 2);
+
+  const p0 = { x: pts[0].x * px, y: pts[0].y * px };
+  const pMid = { x: pts[1].x * px, y: pts[1].y * px };
+  const p2 = { x: pts[2].x * px, y: pts[2].y * px };
+
+  const dxDist = p2.x - pMid.x;
+  const dyDist = p2.y - pMid.y;
+  const distLen = Math.max(24 * px, Math.hypot(dxDist, dyDist));
+  const dtx = dxDist / (Math.hypot(dxDist, dyDist) || 1);
+  const dty = dyDist / (Math.hypot(dxDist, dyDist) || 1);
+
+  const spreadRad = 29 * RAD_PER_DEG;
+  const cosS = Math.cos(spreadRad);
+  const sinS = Math.sin(spreadRad);
+  const leftEnd = {
+    x: pMid.x + (dtx * cosS - dty * sinS) * distLen,
+    y: pMid.y + (dtx * sinS + dty * cosS) * distLen
+  };
+  const rightEnd = {
+    x: pMid.x + (dtx * cosS + dty * sinS) * distLen,
+    y: pMid.y + (-dtx * sinS + dty * cosS) * distLen
+  };
+
+  const stemHalfW = 4.9 * ws * px;
+  const armHalfW = 4.2 * ws * px;
+
+  // Dibujar tallo proximal + dos ramas divergentes en Y
+  drawReconRibbonStripPx(ctx, p0, pMid, stemHalfW, stemHoles, isLowProfile, stroke, fill, lw);
+  drawReconRibbonStripPx(ctx, pMid, leftEnd, armHalfW, armHolesEach, isLowProfile, stroke, fill, lw);
+  drawReconRibbonStripPx(ctx, pMid, rightEnd, armHalfW, armHolesEach, isLowProfile, stroke, fill, lw);
+
+  // Unión reforzada en la horquilla
+  ctx.beginPath();
+  ctx.arc(pMid.x, pMid.y, stemHalfW * 0.96, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  const holeLayout = getReconHoleLayoutLocalMm(item);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+
+  holeLayout.forEach((h, i) => {
+    const sc = screws.find((s) => s.id === `rec_${i}`);
+    const ang = Math.atan2(h.ty, h.tx);
+    drawCombiHolePx(ctx, h.x * px, h.y * px, 2.35 * px, 1.65 * px, ang, stroke, sc, showAxial);
+  });
+
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+function drawReconCalcaneusFront(ctx, px, item, stroke, fill, lw, opts) {
+  const holeLayout = getReconHoleLayoutLocalMm(item);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+  const ws = Number(item.widthScale || 1);
+  const barW = Math.max(4.4, 5.4 * ws * px);
+
+  // Mapeo por shortLabel para conectar los puentes perimetrales de la placa de calcáneo
+  const byLbl = new Map();
+  holeLayout.forEach((h) => byLbl.set(h.shortLabel, { x: h.x * px, y: h.y * px }));
+
+  const links = [
+    ['A1', 'T1'], ['T1', 'T2'], ['T2', 'T3'], ['T3', 'P1'],
+    ['P1', 'P2'], ['P2', 'P3'],
+    ['A1', 'A2'],
+    ['A2', byLbl.has('B2') ? 'B2' : (byLbl.has('B1') ? 'B1' : 'P3')],
+    byLbl.has('B2') ? ['B2', 'B1'] : null,
+    byLbl.has('B1') ? ['B1', byLbl.has('B3') ? 'B3' : 'P3'] : null,
+    byLbl.has('B3') ? ['B3', 'P3'] : null,
+    byLbl.has('C1') ? ['T2', 'C1'] : null,
+    byLbl.has('C1') && byLbl.has('B1') ? ['C1', 'B1'] : null,
+    byLbl.has('C1') ? ['T1', 'C1'] : null,
+    byLbl.has('C1') ? ['C1', 'P2'] : null
+  ].filter(Boolean);
+
+  // 1. Halo oscuro y estructura de puentes perimetrales de bajo perfil
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const drawLinksPath = () => {
+    ctx.beginPath();
+    links.forEach(([k1, k2]) => {
+      const a = byLbl.get(k1);
+      const b = byLbl.get(k2);
+      if (!a || !b) return;
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    });
+  };
+  drawLinksPath();
+  ctx.strokeStyle = 'rgba(2, 6, 14, 0.88)';
+  ctx.lineWidth = barW + 2.8;
+  ctx.stroke();
+
+  drawLinksPath();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = barW;
+  ctx.stroke();
+
+  drawLinksPath();
+  ctx.strokeStyle = hexToRgba('#091322', 0.45);
+  ctx.lineWidth = Math.max(1.5, barW - 2.6);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Ojales circulares reforzados en cada nodo + cabezas axiales con color propio
+  const ringR = Math.max(3.6, 3.6 * ws * px);
+  holeLayout.forEach((h, i) => {
+    const cx = h.x * px;
+    const cy = h.y * px;
+    const sc = screws.find((s) => s.id === `rec_${i}`);
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    fillAndStrokeWithHalo(ctx, stroke, fill, Math.max(1.4, lw * 0.85));
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 8, 16, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+
+    if (showAxial && sc && sc.active) {
+      drawAxialScrewHead(ctx, cx, cy, ringR * 0.62, sc.color || '#00e5ff', sc.lockType !== 'cortical');
+    }
+  });
+
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+function drawSpringPlateProngs(ctx, pEnd, tan, norm, halfW, px, isProfile, stroke, fill, lw) {
+  const prongLen = 9.5 * px;
+  if (isProfile) {
+    // En perfil: gancho distal doblado hacia la cara ósea (+norm) para abrazar el fragmento marginal
+    ctx.beginPath();
+    ctx.moveTo(pEnd.x - norm.x * halfW * 0.7, pEnd.y - norm.y * halfW * 0.7);
+    ctx.quadraticCurveTo(
+      pEnd.x + tan.x * prongLen * 0.85 - norm.x * halfW * 0.3,
+      pEnd.y + tan.y * prongLen * 0.85 - norm.y * halfW * 0.3,
+      pEnd.x + tan.x * prongLen + norm.x * (7.5 * px),
+      pEnd.y + tan.y * prongLen + norm.y * (7.5 * px)
+    );
+    ctx.lineTo(
+      pEnd.x + tan.x * (prongLen - 2.4 * px) + norm.x * (7.5 * px),
+      pEnd.y + tan.y * (prongLen - 2.4 * px) + norm.y * (7.5 * px)
+    );
+    ctx.quadraticCurveTo(
+      pEnd.x + tan.x * prongLen * 0.55 + norm.x * halfW,
+      pEnd.y + tan.y * prongLen * 0.55 + norm.y * halfW,
+      pEnd.x + norm.x * halfW * 0.85,
+      pEnd.y + norm.y * halfW * 0.85
+    );
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+    return;
+  }
+
+  // En frente: dos uñas/ganchos distales divergentes con escotadura central en V
+  const spread = halfW * 0.82;
+  [-1, 1].forEach((side) => {
+    const baseIn = { x: pEnd.x + norm.x * side * (halfW * 0.16), y: pEnd.y + norm.y * side * (halfW * 0.16) };
+    const baseOut = { x: pEnd.x + norm.x * side * halfW * 0.85, y: pEnd.y + norm.y * side * halfW * 0.85 };
+    const tip = {
+      x: pEnd.x + tan.x * prongLen + norm.x * side * spread,
+      y: pEnd.y + tan.y * prongLen + norm.y * side * spread
+    };
+    ctx.beginPath();
+    ctx.moveTo(baseOut.x, baseOut.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(baseIn.x, baseIn.y);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+  });
+}
+
 function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw, opts) {
+  const variant = item.reconVariant || 'straight';
   const isProfile = item.viewMode === 'profile';
+
+  if (!isProfile && variant === 'y_plate') {
+    drawReconYPlateFront(ctx, px, item, stroke, fill, lw, opts);
+    return;
+  }
+  if (!isProfile && variant === 'calcaneus') {
+    drawReconCalcaneusFront(ctx, px, item, stroke, fill, lw, opts);
+    return;
+  }
+
   const isLowProfile = item.lowProfile !== false;
   const pts = getReconCtrlPts(item);
   const p0 = { x: pts[0].x * px, y: pts[0].y * px };
   const p1 = { x: pts[1].x * px, y: pts[1].y * px };
   const p2 = { x: pts[2].x * px, y: pts[2].y * px };
 
-  const holes = Math.max(4, Number(item.holes || 8));
+  const holeLayout = getReconHoleLayoutLocalMm(item);
+  const holes = Math.max(3, holeLayout.length);
   const ws = Number(item.widthScale || 1);
-  const halfW = (isProfile ? 1.95 : 5.0) * ws * px;
-  const steps = Math.max(64, holes * 14);
+  const halfW = (isProfile ? 1.95 : (variant === 'symphysis' ? 5.6 : 5.0)) * ws * px;
+  const steps = Math.max(68, holes * 14);
+  const flipNGlobal = (variant === 'symphysis' || variant === 'calcaneus') ? -1 : 1;
 
-  const boneEdge = [];   // +nx (cara ósea en Perfil)
-  const outerEdge = [];  // -nx (cara externa en Perfil)
+  const boneEdge = [];
+  const outerEdge = [];
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const s = evalQuadBezier(p0, p1, p2, t);
+    const nSign = flipNGlobal === -1 && s.ny < 0 ? -1 : 1;
+    const nx = s.nx * nSign;
+    const ny = s.ny * nSign;
     const tipTaper = t < 0.045 ? t / 0.045 : t > 0.955 ? (1 - t) / 0.045 : 1;
 
     if (isProfile) {
-      // Perfil con extremos biselados de bajo perfil y muescas arqueadas de contacto limitado en cara ósea (+nx)
       const outerW = halfW * (0.48 + 0.52 * tipTaper);
       let boneW = halfW * (0.65 + 0.35 * tipTaper);
       if (isLowProfile && t > 0.06 && t < 0.94) {
-        // phase = 0 en los centros de orificio, +/-0.5 entre orificios -> muesca hacia adentro (-nx) entre orificios
         const u = t * holes;
-        const distFromHole = Math.abs(u - Math.floor(u) - 0.5); // 0 en orificio, 0.5 en el puente
-        const notchFactor = Math.max(0, (distFromHole - 0.18) / 0.32); // 0 junto al orificio, 1 en medio
+        const distFromHole = Math.abs(u - Math.floor(u) - 0.5);
+        const notchFactor = Math.max(0, (distFromHole - 0.18) / 0.32);
         const smoothNotch = notchFactor * notchFactor * (3 - 2 * notchFactor);
         boneW -= halfW * 0.82 * smoothNotch;
       }
-      boneEdge.push({ x: s.x + s.nx * boneW, y: s.y + s.ny * boneW });
-      outerEdge.push({ x: s.x - s.nx * outerW, y: s.y - s.ny * outerW });
+      boneEdge.push({ x: s.x + nx * boneW, y: s.y + ny * boneW });
+      outerEdge.push({ x: s.x - nx * outerW, y: s.y - ny * outerW });
     } else {
-      // Frente: muescas características de placa de reconstrucción en cintura entre cada orificio
-      const wave = isLowProfile
-        ? 0.72 + 0.28 * Math.cos(t * holes * Math.PI * 2 - Math.PI)
-        : 0.86 + 0.14 * Math.cos(t * holes * Math.PI * 2 - Math.PI);
+      const wave =
+        variant === 'symphysis'
+          ? (0.86 + 0.14 * Math.cos(t * holes * Math.PI * 2 - Math.PI))
+          : isLowProfile
+          ? 0.72 + 0.28 * Math.cos(t * holes * Math.PI * 2 - Math.PI)
+          : 0.86 + 0.14 * Math.cos(t * holes * Math.PI * 2 - Math.PI);
       const w = halfW * wave * (0.6 + 0.4 * tipTaper);
-      boneEdge.push({ x: s.x + s.nx * w, y: s.y + s.ny * w });
-      outerEdge.push({ x: s.x - s.nx * w, y: s.y - s.ny * w });
+      boneEdge.push({ x: s.x + nx * w, y: s.y + ny * w });
+      outerEdge.push({ x: s.x - nx * w, y: s.y - ny * w });
     }
   }
 
@@ -1502,17 +2066,51 @@ function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw, opts) {
   ctx.closePath();
   fillAndStrokeWithHalo(ctx, stroke, fill, lw);
 
+  // Ganchos distales de contención en Spring Plate
+  if (variant === 'spring_plate') {
+    const sEnd = evalQuadBezier(p0, p1, p2, 1);
+    drawSpringPlateProngs(
+      ctx,
+      { x: sEnd.x, y: sEnd.y },
+      { x: sEnd.tx, y: sEnd.ty },
+      { x: sEnd.nx, y: sEnd.ny },
+      halfW,
+      px,
+      isProfile,
+      stroke,
+      fill,
+      lw
+    );
+  }
+
+  // Marca de centro sobre la sínfisis púbica
+  if (variant === 'symphysis' && !isProfile) {
+    const sMid = evalQuadBezier(p0, p1, p2, 0.5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(sMid.x - sMid.nx * halfW * 0.55, sMid.y - sMid.ny * halfW * 0.55);
+    ctx.lineTo(sMid.x + sMid.nx * halfW * 0.55, sMid.y + sMid.ny * halfW * 0.55);
+    ctx.strokeStyle = hexToRgba('#ffffff', 0.72);
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([2, 2]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   const screws = getResolvedScrews(item);
   const showAxial = item.showScrews !== false;
 
-  for (let i = 0; i < holes; i++) {
-    const t = (i + 0.5) / holes;
-    const s = evalQuadBezier(p0, p1, p2, t);
-    const sc = screws.find((x) => x.id === `rec_${i}`);
-
-    if (isProfile) {
+  if (isProfile) {
+    for (let i = 0; i < holes; i++) {
+      const t =
+        variant === 'symphysis'
+          ? (holes === 4 ? [0.13, 0.34, 0.66, 0.87][i] : [0.09, 0.24, 0.39, 0.61, 0.76, 0.91][i])
+          : variant === 'spring_plate'
+          ? 0.14 + (i / Math.max(1, holes - 1)) * 0.62
+          : (i + 0.5) / holes;
+      const s = evalQuadBezier(p0, p1, p2, t);
+      const sc = screws.find((x) => x.id === `rec_${i}`);
       if (sc && !sc.active) {
-        // Orificio libre claramente abierto en el canto
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(Math.atan2(s.ty, s.tx));
@@ -1527,10 +2125,13 @@ function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw, opts) {
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
-    } else {
-      const tanAngle = Math.atan2(s.ty, s.tx);
-      drawCombiHolePx(ctx, s.x, s.y, 2.5 * px, 1.75 * px, tanAngle, stroke, sc, showAxial);
     }
+  } else {
+    holeLayout.forEach((h, i) => {
+      const sc = screws.find((x) => x.id === `rec_${i}`);
+      const tanAngle = Math.atan2(h.ty, h.tx);
+      drawCombiHolePx(ctx, h.x * px, h.y * px, 2.5 * px, 1.75 * px, tanAngle, stroke, sc, showAxial);
+    });
   }
 
   renderAdvancedScrews(ctx, px, item, lw, opts);
@@ -1554,6 +2155,12 @@ export function describeAdvancedTraumaImplant(item) {
   const screws = Array.isArray(item.screws) ? item.screws : [];
   const active = screws.filter((s) => s.active);
   const scTag = screws.length ? ` · ${active.length}/${screws.length} torn.` : '';
+
+  if (item.type === 'plate_recon_malleable') {
+    const vSpec = getReconVariantSpec(item.reconVariant || 'straight');
+    return `Placa Recon. ${vSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || vSpec.defaultHoles} orif.${scTag}`;
+  }
+
   return `${spec.name}${lpTag} (${side}, ${view}) · ${item.holes || 8} orif.${scTag}`;
 }
 
