@@ -19,6 +19,7 @@ import { ExportManager } from './core/exportManager.js';
 import { DualViewManager } from './core/dualViewManager.js';
 import { HistoryManager } from './core/historyManager.js';
 import { StudySessionManager } from './core/studySession.js';
+import { WorkspaceStabilityManager } from './core/workspaceStability.js';
 import {
   getModuleForRegion,
   UNIVERSAL_TOOLS,
@@ -179,6 +180,7 @@ const calibration = new CalibrationManager();
 const pointEditor = new PointEditor();
 const dockMenu = new DockMenuManager();
 let arthroplastyPanel = null;
+let stability = null;
 
 const settingsManager = new SettingsManager({
   onChange: (s) => {
@@ -196,7 +198,10 @@ const settingsManager = new SettingsManager({
 });
 
 const patientManager = new PatientManager({
-  onPatientChange: (pat) => updatePatientUI(pat),
+  onPatientChange: (pat) => {
+    updatePatientUI(pat);
+    stability?.scheduleAutosave();
+  },
   onOpenReport: () => openClinicalReportModal(),
   onStatus: (msg) => setPrompt(msg)
 });
@@ -376,6 +381,7 @@ function insertTraumaImplant(type) {
   pointEditor.clear();
   contextMenu.close();
   dockMenu.close();
+  stability?.ensureOverlaysVisible();
   implantManager.addImplant(type, engine, calibration);
   historyManager.commit();
 }
@@ -400,6 +406,7 @@ arthroplastyPanel = mountArthroplastyPanel(dom.surgicalToolsList, {
     contextMenu.close();
     dockMenu.close();
 
+    stability?.ensureOverlaysVisible();
     const added = arthroplastyManager.addProsthesis(type, engine, calibration, {
       defaultOpacity: settingsManager.get().implantOpacity
     });
@@ -475,6 +482,31 @@ const studySession = new StudySessionManager({
   onOpenRegion: openRegionWorkspace,
   onApplyUnitChange: applyUnitChange,
   onPrompt: setPrompt
+});
+
+stability = new WorkspaceStabilityManager({
+  dom,
+  state,
+  engine,
+  calibration,
+  historyManager,
+  studySession,
+  fragmentManager,
+  implantManager,
+  arthroplastyManager,
+  patientManager,
+  dualView,
+  pointEditor,
+  contextMenu,
+  onAfterRestore: () => {
+    updateCalibrationBadge();
+    renderResultsPanel();
+    updateSurgeryStatusBadge();
+    updateCanvasCursor();
+    engine.render();
+  },
+  onPrompt: (msg, opts) => setPrompt(msg, opts),
+  onUpdateGuideStep: (tool, idx) => updateGuideActiveStep(tool, idx)
 });
 
 /* ============================================================
@@ -607,6 +639,7 @@ function applyUnitChange(nextUnit) {
 
 function captureCleanActiveSnapshot() {
   if (!engine.hasImage()) return;
+  stability?.ensureOverlaysVisible();
   const d1 = implantManager.deselect();
   const d2 = arthroplastyManager.deselect();
   const d3 = fragmentManager.deselect();
@@ -859,6 +892,7 @@ function selectTool(tool) {
   arthroplastyManager.deselect();
   pointEditor.clear();
 
+  stability?.ensureOverlaysVisible();
   state.activeTool = tool;
   state.draftPoints = [];
   state.hoverPoint = null;
@@ -896,6 +930,7 @@ function startFragmentCuttingWorkflow() {
   pointEditor.clear();
   dockMenu.close();
 
+  stability?.ensureOverlaysVisible();
   dom.cutFragmentBtn?.classList.add('active');
   if (settingsManager.get().autoShowGuide) showGuide(FRAGMENT_CUT_TOOL);
   fragmentManager.startCutting();
@@ -924,6 +959,7 @@ function triggerReduceToImplant(targetImp = null) {
     });
     return;
   }
+  stability?.ensureOverlaysVisible();
   const res = reduceFragmentToImplant(frag, imp, engine, calibration, fragmentManager);
   if (res.message) setPrompt(res.message);
   engine.render();
@@ -1004,6 +1040,7 @@ function runOsteotomySimulation(targetMeasurement = null) {
   clinicalGuideModal.close();
   dockMenu.close();
 
+  stability?.ensureOverlaysVisible();
   const res = simulateOsteotomyFromCora(coraM, engine, fragmentManager);
   if (!res.ok) setPrompt(res.message);
   else historyManager.commit();
@@ -1028,6 +1065,10 @@ function updateCanvasCursor() {
   if (engine.spacePressed) return;
   if (state.pacsWindowLevelMode) {
     dom.canvas.style.cursor = state.pacsDrag ? 'grabbing' : 'all-scroll';
+    return;
+  }
+  if (stability?.areOverlaysHidden()) {
+    dom.canvas.style.cursor = engine.hasImage() ? 'grab' : 'default';
     return;
   }
   const c =
@@ -1057,6 +1098,10 @@ function handleCanvasPointerDown(screenPt, imgPt, originalEvent) {
       startContrast: state.imageFilters.contrast
     };
     updateCanvasCursor();
+    return;
+  }
+  if (stability?.areOverlaysHidden()) {
+    engine.startPan(screenPt);
     return;
   }
   if (fragmentManager.isCutting) {
@@ -1210,6 +1255,7 @@ function handleCanvasPointerMove(screenPt, imgPt, originalEvent) {
     return;
   }
 
+  if (stability?.areOverlaysHidden()) return;
   if (pointEditor.isDragging()) {
     const res = pointEditor.updateDrag(screenPt, imgPt, state.measurements, calibration, engine);
     if (res.updated) {
@@ -1306,7 +1352,7 @@ function handleCanvasPointerUp() {
 }
 
 function handleCanvasContextMenu(screenPt, clientX, clientY) {
-  if (calibration.isActive || state.activeTool || fragmentManager.isCutting || state.pacsWindowLevelMode) return;
+  if (stability?.areOverlaysHidden() || calibration.isActive || state.activeTool || fragmentManager.isCutting || state.pacsWindowLevelMode) return;
   const targetMeasurement = pointEditor.findMeasurementAt(screenPt, state.measurements, engine);
   if (targetMeasurement) {
     dockMenu.close();
@@ -1317,6 +1363,7 @@ function handleCanvasContextMenu(screenPt, clientX, clientY) {
 }
 
 function renderAllOverlays(ctx, eng) {
+  if (stability?.areOverlaysHidden()) return;
   fragmentManager.draw(ctx, eng, calibration);
   calibration.draw(ctx, eng);
   state.measurements.forEach((m) => m.tool.draw?.(ctx, eng, m));
@@ -1592,6 +1639,7 @@ function bindUIEvents() {
     pointEditor.clear();
     dockMenu.close();
 
+    stability?.ensureOverlaysVisible();
     calibration.start();
     dom.startCalibBtn.classList.add('active');
     updateCanvasCursor();
