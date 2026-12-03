@@ -1,8 +1,12 @@
 /**
- * TraumaPlan — Módulo Anatómico: Tobillo y Pie
- * Incluye: LDTA, ADTA, Ángulo Talocrural (TCA), Espacio Claro Medial (MCS),
- * Ángulo de Böhler, Ángulo de Gissane, Hallux Valgus (HVA) e Intermetatarsiano (IMA).
- * Cálculos invariantes a lateralidad (izq/der), cuadros abreviados y referencias bibliográficas.
+ * TraumaPlan — Módulo Anatómico: Tobillo y Pie (ankle.js)
+ * Incluye 16 mediciones clínicas estandarizadas con referencias bibliográficas:
+ *  - Tibia Distal y Mortaja: LDTA, ADTA, Ángulo Talocrural (TCA), Espacio Claro Medial (MCS),
+ *    Talar Tilt, Espacio Claro Tibiofibular (TFCS), Solapamiento Tibiofibular (TFO)
+ *  - Calcáneo y Retropié: Böhler, Gissane, Inclinación Calcánea (Calcaneal Pitch), Kite AP
+ *  - Mediopié y Arco Longitudinal: Ángulo de Meary (Astrágalo–1er MTC), Espacio de Lisfranc (C1–M2)
+ *  - Antepié / Hallux Valgus: HVA, IMA (1–2), DMAA / PASA
+ * Cálculos invariantes a lateralidad (izq/der).
  */
 
 import {
@@ -24,6 +28,14 @@ function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
+function drawPerpendicularAt(ctx, engine, origin, lineP1, lineP2, halfLen = 36, color = '#94a3b8', width = 1.3) {
+  const dir = normalize(lineP2.x - lineP1.x, lineP2.y - lineP1.y);
+  const perp = { x: -dir.y, y: dir.x };
+  const a = { x: origin.x - perp.x * halfLen, y: origin.y - perp.y * halfLen };
+  const b = { x: origin.x + perp.x * halfLen, y: origin.y + perp.y * halfLen };
+  drawSegment(ctx, engine, a, b, { color, width, dashed: true });
+}
+
 export const ankleModule = {
   id: 'ankle',
   name: 'Tobillo y Pie',
@@ -43,8 +55,8 @@ export const ankleModule = {
       promptSteps: [
         'Paso 1/4: Marque el centro proximal de la diáfisis tibial (T1).',
         'Paso 2/4: Marque el centro distal de la tibia hacia el tobillo (T2).',
-        'Paso 3/4: Marque la esquina LATERAL del plafón tibial.',
-        'Paso 4/4: Marque la esquina MEDIAL del plafón tibial.'
+        'Paso 3/4: Marque la esquina LATERAL del plafón tibial (Lat.).',
+        'Paso 4/4: Marque la esquina MEDIAL del plafón tibial (Med.).'
       ],
       guideSvg: `
         <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -120,8 +132,8 @@ export const ankleModule = {
       promptSteps: [
         'Paso 1/4: Marque el centro proximal de la diáfisis tibial en perfil (T1).',
         'Paso 2/4: Marque el centro distal de la diáfisis tibial hacia el tobillo (T2).',
-        'Paso 3/4: Marque el borde ANTERIOR del plafón tibial.',
-        'Paso 4/4: Marque el borde POSTERIOR del plafón tibial.'
+        'Paso 3/4: Marque el borde ANTERIOR del plafón tibial (Ant.).',
+        'Paso 4/4: Marque el borde POSTERIOR del plafón tibial (Post.).'
       ],
       guideSvg: `
         <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -211,7 +223,7 @@ export const ankleModule = {
           <circle cx="118" cy="70" r="3" fill="#f59e0b"/><text x="124" y="75" fill="#f59e0b" font-size="8.5">ML</text>
         </svg>
       `,
-      guideText: 'Ángulo entre la perpendicular al plafón tibial y la línea intermaleolar. Normal: 79°–87° (ideal 83°). >87° sugiere acortamiento del peroné (comparar con tobillo sano, diferencia normal ≤2°).',
+      guideText: 'Ángulo entre la perpendicular al plafón tibial y la línea intermaleolar. Normal: 79°–87° (ideal 83° ± 4°). >87° sugiere acortamiento del peroné (comparar con tobillo contralateral; diferencia habitual ≤2°).',
       reference: 'Sarkisian JS, Cody GW. J Trauma. 1976;16(4):323–326; Rolfe B et al. Foot Ankle. 1989.',
       calculate(points) {
         const [p1, p2, mm, ml] = points;
@@ -220,7 +232,6 @@ export const ankleModule = {
         const midMal = midpoint(mm, ml);
         const distalApprox = normalize(midMal.x - midPlaf.x, midMal.y - midPlaf.y);
 
-        // Perpendicular al plafón apuntando hacia distal (hacia los maléolos)
         let downPerp = { x: -plafDir.y, y: plafDir.x };
         if (downPerp.x * distalApprox.x + downPerp.y * distalApprox.y < 0) {
           downPerp = { x: -downPerp.x, y: -downPerp.y };
@@ -293,7 +304,7 @@ export const ankleModule = {
       pointLabels: ['MM', 'Astr.'],
       promptSteps: [
         'Paso 1/2: Marque la cortical lateral del maléolo medial (MM).',
-        'Paso 2/2: Marque el borde medial de la cúpula astragalina a nivel de la esquina superomedial (Astr.).'
+        'Paso 2/2: Marque el borde medial de la cúpula astragalina a nivel superomedial (Astr.).'
       ],
       guideSvg: `
         <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -304,7 +315,7 @@ export const ankleModule = {
           <circle cx="82" cy="44" r="3" fill="#ef4444"/><text x="88" y="47" fill="#ef4444" font-size="8.5">Astr.</text>
         </svg>
       `,
-      guideText: 'Normal: ≤ 4.0 mm (y similar al espacio claro superior). Un MCS > 4 mm (o > 5 mm en estrés) indica lesión del ligamento deltoideo profundo e inestabilidad de mortaja.',
+      guideText: 'Normal: ≤ 4.0 mm (y similar al espacio claro superior). Un MCS >4 mm (o >5 mm en estrés gravitacional/rotación externa) sugiere lesión del ligamento deltoideo profundo e inestabilidad de mortaja.',
       reference: 'Park SS et al. JBJS Am. 2006;88(1):11–18; Egol KA et al. JBJS Am. 2004;86(11):2393–2398.',
       calculate(points, calibration) {
         const [p1, p2] = points;
@@ -346,7 +357,213 @@ export const ankleModule = {
     },
 
     /* ============================================================
-       5. ÁNGULO DE BÖHLER — CALCÁNEO (LATERAL)
+       5. TFCS — ESPACIO CLARO TIBIOFIBULAR (SINDESMOSIS, AP/MORTAJA)
+       ============================================================ */
+    {
+      id: 'ankle_tfcs',
+      name: 'TFCS (Sindesmosis Espacio Claro)',
+      shortName: 'TFCS',
+      fullName: 'Espacio claro tibiofibular a 1 cm proximal al plafón — sindesmosis (AP / Mortaja, mm)',
+      icon: '🚨',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Incis.', 'Per.'],
+      promptSteps: [
+        'Paso 1/2: A 1 cm proximal al plafón, marque el borde lateral del tubérculo POSTERIOR tibial / incisura (Incis.).',
+        'Paso 2/2: Marque la cortical MEDIAL del peroné al mismo nivel (Per.).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M52 10 L52 68 L108 68 L108 10" stroke="#64748b" stroke-width="1.8" fill="rgba(148,163,184,0.06)"/>
+          <path d="M122 10 L122 80 L136 80 L136 10" stroke="#64748b" stroke-width="1.8" fill="rgba(148,163,184,0.06)"/>
+          <line x1="100" y1="54" x2="122" y2="54" stroke="#ef4444" stroke-width="2.8"/>
+          <circle cx="100" cy="54" r="3" fill="#38bdf8"/><text x="64" y="57" fill="#38bdf8" font-size="8.5">Incis.</text>
+          <circle cx="122" cy="54" r="3" fill="#ef4444"/><text x="140" y="57" fill="#ef4444" font-size="8.5">Per.</text>
+          <text x="54" y="82" fill="#94a3b8" font-size="8">Medir a 1 cm sobre plafón</text>
+        </svg>
+      `,
+      guideText: 'Parámetro más confiable para evaluar la sindesmosis (se mide 1 cm proximal al plafón tanto en AP como en mortaja). Normal: <6.0 mm. Un valor ≥6.0 mm sugiere diástasis sindesmal.',
+      reference: 'Harper MC, Keller TS. Foot Ankle. 1989; Beumer A et al. Acta Orthop Scand. 2004.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        let status = 'normal';
+        let deficitText = 'Espacio claro tibiofibular normal (<6.0 mm): sindesmosis congruente.';
+        if (mm >= 6.0) {
+          status = 'severe';
+          deficitText = 'TFCS ≥6.0 mm: alta sospecha de diástasis / lesión de la sindesmosis tibiofibular distal.';
+        } else if (mm >= 5.0) {
+          status = 'mild';
+          deficitText = 'TFCS limítrofe (5.0–5.9 mm): comparar con tobillo contralateral o valorar estrés intraoperatorio.';
+        }
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: '< 6.0 mm (AP y Mortaja)',
+          deficitText,
+          status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Incis.');
+        drawPoint(ctx, engine, p2, color, 'Per.');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'TFCS'
+        });
+      }
+    },
+
+    /* ============================================================
+       6. TFO — SOLAPAMIENTO TIBIOFIBULAR (SINDESMOSIS, AP/MORTAJA)
+       ============================================================ */
+    {
+      id: 'ankle_tfo',
+      name: 'TFO (Solapamiento Tibiofibular)',
+      shortName: 'TFO',
+      fullName: 'Solapamiento tibiofibular a 1 cm proximal al plafón — sindesmosis (mm)',
+      icon: '↔️',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Per.M', 'Tub.A'],
+      promptSteps: [
+        'Paso 1/2: A 1 cm sobre el plafón, marque la cortical MEDIAL del peroné (Per.M).',
+        'Paso 2/2: Marque el borde más LATERAL del tubérculo tibial anterior / Chaput (Tub.A).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M52 10 L52 68 L118 68 L118 10" stroke="#64748b" stroke-width="1.8" fill="rgba(148,163,184,0.06)"/>
+          <path d="M104 10 L104 80 L124 80 L124 10" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="3 2" fill="rgba(56,189,248,0.06)"/>
+          <line x1="104" y1="54" x2="118" y2="54" stroke="#10b981" stroke-width="2.8"/>
+          <circle cx="104" cy="54" r="3" fill="#38bdf8"/><text x="68" y="57" fill="#38bdf8" font-size="8.5">Per.M</text>
+          <circle cx="118" cy="54" r="3" fill="#10b981"/><text x="128" y="57" fill="#10b981" font-size="8.5">Tub.A</text>
+        </svg>
+      `,
+      guideText: 'Solapamiento entre peroné medial y tubérculo anterior tibial (1 cm sobre el plafón). En AP estricta: normal ≥6.0 mm (habitual >42% del ancho peroneo). En Mortaja (15°–20° rot. int.): normal ≥1.0 mm.',
+      reference: 'Harper MC, Keller TS. Foot Ankle. 1989; Pneumaticos SG et al. Foot Ankle Int. 2002.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        let status = 'normal';
+        let deficitText = 'Solapamiento conservado para proyección AP (≥6.0 mm) y Mortaja (≥1.0 mm).';
+        if (mm < 1.0) {
+          status = 'severe';
+          deficitText = 'Ausencia de solapamiento (<1.0 mm): signo de diástasis sindesmal tanto en AP como en Mortaja.';
+        } else if (mm < 6.0) {
+          status = 'mild';
+          deficitText = 'Solapamiento entre 1.0–5.9 mm: normal si es proyección de Mortaja; reducido si es AP estricta (correlacionar con TFCS).';
+        }
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: 'AP ≥ 6.0 mm · Mortaja ≥ 1.0 mm',
+          deficitText,
+          status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Per.M');
+        drawPoint(ctx, engine, p2, color, 'Tub.A');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'TFO'
+        });
+      }
+    },
+
+    /* ============================================================
+       7. TALAR TILT — INCLINACIÓN ASTRAGALINA (AP / MORTAJA / ESTRÉS)
+       ============================================================ */
+    {
+      id: 'ankle_talar_tilt',
+      name: 'Talar Tilt (Inclinación Astrágalo)',
+      shortName: 'Talar Tilt',
+      fullName: 'Ángulo de inclinación astragalina entre plafón tibial y cúpula del astrágalo (AP)',
+      icon: '═',
+      pointsRequired: 4,
+      requiresCalibration: false,
+      pointLabels: ['P1', 'P2', 'A1', 'A2'],
+      promptSteps: [
+        'Paso 1/4: Marque el borde medial del plafón tibial (P1).',
+        'Paso 2/4: Marque el borde lateral del plafón tibial (P2).',
+        'Paso 3/4: Marque el borde medial de la cúpula del astrágalo (A1).',
+        'Paso 4/4: Marque el borde lateral de la cúpula del astrágalo (A2).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="48" y1="34" x2="132" y2="34" stroke="#38bdf8" stroke-width="2.2"/>
+          <line x1="48" y1="54" x2="132" y2="44" stroke="#f59e0b" stroke-width="2.2"/>
+          <circle cx="56" cy="34" r="3" fill="#38bdf8"/><text x="34" y="32" fill="#38bdf8" font-size="8.5">P1</text>
+          <circle cx="124" cy="34" r="3" fill="#38bdf8"/><text x="130" y="32" fill="#38bdf8" font-size="8.5">P2</text>
+          <circle cx="56" cy="53" r="3" fill="#f59e0b"/><text x="34" y="61" fill="#f59e0b" font-size="8.5">A1</text>
+          <circle cx="124" cy="45" r="3" fill="#f59e0b"/><text x="130" y="55" fill="#f59e0b" font-size="8.5">A2</text>
+        </svg>
+      `,
+      guideText: 'Normal en AP/Mortaja neutra en carga: ≤2.0° (paralelismo articular). >2° indica incongruencia tibiotalar; en radiografía de estrés en varo >9°–10° (o >5° respecto al tobillo sano) sugiere inestabilidad lateral crónica (LPAA + LPC).',
+      reference: 'Karlsson J et al. JBJS Am. 1988; Coughlin MJ, Saltzman CL. Mann’s Surgery of the Foot and Ankle.',
+      calculate(points) {
+        const [p1, p2, a1, a2] = points;
+        const { acute } = angleBetweenLines(p1, p2, a1, a2);
+
+        const evalRes = evaluateClinicalRange(acute, {
+          min: 0,
+          max: 2,
+          ideal: 0,
+          unit: '°',
+          mildMargin: 3,
+          normalLabel: '≤ 2.0° en neutra (estrés: <9°–10°)',
+          lowText: 'Mortaja congruente',
+          highText: acute >= 5
+            ? 'Inclinación astragalina marcada (≥5°: incongruencia / inestabilidad ligamentaria)'
+            : 'Inclinación astragalina leve (2.1°–4.9°: valorar desgaste asimétrico o laxitud)'
+        });
+
+        return {
+          value: acute,
+          displayValue: `${acute.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2, a1, a2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawExtendedAxis(ctx, engine, p1, p2, 26, { color: '#38bdf8', width: lw, dashed: false });
+        drawExtendedAxis(ctx, engine, a1, a2, 26, { color, width: lw, dashed: true });
+
+        drawPoint(ctx, engine, p1, '#38bdf8', 'P1');
+        drawPoint(ctx, engine, p2, '#38bdf8', 'P2');
+        drawPoint(ctx, engine, a1, color, 'A1');
+        drawPoint(ctx, engine, a2, color, 'A2');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(midpoint(p1, p2), midpoint(a1, a2)), {
+          color,
+          title: 'Talar Tilt'
+        });
+      }
+    },
+
+    /* ============================================================
+       8. ÁNGULO DE BÖHLER — CALCÁNEO (LATERAL)
        ============================================================ */
     {
       id: 'ankle_bohler',
@@ -373,14 +590,13 @@ export const ankleModule = {
           <circle cx="146" cy="46" r="3" fill="#f59e0b"/><text x="148" y="41" fill="#f59e0b" font-size="8.5">Tub.</text>
         </svg>
       `,
-      guideText: 'Normal: 20° a 40° (ideal 30°). Un ángulo <20° (o negativo) indica colapso/hundimiento de la faceta posterior del calcáneo y peor pronóstico si no se restaura.',
+      guideText: 'Normal: 20° a 40° (ideal 30°). Un ángulo <20° (o negativo) indica colapso/hundimiento de la faceta posterior del calcáneo y se asocia a peor pronóstico funcional si no se restaura.',
       reference: 'Böhler L. JBJS Am. 1931;13(1):75–89; Loucks C, Buckley R. J Orthop Trauma. 1999;13(8):554–558.',
       calculate(points) {
         const [ant, fac, tub] = points;
         const internal = angle3Points(ant, fac, tub);
         const mag = 180 - internal;
 
-        // Determinar signo respecto a la línea base Ant–Tub (y crece hacia abajo en la imagen)
         const proj = projectPointOnLine(fac, ant, tub);
         const sign = fac.y <= proj.y ? 1 : -1;
         const value = sign * mag;
@@ -412,7 +628,6 @@ export const ankleModule = {
         const color = m.color || getStatusColor(m.result.status);
         const lw = m.lineWidth || 2.2;
 
-        // Extender Ant -> Fac más allá de Fac para visualizar el ángulo suplementario de Böhler
         const dir = normalize(fac.x - ant.x, fac.y - ant.y);
         const extLen = Math.max(45, Math.hypot(tub.x - fac.x, tub.y - fac.y) * 0.75);
         const extEnd = { x: fac.x + dir.x * extLen, y: fac.y + dir.y * extLen };
@@ -433,7 +648,7 @@ export const ankleModule = {
     },
 
     /* ============================================================
-       6. ÁNGULO CRUCIAL DE GISSANE — CALCÁNEO (LATERAL)
+       9. ÁNGULO CRUCIAL DE GISSANE — CALCÁNEO (LATERAL)
        ============================================================ */
     {
       id: 'ankle_gissane',
@@ -504,7 +719,314 @@ export const ankleModule = {
     },
 
     /* ============================================================
-       7. HVA — ÁNGULO DE HALLUX VALGUS (AP PIE EN CARGA)
+       10. ÁNGULO DE MEARY — ASTRÁGALO–1ER MTC (LATERAL EN CARGA)
+       ============================================================ */
+    {
+      id: 'ankle_meary',
+      name: 'Meary (Arco Longitudinal Lat)',
+      shortName: 'Meary',
+      fullName: 'Ángulo astrágalo–1er metatarsiano de Meary en perfil en carga (Pie Plano / Cavo)',
+      icon: '🦶',
+      pointsRequired: 4,
+      requiresCalibration: false,
+      pointLabels: ['A1', 'A2', 'M1', 'M2'],
+      promptSteps: [
+        'Paso 1/4: Marque el centro POSTERIOR del cuerpo/cuello del astrágalo (A1).',
+        'Paso 2/4: Marque el centro ANTERIOR de la cabeza del astrágalo (A2 — hacia distal).',
+        'Paso 3/4: Marque el centro de la BASE del 1er metatarsiano (M1).',
+        'Paso 4/4: Marque el centro de la CABEZA del 1er metatarsiano (M2 — hacia distal).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="30" y1="32" x2="96" y2="54" stroke="#38bdf8" stroke-width="2.2"/>
+          <line x1="88" y1="52" x2="156" y2="52" stroke="#f59e0b" stroke-width="2.2"/>
+          <circle cx="38" cy="35" r="3" fill="#38bdf8"/><text x="24" y="27" fill="#38bdf8" font-size="8">A1</text>
+          <circle cx="82" cy="49" r="3" fill="#38bdf8"/><text x="76" y="40" fill="#38bdf8" font-size="8">A2</text>
+          <circle cx="98" cy="52" r="3" fill="#f59e0b"/><text x="96" y="66" fill="#f59e0b" font-size="8">M1</text>
+          <circle cx="148" cy="52" r="3" fill="#f59e0b"/><text x="142" y="66" fill="#f59e0b" font-size="8">M2</text>
+        </svg>
+      `,
+      guideText: 'Normal en perfil en carga: 0° ± 4° (−4° a +4°, colineal). Negativo (−, ápex plantar) = pie plano (leve 4°–15°, moderado 15°–30°, severo >30°). Positivo (+, ápex dorsal) = pie cavo.',
+      reference: 'Meary R. Rev Chir Orthop Reparatrice Appar Mot. 1967; Younger AS et al. Foot Ankle Int. 2005.',
+      calculate(points) {
+        const [a1, a2, m1, m2] = points;
+        const vTalus = normalize(a2.x - a1.x, a2.y - a1.y);
+        const vMt = normalize(m2.x - m1.x, m2.y - m1.y);
+
+        // Normal plantar (apuntando hacia abajo, +y en radiografía lateral estándar)
+        let downPerp = { x: -vTalus.y, y: vTalus.x };
+        if (downPerp.y < 0) downPerp = { x: -downPerp.x, y: -downPerp.y };
+
+        const dot = clamp(vTalus.x * vMt.x + vTalus.y * vMt.y, -1, 1);
+        const mag = Math.acos(dot) * DEG;
+        // vMt hacia dorsal (-downPerp) = ápex plantar (pie plano, negativo); hacia plantar (+downPerp) = ápex dorsal (pie cavo, positivo)
+        const dirSign = vMt.x * downPerp.x + vMt.y * downPerp.y >= 0 ? 1 : -1;
+        const signed = dirSign * mag;
+
+        let status = 'normal';
+        let labelTag = 'Colineal';
+        let deficitText = 'Arco longitudinal medial colineal (−4° a +4°).';
+
+        if (signed < -4) {
+          labelTag = 'Plano';
+          const absVal = Math.abs(signed);
+          if (absVal > 30) {
+            status = 'severe';
+            deficitText = 'Pie plano severo (>30°, ápex plantar) — colapso severo del arco longitudinal medial.';
+          } else if (absVal > 15) {
+            status = 'severe';
+            deficitText = 'Pie plano moderado (15°–30°, ápex plantar).';
+          } else {
+            status = 'mild';
+            deficitText = 'Pie plano leve (4°–15°, ápex plantar).';
+          }
+        } else if (signed > 4) {
+          labelTag = 'Cavo';
+          status = signed > 15 ? 'severe' : 'mild';
+          deficitText = signed > 15
+            ? 'Pie cavo marcado (>+15°, ápex dorsal) — valorar flexión plantar del 1er radio.'
+            : 'Pie cavo leve (+4° a +15°, ápex dorsal).';
+        }
+
+        const signStr = signed > 0.05 ? '+' : '';
+        return {
+          value: signed,
+          displayValue: `${signStr}${signed.toFixed(1)}° (${labelTag})`,
+          normalText: '−4° a +4° (0° colineal)',
+          deficitText,
+          status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [a1, a2, m1, m2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawExtendedAxis(ctx, engine, a1, a2, 34, { color: '#38bdf8', width: lw, dashed: false });
+        drawExtendedAxis(ctx, engine, m1, m2, 34, { color, width: lw, dashed: true });
+
+        drawPoint(ctx, engine, a1, '#38bdf8', 'A1');
+        drawPoint(ctx, engine, a2, '#38bdf8', 'A2');
+        drawPoint(ctx, engine, m1, color, 'M1');
+        drawPoint(ctx, engine, m2, color, 'M2');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(a2, m1), {
+          color,
+          title: 'Meary'
+        });
+      }
+    },
+
+    /* ============================================================
+       11. INCLINACIÓN CALCÁNEA — CALCANEAL PITCH (LATERAL EN CARGA)
+       ============================================================ */
+    {
+      id: 'ankle_calcaneal_pitch',
+      name: 'Calcaneal Pitch (Inclinación Lat)',
+      shortName: 'Calc. Pitch',
+      fullName: 'Ángulo de inclinación calcánea respecto al plano plantar de apoyo (Lateral en carga)',
+      icon: '📐',
+      pointsRequired: 3,
+      requiresCalibration: false,
+      pointLabels: ['Ant.', 'Tub.', '5MTC'],
+      promptSteps: [
+        'Paso 1/3: Marque el borde plantar ANTERIOR del calcáneo / articulación calcaneocuboidea (Ant.).',
+        'Paso 2/3: Marque el punto más inferior de la TUBEROSIDAD plantar del calcáneo (Tub. — vértice).',
+        'Paso 3/3: Marque el punto de apoyo plantar de la cabeza del 5º METATARSIANO / suelo (5MTC).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="36" y1="68" x2="154" y2="68" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <line x1="48" y1="68" x2="108" y2="44" stroke="#f59e0b" stroke-width="2.4"/>
+          <circle cx="108" cy="44" r="3.2" fill="#f59e0b"/><text x="108" y="36" fill="#f59e0b" font-size="8.5">Ant.</text>
+          <circle cx="48" cy="68" r="3.2" fill="#38bdf8"/><text x="34" y="81" fill="#38bdf8" font-size="8.5">Tub.</text>
+          <circle cx="146" cy="68" r="3.2" fill="#38bdf8"/><text x="134" y="81" fill="#38bdf8" font-size="8.5">5MTC</text>
+        </svg>
+      `,
+      guideText: 'Mide la inclinación del calcáneo respecto al plano de apoyo plantar. Normal: 20°–30° (rango funcional habitual 18°–30°). <18°–20° indica pie plano / aplanamiento del arco; >30° indica pie cavo.',
+      reference: 'Coughlin MJ, Saltzman CL, Anderson RB. Mann’s Surgery of the Foot and Ankle; Younger AS et al. Foot Ankle Int. 2005.',
+      calculate(points) {
+        const [ant, tub, mt5] = points;
+        const value = angle3Points(ant, tub, mt5);
+
+        const evalRes = evaluateClinicalRange(value, {
+          min: 20,
+          max: 30,
+          ideal: 24,
+          unit: '°',
+          mildMargin: 5,
+          normalLabel: '20° a 30° (ideal 22°–25°)',
+          lowText: 'Inclinación calcánea disminuida (<20° — pie plano / colapso del arco)',
+          highText: 'Inclinación calcánea aumentada (>30° — pie cavo)'
+        });
+
+        return {
+          value,
+          displayValue: `${value.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [ant, tub, mt5] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawSegment(ctx, engine, tub, mt5, { color: '#38bdf8', width: Math.max(1.5, lw * 0.8), dashed: true });
+        drawSegment(ctx, engine, tub, ant, { color, width: lw });
+
+        drawPoint(ctx, engine, ant, color, 'Ant.');
+        drawPoint(ctx, engine, tub, color, 'Tub.');
+        drawPoint(ctx, engine, mt5, '#38bdf8', '5MTC');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(tub, ant), {
+          color,
+          title: 'Calc. Pitch'
+        });
+      }
+    },
+
+    /* ============================================================
+       12. ÁNGULO DE KITE — ASTRÁGALO–CALCÁNEO AP (RETROPIÉ)
+       ============================================================ */
+    {
+      id: 'ankle_kite_ap',
+      name: 'Kite (Astrágalo–Calcáneo AP)',
+      shortName: 'Kite AP',
+      fullName: 'Ángulo astrágalo–calcáneo de Kite en proyección AP en carga (Retropié)',
+      icon: '📐',
+      pointsRequired: 4,
+      requiresCalibration: false,
+      pointLabels: ['A1', 'A2', 'C1', 'C2'],
+      promptSteps: [
+        'Paso 1/4: Marque el centro posterior del eje del ASTRÁGALO en AP (A1).',
+        'Paso 2/4: Marque el centro de la cabeza del ASTRÁGALO (A2).',
+        'Paso 3/4: Marque el extremo posterior del eje/borde lateral del CALCÁNEO (C1).',
+        'Paso 4/4: Marque el extremo anterior del eje/borde lateral del CALCÁNEO (C2).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="94" y1="78" x2="72" y2="18" stroke="#38bdf8" stroke-width="2.2"/>
+          <line x1="86" y1="78" x2="112" y2="20" stroke="#f59e0b" stroke-width="2.2"/>
+          <circle cx="90" cy="68" r="3" fill="#38bdf8"/><text x="64" y="72" fill="#38bdf8" font-size="8">A1</text>
+          <circle cx="76" cy="28" r="3" fill="#38bdf8"/><text x="50" y="30" fill="#38bdf8" font-size="8">A2</text>
+          <circle cx="91" cy="68" r="3" fill="#f59e0b"/><text x="102" y="72" fill="#f59e0b" font-size="8">C1</text>
+          <circle cx="108" cy="28" r="3" fill="#f59e0b"/><text x="116" y="30" fill="#f59e0b" font-size="8">C2</text>
+        </svg>
+      `,
+      guideText: 'Normal en AP en carga: 20°–40° en niños (~15°–35° en adultos). <15°–20° (ejes paralelos) indica retropié en varo / pie equinovaro; >40° indica retropié en valgo / pie plano valgo.',
+      reference: 'Simons GW. JBJS Br. 1977; Vanderwilde R et al. JBJS Am. 1988.',
+      calculate(points) {
+        const [a1, a2, c1, c2] = points;
+        const { acute } = angleBetweenLines(a1, a2, c1, c2);
+
+        const evalRes = evaluateClinicalRange(acute, {
+          min: 18,
+          max: 38,
+          ideal: 28,
+          unit: '°',
+          mildMargin: 7,
+          normalLabel: '18° a 38° (adulto ~15–35° · niño ~20–40°)',
+          lowText: 'Kite disminuido (<18°: paralelismo astrágalo-calcáneo — retropié varo / pie equinovaro)',
+          highText: 'Kite aumentado (>38°: divergencia — retropié valgo / pie plano valgo)'
+        });
+
+        return {
+          value: acute,
+          displayValue: `${acute.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [a1, a2, c1, c2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawExtendedAxis(ctx, engine, a1, a2, 26, { color: '#38bdf8', width: lw, dashed: false });
+        drawExtendedAxis(ctx, engine, c1, c2, 26, { color, width: lw, dashed: true });
+
+        drawPoint(ctx, engine, a1, '#38bdf8', 'A1');
+        drawPoint(ctx, engine, a2, '#38bdf8', 'A2');
+        drawPoint(ctx, engine, c1, color, 'C1');
+        drawPoint(ctx, engine, c2, color, 'C2');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(a2, c2), {
+          color,
+          title: 'Kite AP'
+        });
+      }
+    },
+
+    /* ============================================================
+       13. ESPACIO DE LISFRANC — C1–M2 (AP PIE, CALIBRADO mm)
+       ============================================================ */
+    {
+      id: 'ankle_lisfranc_gap',
+      name: 'Lisfranc C1–M2 (AP Pie, mm)',
+      shortName: 'Lisfranc',
+      fullName: 'Intervalo entre 1ª cuña (C1) y base del 2º metatarsiano (M2) — lesión de Lisfranc (mm)',
+      icon: '🚨',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['C1', 'M2'],
+      promptSteps: [
+        'Paso 1/2: Marque la cortical LATERAL de la 1ª cuña / cuneiforme medial (C1).',
+        'Paso 2/2: Marque la cortical MEDIAL enfrentada de la base del 2º metatarsiano (M2).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="46" y="34" width="32" height="44" rx="5" stroke="#64748b" stroke-width="1.8" fill="rgba(148,163,184,0.06)"/>
+          <rect x="96" y="14" width="26" height="54" rx="5" stroke="#64748b" stroke-width="1.8" fill="rgba(148,163,184,0.06)"/>
+          <line x1="78" y1="52" x2="96" y2="52" stroke="#ef4444" stroke-width="2.8"/>
+          <circle cx="78" cy="52" r="3.2" fill="#38bdf8"/><text x="52" y="28" fill="#38bdf8" font-size="8.5">C1</text>
+          <circle cx="96" cy="52" r="3.2" fill="#ef4444"/><text x="104" y="78" fill="#ef4444" font-size="8.5">M2</text>
+        </svg>
+      `,
+      guideText: 'Normal: ≤2.0 mm (habitual ~1.0–1.5 mm). Una separación >2.0 mm (y especialmente >2.7 mm o asimetría >1–2 mm vs. pie sano) sugiere lesión del ligamento de Lisfranc e inestabilidad tarsometatarsiana.',
+      reference: 'Myerson MS et al. Foot Ankle. 1986; Nunley JA, Vertullo CJ. Am J Sports Med. 2002.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        let status = 'normal';
+        let deficitText = 'Intervalo C1–M2 normal (≤2.0 mm). Verificar además continuidad del borde medial de M2 con C2.';
+        if (mm > 2.7) {
+          status = 'severe';
+          deficitText = 'Diástasis C1–M2 (>2.7 mm): altamente sugestiva de lesión de Lisfranc / inestabilidad del mediopié — valorar TC y reducción anatómica.';
+        } else if (mm > 2.0) {
+          status = 'mild';
+          deficitText = 'Espacio C1–M2 limítrofe (2.1–2.7 mm): realizar AP bilateral en carga o TC para descartar lesión sutil de Lisfranc.';
+        }
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: '≤ 2.0 mm (diástasis si >2.7 mm)',
+          deficitText,
+          status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'C1');
+        drawPoint(ctx, engine, p2, color, 'M2');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'Lisfranc'
+        });
+      }
+    },
+
+    /* ============================================================
+       14. HVA — ÁNGULO DE HALLUX VALGUS (AP PIE EN CARGA)
        ============================================================ */
     {
       id: 'ankle_hva',
@@ -532,7 +1054,7 @@ export const ankleModule = {
           <circle cx="97" cy="16" r="3" fill="#f59e0b"/><text x="106" y="18" fill="#f59e0b" font-size="8.5">F2</text>
         </svg>
       `,
-      guideText: 'Normal: < 15°. Leve: 15°–20°. Moderado: 20°–40°. Severo: > 40°.',
+      guideText: 'Normal: <15°. Leve: 15°–20°. Moderado: 20°–40°. Severo: >40°.',
       reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Robinson AHN, Limbers JP. JBJS Br. 2005.',
       calculate(points) {
         const [m1, m2, f1, f2] = points;
@@ -585,7 +1107,7 @@ export const ankleModule = {
     },
 
     /* ============================================================
-       8. IMA — ÁNGULO INTERMETATARSIANO 1–2 (AP PIE EN CARGA)
+       15. IMA — ÁNGULO INTERMETATARSIANO 1–2 (AP PIE EN CARGA)
        ============================================================ */
     {
       id: 'ankle_ima',
@@ -612,7 +1134,7 @@ export const ankleModule = {
           <circle cx="100" cy="28" r="3" fill="#f59e0b"/><text x="108" y="30" fill="#f59e0b" font-size="8.5">2D</text>
         </svg>
       `,
-      guideText: 'Normal: < 9°. Leve: 9°–11°. Moderado: 11°–16°. Severo: > 16° (metatarsus primus varus). Guía la selección de osteotomía distal vs. diafisaria/proximal.',
+      guideText: 'Normal: <9°. Leve: 9°–11°. Moderado: 11°–16°. Severo: >16° (metatarsus primus varus). Guía la selección de osteotomía distal vs. diafisaria/proximal.',
       reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Mann RA, Coughlin MJ. JBJS Am. 1981.',
       calculate(points) {
         const [p1, p2, q1, q2] = points;
@@ -660,6 +1182,85 @@ export const ankleModule = {
         drawMeasurementBox(ctx, engine, m, midpoint(p2, q2), {
           color,
           title: 'IMA'
+        });
+      }
+    },
+
+    /* ============================================================
+       16. DMAA / PASA — ÁNGULO ARTICULAR METATARSIANO DISTAL (AP)
+       ============================================================ */
+    {
+      id: 'ankle_dmaa',
+      name: 'DMAA / PASA (1er MTC AP)',
+      shortName: 'DMAA',
+      fullName: 'Ángulo articular metatarsiano distal — inclinación de la carilla distal 1er MTC (AP)',
+      icon: '📐',
+      pointsRequired: 4,
+      requiresCalibration: false,
+      pointLabels: ['M1', 'M2', 'ArtM', 'ArtL'],
+      promptSteps: [
+        'Paso 1/4: Marque el centro proximal del 1er metatarsiano (M1).',
+        'Paso 2/4: Marque el centro distal del 1er metatarsiano (M2).',
+        'Paso 3/4: Marque el borde MEDIAL del cartílago articular de la cabeza del 1er MTC (ArtM).',
+        'Paso 4/4: Marque el borde LATERAL del cartílago articular de la cabeza del 1er MTC (ArtL).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="90" y1="80" x2="90" y2="20" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <line x1="60" y1="30" x2="120" y2="30" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="3 3"/>
+          <line x1="66" y1="24" x2="114" y2="36" stroke="#f59e0b" stroke-width="2.4"/>
+          <circle cx="90" cy="70" r="3" fill="#38bdf8"/><text x="96" y="73" fill="#38bdf8" font-size="8.5">M1</text>
+          <circle cx="90" cy="48" r="3" fill="#38bdf8"/><text x="96" y="51" fill="#38bdf8" font-size="8.5">M2</text>
+          <circle cx="70" cy="25" r="3" fill="#f59e0b"/><text x="40" y="24" fill="#f59e0b" font-size="8">ArtM</text>
+          <circle cx="110" cy="35" r="3" fill="#f59e0b"/><text x="116" y="38" fill="#f59e0b" font-size="8">ArtL</text>
+        </svg>
+      `,
+      guideText: 'Ángulo entre la superficie articular distal del 1er metatarsiano y la perpendicular a su eje longitudinal. Normal: ≤10° (ideal <8°). Un DMAA >10°–15° en Hallux Valgus congruente suele requerir osteotomía biplanar (Chevron biplanar / Akin) para evitar recidiva.',
+      reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Richardson EG et al. Foot Ankle. 1993.',
+      calculate(points) {
+        const [m1, m2, artM, artL] = points;
+        const { acute } = angleBetweenLines(m1, m2, artM, artL);
+        const dmaa = 90 - acute;
+
+        const evalRes = evaluateClinicalRange(dmaa, {
+          min: 0,
+          max: 10,
+          ideal: 6,
+          unit: '°',
+          mildMargin: 5,
+          normalLabel: '≤ 10° (ideal < 8°)',
+          lowText: 'Superficie articular perpendicular al eje',
+          highText: dmaa > 15
+            ? 'DMAA muy aumentado (>15°): valorar osteotomía biplanar (Chevron biplanar / Akin)'
+            : 'DMAA aumentado (10°–15°): inclinación lateral de la carilla articular'
+        });
+
+        return {
+          value: dmaa,
+          displayValue: `${dmaa.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [m1, m2, artM, artL] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const artMid = midpoint(artM, artL);
+
+        drawExtendedAxis(ctx, engine, m1, m2, 34, { color: '#38bdf8', width: Math.max(1.4, lw * 0.8), dashed: true });
+        drawPerpendicularAt(ctx, engine, artMid, m1, m2, 34, '#94a3b8', Math.max(1.2, lw * 0.65));
+        drawSegment(ctx, engine, artM, artL, { color, width: lw });
+
+        drawPoint(ctx, engine, m1, '#38bdf8', 'M1');
+        drawPoint(ctx, engine, m2, '#38bdf8', 'M2');
+        drawPoint(ctx, engine, artM, color, 'ArtM');
+        drawPoint(ctx, engine, artL, color, 'ArtL');
+
+        drawMeasurementBox(ctx, engine, m, artMid, {
+          color,
+          title: 'DMAA'
         });
       }
     }
