@@ -1,7 +1,10 @@
 /**
- * TraumaPlan — Módulo Anatómico: Hombro y Húmero Proximal
- * Incluye: NSA, CSA, AHD, Índice Acromial (AI), Ángulo β (Maurer), CCD y Altura Cabeza–Troquíter.
- * Cálculos invariantes a lateralidad (izq/der), cuadros abreviados y referencias bibliográficas.
+ * TraumaPlan — Módulo Anatómico: Hombro y Húmero Proximal (shoulder.js)
+ * Incluye 12 mediciones clínicas estandarizadas con referencias bibliográficas:
+ *  - Trauma y Alineación: NSA, GT–HH, Calcar de Hertel, CCD, ACJS
+ *  - Manguito y Artrosis: CSA, AHD, Índice Acromial (AI), Espacio Glenohumeral (GHJS)
+ *  - Planificación de Artroplastia: Ángulo β (Maurer), Ángulo RSA (Boileau), Diámetro Cabeza Humeral
+ * Todos los cálculos son invariantes a lateralidad (izq/der).
  */
 
 import {
@@ -67,8 +70,8 @@ export const shoulderModule = {
           <circle cx="96" cy="44" r="3" fill="#f59e0b"/><text x="102" y="48" fill="#f59e0b" font-size="8.5">CI</text>
         </svg>
       `,
-      guideText: 'Ángulo entre el eje diafisario humeral y la perpendicular al plano del cuello anatómico. Normal: 130°–140° (ideal 135°). <120° aumenta riesgo de fallo en varo.',
-      reference: 'Boileau P, Walch G. JBJS Br. 1997; Agudelo J et al. J Orthop Trauma. 2007.',
+      guideText: 'Ángulo entre el eje diafisario humeral y la perpendicular al plano del cuello anatómico. Normal: 130°–140° (ideal 135°). <120° aumenta significativamente el riesgo de colapso en varo y cut-out. (Para colapsos extremos <90°, utilice Ángulo Libre).',
+      reference: 'Boileau P, Walch G. JBJS Br. 1997;79(5):857–865; Agudelo J et al. J Orthop Trauma. 2007;21(10):676–681.',
       calculate(points) {
         const [p1, p2, p3, p4] = points;
         const { acute } = angleBetweenLines(p1, p2, p3, p4);
@@ -143,8 +146,8 @@ export const shoulderModule = {
           <circle cx="118" cy="24" r="3" fill="#f59e0b"/><text x="122" y="25" fill="#f59e0b" font-size="8.5">P3 Acr.</text>
         </svg>
       `,
-      guideText: 'Normal: 30°–35° (ideal 33°). >35° se asocia a rotura del manguito rotador; <30° a artrosis glenohumeral.',
-      reference: 'Moor BK, Bouaicha S, Gerber C et al. Bone Joint J. 2013;95-B(7):935–941.',
+      guideText: 'Normal: 30°–35° (ideal 33°). >35° se asocia a rotura del manguito rotador por sobrecarga de cizallamiento del deltoides; <30° a artrosis glenohumeral concéntrica.',
+      reference: 'Moor BK, Bouaicha S, Rothenfluh DA, Sukthankar A, Gerber C. Bone Joint J. 2013;95-B(7):935–941.',
       calculate(points) {
         const [gs, gi, acr] = points;
         const value = angle3Points(gs, gi, acr);
@@ -212,8 +215,8 @@ export const shoulderModule = {
           <circle cx="90" cy="54" r="3.5" fill="#10b981"/><text x="98" y="58" fill="#10b981" font-size="8.5">P2 CH</text>
         </svg>
       `,
-      guideText: 'Normal: 7 a 14 mm (ideal 10 mm). Un espacio <7 mm sugiere migración superior y lesión masiva del manguito rotador.',
-      reference: 'Weiner DS, Macnab I. JBJS Br. 1970; Saupe N et al. Radiology. 2006.',
+      guideText: 'Normal: 7 a 14 mm (ideal 10 mm). Un espacio <7 mm (<6 mm en artropatía de Hamada) indica ascenso cefálico y alta probabilidad de rotura masiva del manguito.',
+      reference: 'Weiner DS, Macnab I. JBJS Br. 1970;52(3):524–527; Saupe N et al. Radiology. 2006;238(2):614–621.',
       calculate(points, calibration) {
         const [p1, p2] = points;
         const mm = calibration.getDistanceMm(p1, p2);
@@ -282,8 +285,8 @@ export const shoulderModule = {
           <circle cx="128" cy="54" r="3" fill="#10b981"/><text x="132" y="57" fill="#10b981" font-size="8.5">GH</text>
         </svg>
       `,
-      guideText: 'Cociente entre la extensión lateral del acromion (GA) y del húmero proximal (GH) desde el plano glenoideo. Normal: 0.60–0.73.',
-      reference: 'Nyffeler RW, Werner CML, Gerber C et al. JBJS Am. 2006;88(4):800–805.',
+      guideText: 'Cociente entre la extensión lateral del acromion (GA) y del húmero proximal (GH) desde el plano glenoideo. Normal: 0.60–0.73 (>0.73 se asocia a rotura del manguito).',
+      reference: 'Nyffeler RW, Werner CML, Sukthankar A, Schmid MR, Gerber C. JBJS Am. 2006;88(4):800–805.',
       calculate(points) {
         const [gs, gi, acr, hum] = points;
         const ga = perpendicularDistance(acr, gs, gi);
@@ -336,13 +339,13 @@ export const shoulderModule = {
     },
 
     /* ============================================================
-       5. ÁNGULO β DE MAURER — INCLINACIÓN GLENOIDEA (AP)
+       5. ÁNGULO β DE MAURER — INCLINACIÓN GLENOIDEA GLOBAL (AP)
        ============================================================ */
     {
       id: 'shoulder_beta_angle',
       name: 'Ángulo β (Inclinación Glena)',
       shortName: 'Ángulo β',
-      fullName: 'Inclinación glenoidea respecto a fosa supraespinosa (Maurer)',
+      fullName: 'Inclinación glenoidea global respecto a fosa supraespinosa (Maurer)',
       icon: '🧭',
       pointsRequired: 4,
       requiresCalibration: false,
@@ -363,15 +366,15 @@ export const shoulderModule = {
           <circle cx="114" cy="70" r="3" fill="#f59e0b"/><text x="120" y="72" fill="#f59e0b" font-size="8.5">P4 GI</text>
         </svg>
       `,
-      guideText: 'Normal: 75°–85° (media ~80°). Un ángulo β <75° indica inclinación superior excesiva de la glena (clave en prótesis reversa).',
-      reference: 'Maurer A, Fucentese SF, Gerber C et al. J Shoulder Elbow Surg. 2012;21(8):1096–1103.',
+      guideText: 'Normal: 75°–85° (media 79.6° ± 3.9°). Un ángulo β <75° indica inclinación glenoidea superior aumentada. Para planificar baseplate de prótesis reversa, complemente con el Ángulo RSA de Boileau.',
+      reference: 'Maurer A, Fucentese SF, Pfirrmann CWA, Wirth SH, Djahangiri A, Jost B, Gerber C. J Shoulder Elbow Surg. 2012;21(8):1096–1103.',
       calculate(points) {
         const [fm, fl, gs, gi] = points;
         const fossaMedial = normalize(fm.x - fl.x, fm.y - fl.y);
         const glenoidUp = normalize(gs.x - gi.x, gs.y - gi.y);
         const dot = clamp(fossaMedial.x * glenoidUp.x + fossaMedial.y * glenoidUp.y, -1, 1);
         const beta = Math.acos(dot) * DEG;
-        const rsaTilt = 90 - beta;
+        const globalTilt = 90 - beta;
 
         const evalRes = evaluateClinicalRange(beta, {
           min: 75,
@@ -384,13 +387,13 @@ export const shoulderModule = {
           highText: 'Inclinación glenoidea neutra / inferior'
         });
 
-        const tiltLabel = rsaTilt >= 0 ? `+${rsaTilt.toFixed(1)}° sup.` : `${rsaTilt.toFixed(1)}° inf.`;
+        const tiltLabel = globalTilt >= 0 ? `+${globalTilt.toFixed(1)}° sup.` : `${globalTilt.toFixed(1)}° inf.`;
 
         return {
           value: beta,
           displayValue: `${beta.toFixed(1)}°`,
           normalText: evalRes.normalText,
-          deficitText: `Inclinación RSA (90°−β): ${tiltLabel} · ${evalRes.deficitText}`,
+          deficitText: `Inclinación global (90°−β): ${tiltLabel} · ${evalRes.deficitText}`,
           status: evalRes.status
         };
       },
@@ -415,7 +418,154 @@ export const shoulderModule = {
     },
 
     /* ============================================================
-       6. CCD — DISTANCIA CORACOCLAVICULAR (AP — CALIBRADO mm)
+       6. ÁNGULO RSA DE BOILEAU — INCLINACIÓN GLENA INFERIOR (AP)
+       ============================================================ */
+    {
+      id: 'shoulder_rsa_angle',
+      name: 'Ángulo RSA (Boileau)',
+      shortName: 'RSA',
+      fullName: 'Ángulo de inclinación de la glena inferior para prótesis reversa (Boileau)',
+      icon: '📐',
+      pointsRequired: 4,
+      requiresCalibration: false,
+      pointLabels: ['FM', 'FL', 'GM', 'GI'],
+      promptSteps: [
+        'Paso 1/4: Marque el extremo MEDIAL del piso de la fosa supraespinosa (FM).',
+        'Paso 2/4: Marque el extremo LATERAL del piso de la fosa supraespinosa (FL).',
+        'Paso 3/4: Marque el punto donde el piso de la fosa cruza la fosa glenoidea (GM — glena media).',
+        'Paso 4/4: Marque el borde INFERIOR de la fosa glenoidea (GI).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="30" y1="38" x2="112" y2="38" stroke="#38bdf8" stroke-width="1.9"/>
+          <line x1="112" y1="38" x2="112" y2="74" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="108" y1="38" x2="122" y2="72" stroke="#f59e0b" stroke-width="2.3"/>
+          <circle cx="38" cy="38" r="3" fill="#38bdf8"/><text x="22" y="30" fill="#38bdf8" font-size="8.5">FM</text>
+          <circle cx="92" cy="38" r="3" fill="#38bdf8"/><text x="80" y="30" fill="#38bdf8" font-size="8.5">FL</text>
+          <circle cx="108" cy="38" r="3" fill="#f59e0b"/><text x="115" y="35" fill="#f59e0b" font-size="8.5">GM</text>
+          <circle cx="122" cy="72" r="3" fill="#f59e0b"/><text x="128" y="75" fill="#f59e0b" font-size="8.5">GI</text>
+        </svg>
+      `,
+      guideText: 'Mide la inclinación específica de la glena inferior (asiento de la metaglena) frente a la perpendicular al piso supraespinoso. Normal nativo: ~10°–22° (media ~16°–20°). La meta en prótesis reversa (RSA) es corregir a 0° (o ligera inclinación inferior) para prevenir el notching escapular.',
+      reference: 'Boileau P, Gauci MO, Wagner ER, Clowez G, Chaoui J, Chelli M, Walch G. J Shoulder Elbow Surg. 2019;28(11):2139–2147.',
+      calculate(points) {
+        const [fm, fl, gm, gi] = points;
+        const fossaMedial = normalize(fm.x - fl.x, fm.y - fl.y);
+        const infGlenoidUp = normalize(gm.x - gi.x, gm.y - gi.y);
+        const dot = clamp(fossaMedial.x * infGlenoidUp.x + fossaMedial.y * infGlenoidUp.y, -1, 1);
+        const betaInf = Math.acos(dot) * DEG;
+        const rsa = 90 - betaInf;
+
+        const evalRes = evaluateClinicalRange(rsa, {
+          min: 10,
+          max: 22,
+          ideal: 16,
+          unit: '°',
+          mildMargin: 8,
+          normalLabel: 'Nativo 10°–22° (meta baseplate RSA: 0°)',
+          lowText: rsa <= 2
+            ? 'Inclinación neutra/inferior (favorable para baseplate RSA)'
+            : 'Inclinación superior leve de glena inferior',
+          highText: 'Inclinación superior severa de glena inferior (>22°: valorar BIO-RSA / baseplate aumentada)'
+        });
+
+        const sign = rsa > 0 ? '+' : '';
+        return {
+          value: rsa,
+          displayValue: `${sign}${rsa.toFixed(1)}°`,
+          normalText: evalRes.normalText,
+          deficitText: `Corrección a 0°: ${Math.abs(rsa).toFixed(1)}° · ${evalRes.deficitText}`,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [fm, fl, gm, gi] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+
+        drawExtendedAxis(ctx, engine, fm, fl, 35, { color, width: Math.max(1.4, lw * 0.75), dashed: true });
+        drawPerpendicularSegment(ctx, engine, gm, fm, fl, 55, '#94a3b8', Math.max(1.2, lw * 0.65));
+        drawSegment(ctx, engine, gm, gi, { color, width: lw + 0.3 });
+
+        drawPoint(ctx, engine, fm, color, 'FM');
+        drawPoint(ctx, engine, fl, color, 'FL');
+        drawPoint(ctx, engine, gm, color, 'GM');
+        drawPoint(ctx, engine, gi, color, 'GI');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(gm, gi), {
+          color,
+          title: 'RSA'
+        });
+      }
+    },
+
+    /* ============================================================
+       7. CALCAR DE HERTEL — EXTENSIÓN METAFISARIA MEDIAL (AP, mm)
+       ============================================================ */
+    {
+      id: 'shoulder_hertel_calcar',
+      name: 'Calcar Hertel (Isquemia)',
+      shortName: 'Hertel',
+      fullName: 'Extensión metafisaria medial del calcar — predictor de necrosis avascular (mm)',
+      icon: '🩸',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Cuello', 'Calcar'],
+      promptSteps: [
+        'Paso 1/2: Marque el límite inferior del cartílago / cuello anatómico medial (Cuello).',
+        'Paso 2/2: Marque la punta más distal del espolón metafisario medial unido a la cabeza (Calcar).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M68 38 C70 16 108 14 114 34 C118 46 108 54 102 62 L92 50" stroke="#64748b" stroke-width="2" fill="rgba(148,163,184,0.08)"/>
+          <path d="M70 52 L98 70 L98 84 L68 84 Z" stroke="#475569" stroke-width="1.5" stroke-dasharray="3 2"/>
+          <line x1="108" y1="42" x2="102" y2="62" stroke="#ef4444" stroke-width="2.5"/>
+          <circle cx="108" cy="42" r="3.5" fill="#ef4444"/><text x="115" y="42" fill="#ef4444" font-size="8.5">Cuello</text>
+          <circle cx="102" cy="62" r="3.5" fill="#f59e0b"/><text x="110" y="66" fill="#f59e0b" font-size="8.5">Calcar</text>
+        </svg>
+      `,
+      guideText: 'Criterios de Hertel en fracturas de húmero proximal: un espolón metafisario posteromedial <8 mm (sobre todo con disrupción de bisagra medial >2 mm) predice alto riesgo de isquemia / necrosis avascular cefálica (VPP hasta 97% combinado).',
+      reference: 'Hertel R, Hempfing A, Stiehler M, Leunig M. J Shoulder Elbow Surg. 2004;13(4):427–433.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        let status = 'normal';
+        let deficitText = 'Extensión metafisaria preservada (≥8 mm): bajo riesgo de isquemia cefálica';
+        if (mm < 5) {
+          status = 'severe';
+          deficitText = 'Calcar crítico (<5 mm): criterio de Hertel positivo — muy alto riesgo de NAV';
+        } else if (mm < 8) {
+          status = 'mild';
+          deficitText = 'Calcar corto (<8 mm): criterio de Hertel positivo — riesgo elevado de isquemia cefálica';
+        }
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: '≥ 8.0 mm (criterio de perfusión de Hertel)',
+          deficitText,
+          status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Cuello');
+        drawPoint(ctx, engine, p2, color, 'Calcar');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'Hertel'
+        });
+      }
+    },
+
+    /* ============================================================
+       8. CCD — DISTANCIA CORACOCLAVICULAR (AP — CALIBRADO mm)
        ============================================================ */
     {
       id: 'shoulder_ccd',
@@ -439,8 +589,8 @@ export const shoulderModule = {
           <circle cx="89" cy="27" r="3.5" fill="#ef4444"/><text x="98" y="23" fill="#ef4444" font-size="8.5">P2 Clav.</text>
         </svg>
       `,
-      guideText: 'Normal: 11–13 mm. Un aumento >25–50% respecto al lado contralateral (o >14 mm) indica rotura de ligamentos CC (Rockwood III–V).',
-      reference: 'Rockwood CA Jr. Fractures in Adults, 1984; Bearden JM et al. Am J Sports Med. 1973.',
+      guideText: 'Normal: 11–13 mm. Un aumento >25–50% respecto al lado contralateral (o >14 mm) indica rotura de ligamentos coracoclaviculares (Rockwood III–V).',
+      reference: 'Rockwood CA Jr. Fractures in Adults, 1984; Bearden JM, Hughston JC, Whatley GS. Am J Sports Med. 1973;1(4):5–17.',
       calculate(points, calibration) {
         const [p1, p2] = points;
         const mm = calibration.getDistanceMm(p1, p2);
@@ -481,7 +631,141 @@ export const shoulderModule = {
     },
 
     /* ============================================================
-       7. GT–HH — ALTURA CABEZA HUMERAL VS. TROQUÍTER (AP, mm)
+       9. ACJS — ESPACIO ARTICULAR ACROMIOCLAVICULAR (AP / ZANCA, mm)
+       ============================================================ */
+    {
+      id: 'shoulder_acjs',
+      name: 'ACJS (Espacio Acromioclav.)',
+      shortName: 'ACJS',
+      fullName: 'Espacio articular acromioclavicular en AP / Zanca (mm)',
+      icon: '↔️',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Clav.', 'Acr.'],
+      promptSteps: [
+        'Paso 1/2: Marque la cortical lateral del extremo distal de la clavícula (Clav.).',
+        'Paso 2/2: Marque la cortical medial del acromion enfrentada (Acr.).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 44 L80 44 L80 56 L24 56" stroke="#64748b" stroke-width="2" fill="rgba(148,163,184,0.08)"/>
+          <path d="M100 44 L156 44 L156 56 L100 56" stroke="#64748b" stroke-width="2" fill="rgba(148,163,184,0.08)"/>
+          <line x1="80" y1="50" x2="100" y2="50" stroke="#38bdf8" stroke-width="2.4"/>
+          <circle cx="80" cy="50" r="3.2" fill="#38bdf8"/><text x="48" y="37" fill="#38bdf8" font-size="8.5">Clav.</text>
+          <circle cx="100" cy="50" r="3.2" fill="#f59e0b"/><text x="104" y="37" fill="#f59e0b" font-size="8.5">Acr.</text>
+        </svg>
+      `,
+      guideText: 'Normal en adulto: 1.0–4.0 mm (media ~2.5–3.0 mm; disminuye con la edad). Un espacio >5–7 mm sugiere diástasis AC (Rockwood II+) u osteólisis distal de clavícula.',
+      reference: 'Petersson CJ, Redlund-Johnell I. Acta Orthop Scand. 1983;54(3):431–433; Zanca P. AJR. 1971;112(3):493–506.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        const evalRes = evaluateClinicalRange(mm, {
+          min: 1.0,
+          max: 4.0,
+          ideal: 2.5,
+          unit: ' mm',
+          mildMargin: 2.0,
+          normalLabel: '1.0 a 4.0 mm (media 2.5–3.0 mm)',
+          lowText: 'Estrechamiento articular AC (cambios degenerativos / artrosis AC)',
+          highText: 'Diástasis acromioclavicular (valorar lesión lig. AC / osteólisis)'
+        });
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Clav.');
+        drawPoint(ctx, engine, p2, color, 'Acr.');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'ACJS'
+        });
+      }
+    },
+
+    /* ============================================================
+       10. GHJS — ESPACIO ARTICULAR GLENOHUMERAL (GRASHEY, mm)
+       ============================================================ */
+    {
+      id: 'shoulder_ghjs',
+      name: 'GHJS (Espacio Glenohumeral)',
+      shortName: 'GHJS',
+      fullName: 'Espacio articular glenohumeral en AP verdadera / Grashey (mm)',
+      icon: '🔍',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Glena', 'CH'],
+      promptSteps: [
+        'Paso 1/2: Marque la cortical subcondral de la glena en el punto de menor espacio (Glena).',
+        'Paso 2/2: Marque la cortical subcondral enfrentada de la cabeza humeral (CH).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M62 22 C74 34 74 56 62 68" stroke="#64748b" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M108 20 C84 26 84 64 108 70" stroke="#64748b" stroke-width="2.2" fill="rgba(148,163,184,0.06)"/>
+          <line x1="70" y1="45" x2="90" y2="45" stroke="#10b981" stroke-width="2.4"/>
+          <circle cx="70" cy="45" r="3.2" fill="#10b981"/><text x="34" y="48" fill="#10b981" font-size="8.5">Glena</text>
+          <circle cx="90" cy="45" r="3.2" fill="#10b981"/><text x="96" y="48" fill="#10b981" font-size="8.5">CH</text>
+        </svg>
+      `,
+      guideText: 'Normal en AP verdadera (Grashey): 4.0–5.5 mm. Un espacio <2.0 mm indica pinzamiento articular severo (artrosis glenohumeral avanzada).',
+      reference: 'Petersson CJ, Redlund-Johnell I. Acta Orthop Scand. 1983;54(2):274–276; Samilson RL, Prieto V. JBJS Am. 1983;65(4):456–460.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+
+        const evalRes = evaluateClinicalRange(mm, {
+          min: 4.0,
+          max: 5.5,
+          ideal: 4.5,
+          unit: ' mm',
+          mildMargin: 2.0,
+          normalLabel: '4.0 a 5.5 mm (ideal 4.5 mm)',
+          lowText: mm < 2.0
+            ? 'Pinzamiento articular severo (<2 mm: artrosis glenohumeral avanzada)'
+            : 'Estrechamiento articular moderado (artrosis incipiente)',
+          highText: 'Espacio articular aumentado (valorar derrame o subluxación)'
+        });
+
+        return {
+          value: mm,
+          displayValue: `${mm.toFixed(1)} mm`,
+          normalText: evalRes.normalText,
+          deficitText: evalRes.deficitText,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.4;
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Gl.');
+        drawPoint(ctx, engine, p2, color, 'CH');
+
+        drawMeasurementBox(ctx, engine, m, midpoint(p1, p2), {
+          color,
+          title: 'GHJS'
+        });
+      }
+    },
+
+    /* ============================================================
+       11. GT–HH — ALTURA CABEZA HUMERAL VS. TROQUÍTER (AP, mm)
        ============================================================ */
     {
       id: 'shoulder_gt_hh',
@@ -508,8 +792,8 @@ export const shoulderModule = {
           <circle cx="70" cy="27" r="3" fill="#f59e0b"/><text x="34" y="30" fill="#f59e0b" font-size="8.5">Troq.</text>
         </svg>
       `,
-      guideText: 'La cabeza humeral debe situarse 5–10 mm (ideal 8 mm) por encima del troquíter. Un valor <5 mm o negativo sugiere ascenso del troquíter (riesgo de pinzamiento).',
-      reference: 'Iannotti JP et al. JBJS Am. 1992; Bono CM et al. JBJS Am. 2001.',
+      guideText: 'La cabeza humeral debe situarse 5–10 mm (ideal 8 mm) por encima del troquíter. Un valor <5 mm o negativo sugiere ascenso del troquíter (riesgo de pinzamiento subacromial y pérdida de abducción).',
+      reference: 'Iannotti JP et al. JBJS Am. 1992;74(4):491–500; Bono CM et al. JBJS Am. 2001;83(7):1056–1062.',
       calculate(points, calibration) {
         const [p1, p2, p3, p4] = points;
         // Eje dirigido hacia proximal (D2 -> D1): positivo si CH está más arriba que el troquíter
@@ -560,6 +844,88 @@ export const shoulderModule = {
         drawMeasurementBox(ctx, engine, m, midpoint(projHead, projGt), {
           color,
           title: 'GT–HH'
+        });
+      }
+    },
+
+    /* ============================================================
+       12. DIÁMETRO DE CABEZA HUMERAL — TALLAJE PROTÉSICO (AP, mm)
+       ============================================================ */
+    {
+      id: 'shoulder_head_diameter',
+      name: 'Ø Cabeza Humeral (Tallaje)',
+      shortName: 'Ø Cabeza',
+      fullName: 'Diámetro articular superoinferior de la cabeza humeral (mm)',
+      icon: '⭕',
+      pointsRequired: 2,
+      requiresCalibration: true,
+      pointLabels: ['Sup.', 'Inf.'],
+      promptSteps: [
+        'Paso 1/2: Marque el borde articular SUPERIOR del cuello anatómico humeral (Sup.).',
+        'Paso 2/2: Marque el borde articular INFERIOR del cuello anatómico / calcar (Inf.).'
+      ],
+      guideSvg: `
+        <svg viewBox="0 0 180 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="92" cy="45" r="24" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" fill="rgba(56,189,248,0.06)"/>
+          <line x1="78" y1="25" x2="106" y2="65" stroke="#f59e0b" stroke-width="2.3"/>
+          <circle cx="78" cy="25" r="3.4" fill="#f59e0b"/><text x="48" y="24" fill="#f59e0b" font-size="8.5">Sup.</text>
+          <circle cx="106" cy="65" r="3.4" fill="#f59e0b"/><text x="112" y="68" fill="#f59e0b" font-size="8.5">Inf.</text>
+        </svg>
+      `,
+      guideText: 'Diámetro superoinferior de la cabeza humeral para tallaje de hemiartroplastia o prótesis anatómica. Adulto normal: 40–54 mm (media 46 mm; mujeres ~43 mm, hombres ~49 mm).',
+      reference: 'Iannotti JP, Gabriel JP, Schneck SL, Evans BG, Misra S. JBJS Am. 1992;74(4):491–500; Boileau P, Walch G. JBJS Br. 1997.',
+      calculate(points, calibration) {
+        const [p1, p2] = points;
+        const mm = calibration.getDistanceMm(p1, p2);
+        const radius = mm / 2;
+
+        const evalRes = evaluateClinicalRange(mm, {
+          min: 40,
+          max: 54,
+          ideal: 46,
+          unit: ' mm',
+          mildMargin: 5,
+          normalLabel: '40.0 a 54.0 mm (media 46 mm)',
+          lowText: 'Cabeza humeral pequeña / valorar colapso o talla pequeña',
+          highText: 'Cabeza humeral grande (valorar talla grande o magnificación)'
+        });
+
+        return {
+          value: mm,
+          displayValue: `Ø ${mm.toFixed(1)} mm`,
+          normalText: evalRes.normalText,
+          deficitText: `Radio estimado: ${radius.toFixed(1)} mm · ${evalRes.deficitText}`,
+          status: evalRes.status
+        };
+      },
+      draw(ctx, engine, m) {
+        const [p1, p2] = m.points;
+        const color = m.color || getStatusColor(m.result.status);
+        const lw = m.lineWidth || 2.2;
+        const center = midpoint(p1, p2);
+
+        // Círculo de referencia sobre la esfera articular de la cabeza humeral
+        const cScr = engine.imageToScreen(center.x, center.y);
+        const p1Scr = engine.imageToScreen(p1.x, p1.y);
+        const rScr = Math.hypot(p1Scr.x - cScr.x, p1Scr.y - cScr.y);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cScr.x, cScr.y, rScr, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = Math.max(1.3, lw * 0.7);
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.restore();
+
+        drawSegment(ctx, engine, p1, p2, { color, width: lw });
+        drawPoint(ctx, engine, p1, color, 'Sup.');
+        drawPoint(ctx, engine, p2, color, 'Inf.');
+
+        drawMeasurementBox(ctx, engine, m, center, {
+          color,
+          title: 'Ø Cabeza'
         });
       }
     }
