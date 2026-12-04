@@ -13,6 +13,7 @@ import {
   formatUnitString,
   buildComparisonRows
 } from './patientManager.js';
+import { TRAUMA_LOGO_URL, TRAUMA_LOGO_HD_URL } from './measurementStyle.js';
 
 const REPORT_MODAL_STYLES = `
   .tp-rep-overlay {
@@ -52,6 +53,22 @@ const REPORT_MODAL_STYLES = `
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .tp-rep-head-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .tp-rep-head-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: #06152a;
+    flex-shrink: 0;
   }
 
   .tp-rep-head h3 {
@@ -529,11 +546,25 @@ function buildPrintableHtml(ctx, opts) {
     .header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
       gap: 14px;
       padding-bottom: 10px;
       border-bottom: 2px solid #0284c7;
       margin-bottom: 12px;
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand-logo {
+      width: 50px;
+      height: 50px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid #cbd5e1;
+      background: #06152a;
     }
     .brand-title {
       font-size: 18px;
@@ -780,9 +811,12 @@ function buildPrintableHtml(ctx, opts) {
     </div>
 
     <header class="header">
-      <div>
-        <div class="brand-title">TraumaPlan — Informe de Planificación Quirúrgica</div>
-        <div class="brand-sub">Región Anatómica: <strong>${escapeHtml(regionName || 'General')}</strong></div>
+      <div class="brand-wrap">
+        <img class="brand-logo" src="${escapeHtml(TRAUMA_LOGO_HD_URL)}" alt="TraumaPlan" onerror="this.style.display='none'" />
+        <div>
+          <div class="brand-title">TraumaPlan — Informe de Planificación Quirúrgica</div>
+          <div class="brand-sub">Región Anatómica: <strong>${escapeHtml(regionName || 'General')}</strong></div>
+        </div>
       </div>
       <div class="meta-right">
         ${institution ? `<div><strong>${escapeHtml(institution)}</strong></div>` : ''}
@@ -803,7 +837,7 @@ function buildPrintableHtml(ctx, opts) {
       </div>
       ${
         patient.diagnosis
-          ? `<div class="dx-row"><strong>Diagnóstico / Clasificación:</strong> ${escapeHtml(patient.diagnosis)}</div>`
+          ? `<div class="dx-row"><strong>Referencia Clínica / Motivo:</strong> ${escapeHtml(patient.diagnosis)}</div>`
           : ''
       }
     </section>
@@ -929,9 +963,12 @@ export class ReportGenerator {
     this.overlay.innerHTML = `
       <div class="tp-rep-modal">
         <div class="tp-rep-head">
-          <div>
-            <h3>Generar Informe Clínico (Imprimir / PDF)</h3>
-            <p>Verifique los datos antes de emitir el documento de planificación</p>
+          <div class="tp-rep-head-brand">
+            <img class="tp-rep-head-logo" src="${escapeHtml(TRAUMA_LOGO_URL)}" alt="TraumaPlan" onerror="this.style.display='none'" />
+            <div>
+              <h3>Generar Informe Clínico (Imprimir / PDF)</h3>
+              <p>Verifique los datos antes de emitir el documento de planificación</p>
+            </div>
           </div>
           <button type="button" class="icon-btn" id="tp-rep-close" aria-label="Cerrar">×</button>
         </div>
@@ -958,7 +995,7 @@ export class ReportGenerator {
           </div>
 
           <div class="tp-rep-box">
-            <h4 class="tp-rep-sec-title">2. Datos del Paciente y Diagnóstico</h4>
+            <h4 class="tp-rep-sec-title">2. Datos del Paciente y Referencia Clínica</h4>
             <div class="tp-rep-grid-2">
               <div class="tp-rep-field">
                 <label for="tp-rep-pname">Paciente</label>
@@ -970,8 +1007,8 @@ export class ReportGenerator {
               </div>
             </div>
             <div class="tp-rep-field">
-              <label for="tp-rep-dx">Diagnóstico / Clasificación</label>
-              <input type="text" id="tp-rep-dx" placeholder="Ej. Fractura de tibia distal AO 43-C1" maxlength="160" />
+              <label for="tp-rep-dx">Referencia Clínica / Motivo</label>
+              <input type="text" id="tp-rep-dx" placeholder="Ej. Fractura de tibia distal izquierda · Planificación preoperatoria" maxlength="160" />
             </div>
             <div class="tp-rep-field">
               <label for="tp-rep-plan">Planteamiento y Plan Quirúrgico</label>

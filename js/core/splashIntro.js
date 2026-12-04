@@ -4,7 +4,7 @@
  * convergiendo hacia el emblema quirúrgico de TraumaPlan antes de abrir la app.
  */
 
-import { TRAUMA_LOGO_SVG } from './measurementStyle.js';
+import { TRAUMA_LOGO_SVG, TRAUMA_LOGO_HD_URL } from './measurementStyle.js';
 
 const SPLASH_STYLES = `
   #tp-splash-overlay {
@@ -153,21 +153,25 @@ const SPLASH_STYLES = `
   }
 
   .tp-logo-mark {
-    width: 82px;
-    height: 82px;
-    border-radius: 20px;
-    background: radial-gradient(circle at 35% 30%, rgba(14, 165, 233, 0.22), rgba(9, 13, 20, 0.92));
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    padding: 8px;
+    width: 104px;
+    height: 104px;
+    border-radius: 24px;
+    background: #06152a;
+    border: 1.5px solid rgba(245, 158, 11, 0.55);
+    padding: 0;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0 40px rgba(14, 165, 233, 0.4);
+    box-shadow: 0 0 44px rgba(14, 165, 233, 0.36), 0 0 22px rgba(245, 158, 11, 0.24);
   }
 
-  .tp-logo-mark svg {
+  .tp-logo-mark svg,
+  .tp-logo-mark img {
     width: 100%;
     height: 100%;
+    display: block;
+    object-fit: cover;
   }
 
   .tp-logo-title {
@@ -202,7 +206,7 @@ const SPLASH_STYLES = `
   .tp-loader-fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #0ea5e9, #38bdf8, #10b981);
+    background: linear-gradient(90deg, #0ea5e9, #38bdf8, #f59e0b);
     animation: tpLoadProgress 1.7s ease 1.45s forwards;
   }
 
@@ -303,10 +307,10 @@ const SPLASH_STYLES = `
   }
 `;
 
-// Evitar colisión de IDs de gradientes SVG al remover la pantalla de intro
-const SPLASH_LOGO_SVG = TRAUMA_LOGO_SVG
-  .replace(/tpBoneGrad/g, 'tpSplashBoneGrad')
-  .replace(/tpPlateGrad/g, 'tpSplashPlateGrad');
+// Logo oficial de alta resolución con respaldo automático
+const SPLASH_LOGO_HTML = TRAUMA_LOGO_HD_URL
+  ? `<img src="${TRAUMA_LOGO_HD_URL}" alt="TraumaPlan" />`
+  : TRAUMA_LOGO_SVG;
 
 const SPLASH_HTML = `
   <div class="tp-splash-grid"></div>
@@ -387,7 +391,7 @@ const SPLASH_HTML = `
 
     <!-- Logotipo central -->
     <div class="tp-brand-reveal">
-      <div class="tp-logo-mark">${SPLASH_LOGO_SVG}</div>
+      <div class="tp-logo-mark">${SPLASH_LOGO_HTML}</div>
       <h1 class="tp-logo-title">Trauma<span>Plan</span></h1>
       <p class="tp-logo-sub">Planificación Quirúrgica Traumatológica</p>
       <div class="tp-loader-bar">
