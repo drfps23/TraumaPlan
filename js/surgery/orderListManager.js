@@ -1,21 +1,30 @@
 /**
  * TraumaPlan — Generador de Solicitud a Casa Comercial (orderListManager.js)
- * Traduce implantes de osteosíntesis (clásicos y avanzados) y prótesis de
- * Artroplastia Pro a sets completos, biomaterial, insumos complementarios,
- * Plan A y Plan B, listos para copiar, enviar por WhatsApp o imprimir en PDF.
+ * Traduce implantes de osteosíntesis (clásicos y avanzados: Húmero, Olécranon,
+ * Pilón Tibial/Tobillo, 7 formas de Reconstrucción Maleable y Clavo Retrógrado)
+ * y prótesis de Artroplastia Pro a sets completos, desglose de tornillos
+ * (Bloqueados vs. Corticales y longitudes), biomaterial, Plan A y Plan B,
+ * listos para copiar, enviar por WhatsApp o imprimir en PDF.
  */
 
 import { mapProsthesisToCommercialSet } from '../arthroplasty/arthroplastyPanel.js';
+import {
+  getReconVariantSpec,
+  getPilonVariantSpec
+} from './advancedTraumaImplants.js';
 
 const PLAN_B_CATALOG = [
   { group: 'Trauma · Placas y Tornillos', items: [
     'Set completo Placas LCP 3.5 mm (pequeños fragmentos) + tornillos',
     'Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos',
     'Set completo Placa Condilar / LISS (fémur distal / tibia proximal)',
+    'Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)',
     'Set completo Placa Húmero Proximal (PHILOS)',
     'Set completo Placa Helicoidal de Húmero (MIPO 90° Der./Izq.) + tornillos 3.5 mm',
     'Set completo Placas Condilares de Húmero Distal (Medial + Dorsolateral 3.5/2.7 mm)',
-    'Set completo Placas de Reconstrucción Maleables 3.5 mm + grifas de moldeo',
+    'Set completo Placa Anatómica de Olécranon con Gancho Proximal (3.5/2.7 mm + tornillo Home-Run)',
+    'Set completo Placas de Reconstrucción Maleables 3.5 mm (Recta, Curva Pelvis R88, En J, En Y, Spring y Sínfisis) + grifas',
+    'Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm)',
     'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
     'Set completo Placa Volar Radio Distal (DVR ángulo variable)',
     'Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)',
@@ -23,7 +32,8 @@ const PLAN_B_CATALOG = [
   ]},
   { group: 'Trauma · Clavos y Fijación Externa', items: [
     'Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos)',
-    'Set completo Clavo Endomedular de Fémur (todos los Ø y longitudes)',
+    'Set completo Clavo Endomedular de Fémur Estándar (todos los Ø y longitudes)',
+    'Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales)',
     'Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)',
     'Set completo Clavo Cefalomedular corto y largo (Der./Izq.)',
     'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)'
@@ -72,10 +82,10 @@ const ORDER_MODAL_STYLES = `
 
 function escHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function isReconBent(imp) {
@@ -83,6 +93,137 @@ function isReconBent(imp) {
   const [p0, p1, p2] = imp.ctrlPts;
   const midX = (p0.x + p2.x) / 2;
   return Math.abs(p1.x - midX) > 3;
+}
+
+function buildScrewOrderSummary(imp) {
+  if (imp.showScrews === false) return '';
+  const allScrews = Array.isArray(imp.screws) ? imp.screws : [];
+  const active = allScrews.filter((s) => s && s.active);
+  if (active.length === 0) return '';
+
+  const scale = Number(imp.sizeScale || 1.0);
+  const isNail =
+    imp.type === 'nail_tibia' ||
+    imp.type === 'nail_femur_std' ||
+    imp.type === 'nail_cephalomedullary' ||
+    imp.type === 'nail_humerus' ||
+    imp.type === 'nail_femur_retrograde';
+  const isFixator = imp.type === 'ext_fixator';
+
+  let lockCount = 0;
+  let cortCount = 0;
+  const byDia = new Map();
+
+  active.forEach((s) => {
+    if (s.supportsLockToggle) {
+      if (s.lockType === 'cortical') cortCount++;
+      else lockCount++;
+    }
+    const diaKey = s.diameterMm ? `Ø${s.diameterMm}` : 'Est.';
+    const lenMm = Math.round(Number(s.lengthMm || 0) * scale);
+    if (!byDia.has(diaKey)) byDia.set(diaKey, []);
+    if (lenMm > 0) byDia.get(diaKey).push(lenMm);
+  });
+
+  const rangeParts = [];
+  byDia.forEach((lens, diaKey) => {
+    if (lens.length === 0) {
+      rangeParts.push(diaKey);
+      return;
+    }
+    const minL = Math.min(...lens);
+    const maxL = Math.max(...lens);
+    rangeParts.push(minL === maxL ? `${diaKey}×${minL} mm` : `${diaKey}: ${minL}–${maxL} mm`);
+  });
+
+  const unitWord = isFixator ? 'pines' : isNail ? 'bloq.' : 'torn.';
+  const countHead = `${active.length}/${allScrews.length} ${unitWord}`;
+  const mixPart = lockCount + cortCount > 0 ? `${lockCount} Bloq., ${cortCount} Cort.` : '';
+  const inner = [mixPart, rangeParts.join('; ')].filter(Boolean).join(' · ');
+  return inner ? `${countHead} (${inner})` : countHead;
+}
+
+function mapReconVariantToSet(imp, side, holes, len, screwSummary) {
+  const rSpec = getReconVariantSpec(imp.reconVariant || 'straight');
+  const lpTag = imp.lowProfile !== false ? 'Bajo Perfil' : '';
+  const bendTxt = rSpec.id === 'straight' && isReconBent(imp) ? 'moldeada en curva' : '';
+  const det = [side, rSpec.shortLabel, lpTag, holes, len, bendTxt, screwSummary]
+    .filter(Boolean)
+    .join(' · ');
+
+  const reconMap = {
+    straight: [
+      'Set completo Placas de Reconstrucción Maleables Rectas 3.5 mm (todas las longitudes) + grifas/pinzas de moldeo',
+      'Reconstrucción 3.5 mm (Recta)'
+    ],
+    curved_pelvis: [
+      'Set completo Placas de Reconstrucción Curvas Pelvis / Acetábulo (R88, 3.5 mm) + grifas de moldeo y tornillos largos',
+      'Reconstrucción Pelvis / Acetábulo (R88)'
+    ],
+    j_plate: [
+      'Set completo Placa de Reconstrucción en J (Pelvis / Columna Posterior 3.5 mm) + grifas de moldeo',
+      'Reconstrucción En J (3.5 mm)'
+    ],
+    y_plate: [
+      'Set completo Placa de Reconstrucción en Y (Húmero Distal / Acetábulo 3.5 mm) + tornillos 3.5 mm',
+      'Reconstrucción En Y (3.5 mm)'
+    ],
+    spring_plate: [
+      'Set completo Spring Plate / Placa Resorte 3.5 mm (contención pared posterior) + tornillos corticales',
+      'Spring Plate (3.5 mm)'
+    ],
+    symphysis: [
+      'Set completo Placa Suprapúbica de Sínfisis Púbica (4–6 orif., 3.5 mm) + tornillos largos',
+      'Sínfisis Púbica (3.5 mm)'
+    ],
+    calcaneus: [
+      'Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm, Der./Izq.) + tornillos bloqueados/corticales',
+      'Calcáneo Perimetral (2.7 / 3.5 mm)'
+    ]
+  };
+
+  const entry = reconMap[rSpec.id] || reconMap.straight;
+  return {
+    key: `tr_recon_${rSpec.id}`,
+    setName: entry[0],
+    system: entry[1],
+    detail: det ? `Ref. orientativa: ${det}` : ''
+  };
+}
+
+function mapPilonVariantToSet(imp, side, holes, len, screwSummary) {
+  const pSpec = getPilonVariantSpec(imp.pilonVariant || 'medial_distal_tibia');
+  const lpTag = imp.lowProfile !== false ? 'Bajo Perfil' : '';
+  const det = [side, pSpec.shortLabel, lpTag, holes, len, screwSummary]
+    .filter(Boolean)
+    .join(' · ');
+
+  const pilonMap = {
+    medial_distal_tibia: [
+      'Set completo Placa Anatómica Medial de Tibia Distal en Cuchara (Der./Izq., 3.5/2.7 mm) + tornillos rafting/bloqueados',
+      'Pilón · Tibia Distal Medial (3.5 / 2.7 mm)'
+    ],
+    anterolateral_distal_tibia: [
+      'Set completo Placa Anatómica Anterolateral de Tibia Distal / Chaput en L (Der./Izq., 3.5/2.7 mm) + tornillos rafting',
+      'Pilón · Tibia Distal Anterolateral (3.5 / 2.7 mm)'
+    ],
+    posterior_distal_tibia: [
+      'Set completo Placa de Sostén Posterior / Posterolateral de Tibia Distal (Volkmann, 3.5/2.7 mm) + tornillos antideslizantes',
+      'Pilón · Tibia Distal Posterior (3.5 / 2.7 mm)'
+    ],
+    distal_fibula: [
+      'Set completo Placa Anatómica de Peroné Distal Bajo Perfil (Der./Izq., 2.7/3.5 mm) + tornillos bloqueados/corticales',
+      'Tobillo · Peroné Distal (2.7 / 3.5 mm)'
+    ]
+  };
+
+  const entry = pilonMap[pSpec.id] || pilonMap.medial_distal_tibia;
+  return {
+    key: `tr_pilon_${pSpec.id}`,
+    setName: entry[0],
+    system: entry[1],
+    detail: det ? `Ref. orientativa: ${det}` : ''
+  };
 }
 
 function mapTraumaImplantToSet(imp) {
@@ -118,13 +259,20 @@ function mapTraumaImplantToSet(imp) {
     };
   }
 
-  const activeScrews = Array.isArray(imp.screws) ? imp.screws.filter((s) => s.active) : [];
-  const screwCountTxt = activeScrews.length ? `${activeScrews.length} torn. activos` : '';
+  const screwSummary = buildScrewOrderSummary(imp);
+
+  if (imp.type === 'plate_recon_malleable') {
+    return mapReconVariantToSet(imp, side, holes, len, screwSummary);
+  }
+
+  if (imp.type === 'plate_pilon_ankle') {
+    return mapPilonVariantToSet(imp, side, holes, len, screwSummary);
+  }
+
   const cephTxt = imp.type === 'nail_cephalomedullary' ? `${imp.cephalicCount === 2 ? '2' : '1'} cefál.` : '';
-  const bendTxt = imp.type === 'plate_recon_malleable' && isReconBent(imp) ? 'moldeada en curva' : '';
   const pinsTxt = imp.type === 'ext_fixator' && imp.pinCount ? `${imp.pinCount} pines Ø${imp.pinDiameterMm || 5} mm` : '';
 
-  const det = [side, sys, holes, dia, len, cephTxt, pinsTxt, bendTxt, screwCountTxt]
+  const det = [side, sys, holes, dia, len, cephTxt, pinsTxt, screwSummary]
     .filter(Boolean)
     .join(' · ');
 
@@ -141,13 +289,14 @@ function mapTraumaImplantToSet(imp) {
     plate_humeral_helical: ['Set completo Placa Helicoidal de Húmero MIPO (90°, Der./Izq.) + tornillos bloqueados/corticales 3.5 mm', 'Helicoidal Húmero'],
     plate_humerus_distal_medial: ['Set completo Placa Condilar Medial de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Húmero Distal Medial'],
     plate_humerus_distal_lateral: ['Set completo Placa Condilar Dorsolateral de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Húmero Distal Lateral'],
-    plate_recon_malleable: ['Set completo Placas de Reconstrucción Maleables 3.5 mm (todas las longitudes) + grifas/pinzas de moldeo', 'Reconstrucción 3.5 mm'],
+    plate_olecranon: ['Set completo Placa Anatómica de Olécranon con Gancho Proximal (Der./Izq., 3.5/2.7 mm + tornillo Home-Run largo)', 'Olécranon Anatómica (3.5 / 2.7 mm)'],
     screw_cortical: ['Caja de Tornillos Corticales (todas las longitudes + brocas y machuelos)', dia || 'Corticales'],
     screw_cancellous_partial: ['Caja de Tornillos Esponjosos Rosca Parcial (canulados/macizos + arandelas)', dia || 'Esponjosos'],
     screw_cancellous_full: ['Caja de Tornillos Esponjosos Rosca Completa (todas las longitudes + arandelas)', dia || 'Esponjosos'],
     nail_humerus: ['Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos proximales/distales)', 'Clavo Húmero'],
     nail_tibia: ['Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes + bloqueos + fresas)', 'Clavo Tibia'],
     nail_femur_std: ['Set completo Clavo Endomedular Femoral Estándar (todos los Ø y longitudes + fresas)', 'Clavo Fémur'],
+    nail_femur_retrograde: ['Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales + fresas)', 'Clavo Femoral Retrógrado'],
     nail_cephalomedullary: ['Set completo Clavo Cefalomedular corto y largo (Der./Izq. + tornillos cefálicos)', 'Cefalomedular'],
     ext_fixator: ['Set completo Fijador Externo Monolateral (barras, rótulas y pines Schanz 4–6 mm)', 'Fijador Externo']
   };
@@ -227,7 +376,7 @@ export class OrderListManager {
         <div class="modal-header">
           <div>
             <h3 style="margin:0;color:#6ee7b7;">📋 Solicitud a Casa Comercial</h3>
-            <p class="modal-subtitle">Sets completos por sistema (Trauma y Artroplastia), biomaterial, Plan A y Plan B</p>
+            <p class="modal-subtitle">Sets completos por sistema (Trauma y Artroplastia), desglose de tornillos, biomaterial, Plan A y Plan B</p>
           </div>
           <button type="button" class="icon-btn" id="ord-close" aria-label="Cerrar">×</button>
         </div>
@@ -389,7 +538,11 @@ export class OrderListManager {
     const pat = ctx.patient || {};
     const set = ctx.settings || {};
     const setsA = this._collectPlanASets(ctx);
-    const canalM = (ctx.measurements || []).find((m) => m.tool?.id === 'surg_canal_diameter');
+    const measurements = ctx.measurements || [];
+    const canalM = measurements.find(
+      (m) => m.tool?.id === 'surg_canal_diameter' || m.tool?.id === 'diaph_canal_width'
+    );
+    const implantLenM = measurements.find((m) => m.tool?.id === 'diaph_implant_length');
     const dateStr = new Date().toLocaleDateString('es-ES', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
     const lines = [
@@ -397,7 +550,7 @@ export class OrderListManager {
       `Fecha: ${dateStr} · Región: ${ctx.regionName || 'Traumatología'}`,
       set.surgeonName ? `Cirujano: ${set.surgeonName}${set.institution ? ` · ${set.institution}` : ''}` : null,
       pat.name ? `Paciente: ${pat.name}${pat.age ? ` (${pat.age})` : ''}${pat.laterality && pat.laterality !== 'N/A' ? ` · Lado: ${pat.laterality}` : ''}` : null,
-      pat.diagnosis ? `Diagnóstico: ${pat.diagnosis}` : null,
+      pat.diagnosis ? `Planteamiento: ${pat.diagnosis}` : null,
       `Biomaterial solicitado: ${this.biomaterial}`,
       '',
       'PLAN A — SISTEMAS PRINCIPALES (SETS COMPLETOS):'
@@ -409,12 +562,19 @@ export class OrderListManager {
       setsA.forEach((s, i) => {
         lines.push(`  ${i + 1}. ${s.setName}`);
         if (s.system) lines.push(`     Sistema: ${s.system}`);
-        if (s.details.length) lines.push(`     ${s.details.join(' | ')}`);
+        if (s.details.length === 1) {
+          lines.push(`     ${s.details[0]}`);
+        } else if (s.details.length > 1) {
+          s.details.forEach((d) => lines.push(`     • ${d}`));
+        }
       });
     }
 
     if (canalM?.result?.displayValue) {
       lines.push(`  • Referencia endomedular medida (istmo): ${canalM.result.displayValue}`);
+    }
+    if (implantLenM?.result?.displayValue) {
+      lines.push(`  • Longitud útil estimada de implante: ${implantLenM.result.displayValue}`);
     }
 
     if (this.planBItems.length > 0) {
