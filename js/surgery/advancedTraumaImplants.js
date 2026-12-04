@@ -2,8 +2,9 @@
  * TraumaPlan — Implantes Avanzados de Osteosíntesis con Vistas AP / Lateral (advancedTraumaImplants.js)
  * Incluye Obenque refinado (Rótula ancho libre / Olécranon 2K o 1 Tornillo Ø6.5),
  * Clavo de Húmero, Placa Helicoidal de Húmero (MIPO 90°), Placas Condilares de
- * Húmero Distal (Medial y Dorsolateral) y Familia de Placas de Reconstrucción Maleables
- * (Recta, Curva Pelvis/Acetábulo, En J, En Y, Spring Plate, Sínfisis Púbica y Calcáneo Perimetral)
+ * Húmero Distal (Medial y Dorsolateral), Placa Anatómica de Olécranon (con tornillo Home-Run),
+ * Familia de Placas de Reconstrucción Maleables (7 formas), Familia Pilón Tibial y Tobillo
+ * (Medial, Anterolateral/Chaput, Posterior/Sostén y Peroné Distal) y Clavo Femoral Retrógrado
  * con muescas LC-DCP de bajo perfil, Combi-Holes, halo de contraste radiográfico y
  * gestión individual de tornillos (Bloqueado vs. Cortical, color, longitud y ángulo).
  */
@@ -95,6 +96,60 @@ export const RECON_VARIANTS = [
 
 export function getReconVariantSpec(variantId) {
   return RECON_VARIANTS.find((v) => v.id === variantId) || RECON_VARIANTS[0];
+}
+
+export const PILON_VARIANTS = [
+  {
+    id: 'medial_distal_tibia',
+    label: 'Tibia Distal Medial (Cuchara 3.5 / 2.7 mm)',
+    shortLabel: 'Tibia Dist. Medial',
+    holeOptions: [6, 8, 10, 12, 14],
+    defaultHoles: 8,
+    distalCount: 4,
+    baseHeadMm: 44,
+    pitchMm: 14
+  },
+  {
+    id: 'anterolateral_distal_tibia',
+    label: 'Tibia Distal Anterolateral (Chaput / L)',
+    shortLabel: 'Tibia Anterolat.',
+    holeOptions: [6, 8, 10, 12, 14],
+    defaultHoles: 8,
+    distalCount: 4,
+    baseHeadMm: 42,
+    pitchMm: 14
+  },
+  {
+    id: 'posterior_distal_tibia',
+    label: 'Tibia Distal Posterior / Posterolateral (Sostén)',
+    shortLabel: 'Tibia Posterior',
+    holeOptions: [5, 7, 9, 11],
+    defaultHoles: 7,
+    distalCount: 3,
+    baseHeadMm: 36,
+    pitchMm: 14
+  },
+  {
+    id: 'distal_fibula',
+    label: 'Peroné Distal Anatómica (2.7 / 3.5 mm)',
+    shortLabel: 'Peroné Distal',
+    holeOptions: [6, 8, 10, 12],
+    defaultHoles: 8,
+    distalCount: 4,
+    baseHeadMm: 38,
+    pitchMm: 12
+  }
+];
+
+export function getPilonVariantSpec(variantId) {
+  return PILON_VARIANTS.find((v) => v.id === variantId) || PILON_VARIANTS[0];
+}
+
+export function getPilonLengthMm(variantId, holes) {
+  const v = getPilonVariantSpec(variantId);
+  const h = Number(holes || v.defaultHoles);
+  const shaft = Math.max(2, h - v.distalCount);
+  return v.baseHeadMm + shaft * v.pitchMm;
 }
 
 export function makeReconPresetCtrlPts(variantId = 'straight', holes = 8) {
@@ -268,6 +323,55 @@ export const ADVANCED_TRAUMA_CATALOG = {
         { x: 0, y: 0 },
         { x: 0, y: 56 }
       ]
+    }
+  },
+  plate_pilon_ankle: {
+    id: 'plate_pilon_ankle',
+    name: 'Placas Pilón Tibial y Tobillo',
+    shortName: 'Pilón / Tobillo',
+    category: 'Medial · Anterolateral (Chaput) · Posterior · Peroné Distal · AP/Lat',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    pilonVariants: PILON_VARIANTS,
+    holeOptions: [6, 8, 10, 12, 14],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#00e5ff',
+      pilonVariant: 'medial_distal_tibia',
+      systemMm: 3.5,
+      holes: 8,
+      lengthMm: 100
+    }
+  },
+  nail_femur_retrograde: {
+    id: 'nail_femur_retrograde',
+    name: 'Clavo Femoral Retrógrado',
+    shortName: 'Clavo Retrógrado',
+    category: 'Fémur Distal / Diafisario · Bloq. Condilares + Prox. (AP / Lat)',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    diaOptionsMm: [9, 10, 11, 12, 13],
+    lenOptionsMm: [160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#ff2a85',
+      diameterMm: 11,
+      lengthMm: 240,
+      proxScrews: 2,
+      distScrews: 3
+    }
+  },
+  plate_olecranon: {
+    id: 'plate_olecranon',
+    name: 'Placa Anatómica de Olécranon',
+    shortName: 'Placa Olécranon',
+    category: 'Gancho proximal + Tornillo Home-Run + Coronoideo (Lat / AP)',
+    viewLabels: { front: 'Lateral', profile: 'AP (Dorsal)' },
+    holeOptions: [5, 7, 9, 11],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#00e5ff',
+      systemMm: 3.5,
+      holes: 7,
+      lengthMm: 102
     }
   }
 };
@@ -1005,6 +1109,214 @@ export function buildAdvancedImplantScrews(item, previousScrews = []) {
     return out;
   }
 
+  if (item.type === 'plate_pilon_ankle') {
+    const vSpec = getPilonVariantSpec(item.pilonVariant || 'medial_distal_tibia');
+    const holes = Number(item.holes || vSpec.defaultHoles);
+    const shaftHoles = Math.max(2, holes - vSpec.distalCount);
+    const isFibula = vSpec.id === 'distal_fibula';
+    const isPost = vSpec.id === 'posterior_distal_tibia';
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const isAntiglide = isPost && i === shaftHoles - 1;
+      out.push(
+        mergePrev({
+          id: `pa_s${i}`,
+          shortLabel: `${i + 1}`,
+          label: isAntiglide ? `Antideslizante #${i + 1}` : `Diáfisis #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === shaftHoles - 1 || i % 2 === 0,
+          lockType: isAntiglide ? 'cortical' : 'locking',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: isFibula ? 16 : 32,
+          minLenMm: 10,
+          maxLenMm: isFibula ? 68 : 62,
+          maxVarAngleDeg: 15,
+          color: isAntiglide ? '#ff6a00' : '#ffee00'
+        })
+      );
+    }
+
+    const distalDefsByVariant = {
+      medial_distal_tibia: [
+        { sl: 'R1', lb: 'Supraplafond #1', dia: 3.5, len: 40, col: '#00e5ff' },
+        { sl: 'R2', lb: 'Rafting Subcondral #2', dia: 2.7, len: 46, col: '#00e5ff' },
+        { sl: 'R3', lb: 'Rafting Subcondral #3', dia: 2.7, len: 44, col: '#00e5ff' },
+        { sl: 'M1', lb: 'Maleolar Ascendente', dia: 2.7, len: 38, col: '#22ff66' }
+      ],
+      anterolateral_distal_tibia: [
+        { sl: 'C1', lb: 'Chaput Lateral #1', dia: 2.7, len: 38, col: '#00e5ff' },
+        { sl: 'C2', lb: 'Rafting Anterior #2', dia: 2.7, len: 42, col: '#00e5ff' },
+        { sl: 'C3', lb: 'Rafting Anterior #3', dia: 2.7, len: 42, col: '#00e5ff' },
+        { sl: 'C4', lb: 'Rafting Medial #4', dia: 2.7, len: 36, col: '#22ff66' }
+      ],
+      posterior_distal_tibia: [
+        { sl: 'V1', lb: 'Volkmann Sostén #1', dia: 3.5, len: 38, col: '#00e5ff' },
+        { sl: 'V2', lb: 'Volkmann Subcondral #2', dia: 3.5, len: 40, col: '#00e5ff' },
+        { sl: 'V3', lb: 'Volkmann Distal #3', dia: 2.7, len: 36, col: '#22ff66' }
+      ],
+      distal_fibula: [
+        { sl: 'F1', lb: 'Maléolo Lat. Prox.', dia: 2.7, len: 16, col: '#00e5ff' },
+        { sl: 'F2', lb: 'Maléolo Lat. Ant.', dia: 2.7, len: 15, col: '#00e5ff' },
+        { sl: 'F3', lb: 'Maléolo Lat. Post.', dia: 2.7, len: 15, col: '#00e5ff' },
+        { sl: 'F4', lb: 'Punta Maleolar', dia: 2.7, len: 14, col: '#22ff66' }
+      ]
+    };
+
+    const distDefs = distalDefsByVariant[vSpec.id] || distalDefsByVariant.medial_distal_tibia;
+    distDefs.forEach((d, i) => {
+      out.push(
+        mergePrev({
+          id: `pa_d${i}`,
+          shortLabel: d.sl,
+          label: d.lb,
+          role: 'head',
+          active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: d.dia,
+          lengthMm: d.len,
+          minLenMm: 10,
+          maxLenMm: isFibula ? 44 : 66,
+          maxVarAngleDeg: 15,
+          color: d.col
+        })
+      );
+    });
+    return out;
+  }
+
+  if (item.type === 'nail_femur_retrograde') {
+    const pCount = clamp(Number(item.proxScrews ?? 2), 0, 2);
+    const dCount = clamp(Number(item.distScrews ?? 3), 2, 4);
+
+    for (let i = 0; i < pCount; i++) {
+      out.push(
+        mergePrev({
+          id: `rf_prox_${i}`,
+          shortLabel: `P${i + 1}`,
+          label: `Bloqueo Proximal AP #${i + 1}`,
+          role: 'prox_ap',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: false,
+          diameterMm: 5.0,
+          lengthMm: 44,
+          minLenMm: 22,
+          maxLenMm: 80,
+          maxVarAngleDeg: 6,
+          color: '#00e5ff'
+        })
+      );
+    }
+
+    const distSpecs = [
+      { sl: 'D1', lb: 'Condilar Distal ML #1', len: 72, col: '#22ff66' },
+      { sl: 'D2', lb: 'Condilar Oblicuo #2', len: 74, col: '#ffee00' },
+      { sl: 'D3', lb: 'Condilar Transverso #3', len: 66, col: '#00e5ff' },
+      { sl: 'D4', lb: 'Condilar AP #4', len: 58, col: '#ff6a00' }
+    ];
+    for (let i = 0; i < dCount; i++) {
+      const ds = distSpecs[i] || distSpecs[0];
+      out.push(
+        mergePrev({
+          id: `rf_dist_${i}`,
+          shortLabel: ds.sl,
+          label: ds.lb,
+          role: 'head',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: false,
+          diameterMm: 5.0,
+          lengthMm: ds.len,
+          minLenMm: 26,
+          maxLenMm: 105,
+          maxVarAngleDeg: 10,
+          color: ds.col
+        })
+      );
+    }
+    return out;
+  }
+
+  if (item.type === 'plate_olecranon') {
+    const holes = Number(item.holes || 7);
+    const shaftHoles = Math.max(2, holes - 3);
+
+    out.push(
+      mergePrev({
+        id: 'ol_hr',
+        shortLabel: 'HR',
+        label: 'Tornillo Home-Run (Intramedular)',
+        role: 'head',
+        active: true,
+        lockType: 'locking',
+        supportsLockToggle: true,
+        diameterMm: 3.5,
+        lengthMm: 64,
+        minLenMm: 28,
+        maxLenMm: 105,
+        maxVarAngleDeg: 14,
+        color: '#22ff66'
+      })
+    );
+    out.push(
+      mergePrev({
+        id: 'ol_p0',
+        shortLabel: 'P1',
+        label: 'Proximal Subcondral #1',
+        role: 'head',
+        active: true,
+        lockType: 'locking',
+        supportsLockToggle: true,
+        diameterMm: 2.7,
+        lengthMm: 28,
+        minLenMm: 12,
+        maxLenMm: 54,
+        maxVarAngleDeg: 15,
+        color: '#00e5ff'
+      })
+    );
+    out.push(
+      mergePrev({
+        id: 'ol_p1',
+        shortLabel: 'P2',
+        label: 'Sostén Coronoideo #2',
+        role: 'head',
+        active: true,
+        lockType: 'locking',
+        supportsLockToggle: true,
+        diameterMm: 3.5,
+        lengthMm: 36,
+        minLenMm: 14,
+        maxLenMm: 62,
+        maxVarAngleDeg: 15,
+        color: '#00e5ff'
+      })
+    );
+
+    for (let i = 0; i < shaftHoles; i++) {
+      out.push(
+        mergePrev({
+          id: `ol_s${i}`,
+          shortLabel: `${i + 1}`,
+          label: `Diáfisis Cubital #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === shaftHoles - 1 || i % 2 === 0,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: 22,
+          minLenMm: 10,
+          maxLenMm: 46,
+          maxVarAngleDeg: 15,
+          color: '#ffee00'
+        })
+      );
+    }
+    return out;
+  }
+
   return out;
 }
 
@@ -1209,6 +1521,226 @@ export function getAdvancedScrewsLayoutLocalMm(item) {
     return res;
   }
 
+  if (item.type === 'plate_pilon_ankle') {
+    const vSpec = getPilonVariantSpec(item.pilonVariant || 'medial_distal_tibia');
+    const holes = Number(item.holes || vSpec.defaultHoles);
+    const len = getPilonLengthMm(vSpec.id, holes) * ls;
+    const halfL = len / 2;
+    const shaftHoles = Math.max(2, holes - vSpec.distalCount);
+    const halfT = (vSpec.id === 'distal_fibula' ? 1.35 : 1.7) * ws;
+
+    if (vSpec.id === 'medial_distal_tibia') {
+      const yTop = -halfL + 10;
+      const yMid = halfL - 44;
+      const distEdge = [
+        { x: -5.0, y: halfL - 28, ang: 4 },
+        { x: -8.8, y: halfL - 19, ang: 0 },
+        { x: -11.0, y: halfL - 11, ang: -4 },
+        { x: -11.5, y: halfL - 3.5, ang: -22 }
+      ];
+      const distFace = [
+        { x: 0, y: halfL - 28 },
+        { x: -5.4, y: halfL - 16 },
+        { x: 5.4, y: halfL - 16 },
+        { x: 0, y: halfL - 6 }
+      ];
+      screws.forEach((sc) => {
+        if (sc.id.startsWith('pa_s')) {
+          const i = parseInt(sc.id.replace('pa_s', ''), 10) || 0;
+          const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+          const cy = yTop + (yMid - yTop) * t;
+          pushEntry(sc, { x: !isProfile ? -halfT * 0.6 : 0, y: cy }, 0, !isProfile);
+        } else if (sc.id.startsWith('pa_d')) {
+          const i = parseInt(sc.id.replace('pa_d', ''), 10) || 0;
+          if (!isProfile) {
+            const ds = distEdge[i] || distEdge[0];
+            pushEntry(sc, { x: ds.x, y: ds.y }, ds.ang * RAD_PER_DEG, true);
+          } else {
+            const df = distFace[i] || distFace[0];
+            pushEntry(sc, { x: df.x, y: df.y }, 0, false);
+          }
+        }
+      });
+      return res;
+    }
+
+    if (vSpec.id === 'anterolateral_distal_tibia') {
+      const yTop = -halfL + 10;
+      const yMid = halfL - 38;
+      const distEdge = [
+        { x: -3.5, y: halfL - 22, ang: 2 },
+        { x: -5.8, y: halfL - 15, ang: 0 },
+        { x: -7.2, y: halfL - 9, ang: -2 },
+        { x: -7.5, y: halfL - 4, ang: -6 }
+      ];
+      const distFace = [
+        { x: -7.5, y: halfL - 9.5 },
+        { x: -0.5, y: halfL - 9.5 },
+        { x: 6.5, y: halfL - 9.5 },
+        { x: 13.0, y: halfL - 9.5 }
+      ];
+      screws.forEach((sc) => {
+        if (sc.id.startsWith('pa_s')) {
+          const i = parseInt(sc.id.replace('pa_s', ''), 10) || 0;
+          const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+          const cy = yTop + (yMid - yTop) * t;
+          pushEntry(sc, { x: isProfile ? -halfT * 0.6 : -3, y: cy }, 0, isProfile);
+        } else if (sc.id.startsWith('pa_d')) {
+          const i = parseInt(sc.id.replace('pa_d', ''), 10) || 0;
+          if (isProfile) {
+            const ds = distEdge[i] || distEdge[0];
+            pushEntry(sc, { x: ds.x, y: ds.y }, ds.ang * RAD_PER_DEG, true);
+          } else {
+            const df = distFace[i] || distFace[0];
+            pushEntry(sc, { x: df.x, y: df.y }, 0, false);
+          }
+        }
+      });
+      return res;
+    }
+
+    if (vSpec.id === 'posterior_distal_tibia') {
+      const yTop = -halfL + 10;
+      const yMid = halfL - 32;
+      const distEdge = [
+        { x: 3.4, y: halfL - 20, ang: 182 },
+        { x: 5.4, y: halfL - 12, ang: 180 },
+        { x: 6.0, y: halfL - 5, ang: 174 }
+      ];
+      const distFace = [
+        { x: -6.8, y: halfL - 10 },
+        { x: 0, y: halfL - 7.5 },
+        { x: 6.8, y: halfL - 10 }
+      ];
+      screws.forEach((sc) => {
+        if (sc.id.startsWith('pa_s')) {
+          const i = parseInt(sc.id.replace('pa_s', ''), 10) || 0;
+          const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+          const cy = yTop + (yMid - yTop) * t;
+          pushEntry(sc, { x: isProfile ? halfT * 0.6 : 0, y: cy }, Math.PI, isProfile);
+        } else if (sc.id.startsWith('pa_d')) {
+          const i = parseInt(sc.id.replace('pa_d', ''), 10) || 0;
+          if (isProfile) {
+            const ds = distEdge[i] || distEdge[0];
+            pushEntry(sc, { x: ds.x, y: ds.y }, ds.ang * RAD_PER_DEG, true);
+          } else {
+            const df = distFace[i] || distFace[0];
+            pushEntry(sc, { x: df.x, y: df.y }, Math.PI, false);
+          }
+        }
+      });
+      return res;
+    }
+
+    // distal_fibula
+    const yTop = -halfL + 9;
+    const yMid = halfL - 34;
+    const distEdge = [
+      { x: 2.2, y: halfL - 24, ang: 184 },
+      { x: 4.5, y: halfL - 16, ang: 180 },
+      { x: 5.5, y: halfL - 9, ang: 174 },
+      { x: 5.0, y: halfL - 3.5, ang: 166 }
+    ];
+    const distFace = [
+      { x: 0, y: halfL - 24 },
+      { x: -3.2, y: halfL - 15 },
+      { x: 3.2, y: halfL - 15 },
+      { x: 0, y: halfL - 6 }
+    ];
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('pa_s')) {
+        const i = parseInt(sc.id.replace('pa_s', ''), 10) || 0;
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yTop + (yMid - yTop) * t;
+        pushEntry(sc, { x: !isProfile ? halfT * 0.6 : 0, y: cy }, Math.PI, !isProfile);
+      } else if (sc.id.startsWith('pa_d')) {
+        const i = parseInt(sc.id.replace('pa_d', ''), 10) || 0;
+        if (!isProfile) {
+          const ds = distEdge[i] || distEdge[0];
+          pushEntry(sc, { x: ds.x, y: ds.y }, ds.ang * RAD_PER_DEG, true);
+        } else {
+          const df = distFace[i] || distFace[0];
+          pushEntry(sc, { x: df.x, y: df.y }, Math.PI, false);
+        }
+      }
+    });
+    return res;
+  }
+
+  if (item.type === 'nail_femur_retrograde') {
+    const len = Number(item.lengthMm || 240) * ls;
+    const halfL = len / 2;
+    const proxYs = [-halfL + 22, -halfL + 38];
+    const distSpecs = [
+      { dy: 14, ang: 0, isAp: false },
+      { dy: 26, ang: 11, isAp: false },
+      { dy: 38, ang: 0, isAp: false },
+      { dy: 52, ang: 0, isAp: true }
+    ];
+
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('rf_prox_')) {
+        const i = parseInt(sc.id.replace('rf_prox_', ''), 10) || 0;
+        const cy = proxYs[i] ?? proxYs[0];
+        const cx = isProfile ? -1.4 : 0;
+        const showLong = isProfile;
+        const origin = showLong ? { x: cx - 22, y: cy } : { x: cx, y: cy };
+        pushEntry(sc, origin, 0, showLong);
+      } else if (sc.id.startsWith('rf_dist_')) {
+        const i = parseInt(sc.id.replace('rf_dist_', ''), 10) || 0;
+        const ds = distSpecs[i] || distSpecs[0];
+        const cy = halfL - ds.dy;
+        const cx = isProfile ? 3.2 * (1 - ds.dy / 70) : 0;
+        const showLong = isProfile ? ds.isAp : !ds.isAp;
+        const rad = (showLong ? ds.ang : 0) * RAD_PER_DEG;
+        const halfSpan = ds.isAp ? 28 : 34;
+        const origin = showLong
+          ? { x: cx - Math.cos(rad) * halfSpan, y: cy - Math.sin(rad) * halfSpan }
+          : { x: cx, y: cy };
+        pushEntry(sc, origin, rad, showLong);
+      }
+    });
+    return res;
+  }
+
+  if (item.type === 'plate_olecranon') {
+    const holes = Number(item.holes || 7);
+    const shaftHoles = Math.max(2, holes - 3);
+    const len = (46 + shaftHoles * 14) * ls;
+    const halfL = len / 2;
+    const halfT = 1.65 * ws;
+    const yTop = -halfL + 42;
+    const yBot = halfL - 10;
+
+    screws.forEach((sc) => {
+      if (sc.id === 'ol_hr') {
+        if (!isProfile) {
+          pushEntry(sc, { x: -6.5, y: -halfL + 4.5 }, 83 * RAD_PER_DEG, true);
+        } else {
+          pushEntry(sc, { x: 0, y: -halfL + 5.5 }, 90 * RAD_PER_DEG, true);
+        }
+      } else if (sc.id === 'ol_p0') {
+        if (!isProfile) {
+          pushEntry(sc, { x: -2.0, y: -halfL + 15.5 }, 172 * RAD_PER_DEG, true);
+        } else {
+          pushEntry(sc, { x: -3.8, y: -halfL + 18 }, Math.PI, false);
+        }
+      } else if (sc.id === 'ol_p1') {
+        if (!isProfile) {
+          pushEntry(sc, { x: 0.4, y: -halfL + 27.5 }, 196 * RAD_PER_DEG, true);
+        } else {
+          pushEntry(sc, { x: 3.8, y: -halfL + 27 }, Math.PI, false);
+        }
+      } else if (sc.id.startsWith('ol_s')) {
+        const i = parseInt(sc.id.replace('ol_s', ''), 10) || 0;
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yTop + (yBot - yTop) * t;
+        pushEntry(sc, { x: !isProfile ? halfT * 0.6 : 0, y: cy }, Math.PI, !isProfile);
+      }
+    });
+    return res;
+  }
+
   return res;
 }
 
@@ -1252,6 +1784,18 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
       rotate: { x: 0, y: len / 2 + 18 },
       bendNodes: [],
       widthNode: showWidth ? { x: halfW + 8, y: 0 } : null
+    };
+  }
+
+  if (
+    item.type === 'plate_pilon_ankle' ||
+    item.type === 'nail_femur_retrograde' ||
+    item.type === 'plate_olecranon'
+  ) {
+    return {
+      rotate: { x: 0, y: -len / 2 - 18 },
+      bendNodes: [],
+      widthNode: null
     };
   }
 
@@ -1488,7 +2032,7 @@ function renderAdvancedScrews(ctx, px, item, lw, opts = {}) {
     }
 
     if (!visibleLongitudinal) {
-      if (item.type === 'nail_humerus' || (item.type === 'plate_humerus_distal_medial' && item.viewMode === 'profile' && screw.role === 'head')) {
+      if (item.type === 'nail_humerus' || item.type === 'nail_femur_retrograde' || (item.type === 'plate_humerus_distal_medial' && item.viewMode === 'profile' && screw.role === 'head')) {
         drawAxialScrewHead(ctx, origin.x * px, origin.y * px, Math.max(2.1 * px, 3.2), scCol, screw.lockType === 'locking');
       }
       return;
@@ -2137,20 +2681,558 @@ function drawMalleableReconPlate(ctx, px, item, stroke, fill, lw, opts) {
   renderAdvancedScrews(ctx, px, item, lw, opts);
 }
 
+/* ============================================================
+   6. FAMILIA PILÓN TIBIAL Y TOBILLO (4 PLACAS ANATÓMICAS)
+   ============================================================ */
+
+function drawLcDcpSideEdge(ctx, xEdge, yStart, yEnd, count, notchDepth, sideDir, px) {
+  if (count < 2) {
+    ctx.lineTo(xEdge, yEnd);
+    return;
+  }
+  const step = (yEnd - yStart) / (count - 1);
+  const footHalf = Math.min(2.5 * px, step * 0.24);
+  for (let i = 0; i < count - 1; i++) {
+    const y1 = yStart + step * i + footHalf;
+    const y2 = yStart + step * (i + 1) - footHalf;
+    ctx.lineTo(xEdge, y1);
+    if (y2 > y1 + 1) {
+      const span = y2 - y1;
+      const xIn = xEdge + sideDir * notchDepth;
+      ctx.bezierCurveTo(xIn, y1 + span * 0.18, xIn, y2 - span * 0.18, xEdge, y2);
+    }
+  }
+  ctx.lineTo(xEdge, yEnd);
+}
+
+function drawPilonAnklePlate(ctx, px, item, stroke, fill, lw, opts) {
+  const vSpec = getPilonVariantSpec(item.pilonVariant || 'medial_distal_tibia');
+  const isProfile = item.viewMode === 'profile';
+  const isLowProfile = item.lowProfile !== false;
+  const holes = Number(item.holes || vSpec.defaultHoles);
+  const len = getPilonLengthMm(vSpec.id, holes) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const shaftHoles = Math.max(2, holes - vSpec.distalCount);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+
+  // --- 6A. TIBIA DISTAL MEDIAL (CUCHARA ANATÓMICA) ---
+  if (vSpec.id === 'medial_distal_tibia') {
+    const yTop = -halfL + 10 * px;
+    const yMid = halfL - 44 * px;
+
+    if (!isProfile) {
+      // AP: de canto sobre cortical medial curvándose hacia maléolo medial (-x)
+      const thick = 3.4 * ws * px;
+      const halfT = thick / 2;
+      const notchD = thick * 0.42;
+
+      ctx.beginPath();
+      ctx.moveTo(-halfT, -halfL + 4 * px);
+      ctx.quadraticCurveTo(0, -halfL - 2 * px, halfT, -halfL + 4 * px);
+      if (isLowProfile) {
+        drawLcDcpSideEdge(ctx, halfT, yTop, yMid + 4 * px, shaftHoles, notchD, -1, px);
+      } else {
+        ctx.lineTo(halfT, yMid + 4 * px);
+      }
+      ctx.bezierCurveTo(
+        halfT - 1.5 * px, halfL - 30 * px,
+        -9.5 * px + halfT, halfL - 18 * px,
+        -11.5 * px + halfT * 0.85, halfL - 2 * px
+      );
+      ctx.quadraticCurveTo(-11.8 * px, halfL + 2.5 * px, -12.0 * px - halfT * 0.85, halfL - 2.5 * px);
+      ctx.bezierCurveTo(
+        -10.5 * px - halfT, halfL - 18 * px,
+        -halfT - 1.5 * px, halfL - 31 * px,
+        -halfT, yMid + 4 * px
+      );
+      ctx.closePath();
+      fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+      for (let i = 0; i < shaftHoles; i++) {
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yTop + (yMid - yTop) * t;
+        const sc = screws.find((s) => s.id === `pa_s${i}`);
+        if (sc && !sc.active) {
+          ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+          ctx.fillRect(-halfT * 0.85, cy - 1.4 * px, thick * 0.85, 2.8 * px);
+        }
+      }
+      renderAdvancedScrews(ctx, px, item, lw, opts);
+      return;
+    }
+
+    // Lateral: cuchara anatómica de frente sobre la cara medial de la tibia distal
+    const sw = 5.4 * ws * px;
+    const hw = 11.2 * ws * px;
+    ctx.beginPath();
+    ctx.moveTo(-sw * 0.72, -halfL + 5 * px);
+    ctx.quadraticCurveTo(0, -halfL - 2.5 * px, sw * 0.72, -halfL + 5 * px);
+    ctx.lineTo(sw, halfL - 42 * px);
+    ctx.bezierCurveTo(sw + 1.5 * px, halfL - 30 * px, hw, halfL - 24 * px, hw * 0.96, halfL - 12 * px);
+    ctx.quadraticCurveTo(hw * 0.6, halfL + 1 * px, 0, halfL + 2.5 * px);
+    ctx.quadraticCurveTo(-hw * 0.6, halfL + 1 * px, -hw * 0.96, halfL - 12 * px);
+    ctx.bezierCurveTo(-hw, halfL - 24 * px, -sw - 1.5 * px, halfL - 30 * px, -sw, halfL - 42 * px);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yMid - yTop) * t;
+      const sc = screws.find((s) => s.id === `pa_s${i}`);
+      drawCombiHolePx(ctx, 0, cy, 1.85 * px, 2.75 * px, 0, stroke, sc, showAxial);
+    }
+    const distFace = [
+      { x: 0, y: halfL - 28 * px },
+      { x: -5.4 * px, y: halfL - 16 * px },
+      { x: 5.4 * px, y: halfL - 16 * px },
+      { x: 0, y: halfL - 6 * px }
+    ];
+    distFace.forEach((pt, i) => {
+      const sc = screws.find((s) => s.id === `pa_d${i}`);
+      drawCombiHolePx(ctx, pt.x, pt.y, 1.9 * px, 1.9 * px, 0, stroke, sc, showAxial);
+    });
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // --- 6B. TIBIA DISTAL ANTEROLATERAL (CHAPUT / L) ---
+  if (vSpec.id === 'anterolateral_distal_tibia') {
+    const yTop = -halfL + 10 * px;
+    const yMid = halfL - 38 * px;
+
+    if (!isProfile) {
+      // AP: silueta en L distal sobre columna anterolateral / tubérculo de Chaput
+      const sx = -3 * px;
+      const sw = 5.2 * ws * px;
+      const footTop = halfL - 17 * px;
+      const footBot = halfL - 2 * px;
+      const footL = -12.5 * ws * px;
+      const footR = 17.5 * ws * px;
+
+      ctx.beginPath();
+      ctx.moveTo(sx - sw * 0.72, -halfL + 5 * px);
+      ctx.quadraticCurveTo(sx, -halfL - 2.5 * px, sx + sw * 0.72, -halfL + 5 * px);
+      ctx.lineTo(sx + sw, halfL - 32 * px);
+      ctx.quadraticCurveTo(sx + sw + 2 * px, footTop - 2 * px, footR - 4 * px, footTop);
+      ctx.quadraticCurveTo(footR + 2 * px, (footTop + footBot) / 2, footR - 3 * px, footBot);
+      ctx.lineTo(footL + 4 * px, footBot);
+      ctx.quadraticCurveTo(footL - 2 * px, (footTop + footBot) / 2, footL + 2 * px, footTop - 1 * px);
+      ctx.quadraticCurveTo(sx - sw, halfL - 24 * px, sx - sw, halfL - 34 * px);
+      ctx.closePath();
+      fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+      for (let i = 0; i < shaftHoles; i++) {
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yTop + (yMid - yTop) * t;
+        const sc = screws.find((s) => s.id === `pa_s${i}`);
+        drawCombiHolePx(ctx, sx, cy, 1.8 * px, 2.65 * px, 0, stroke, sc, showAxial);
+      }
+      const distXs = [-7.5, -0.5, 6.5, 13.0];
+      distXs.forEach((dx, i) => {
+        const sc = screws.find((s) => s.id === `pa_d${i}`);
+        drawCombiHolePx(ctx, dx * px, halfL - 9.5 * px, 1.85 * px, 1.85 * px, 0, stroke, sc, showAxial);
+      });
+      renderAdvancedScrews(ctx, px, item, lw, opts);
+      return;
+    }
+
+    // Lateral: de canto sobre cortical anterior curvándose hacia labio anterior (-x)
+    const thick = 3.3 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+
+    ctx.beginPath();
+    ctx.moveTo(-halfT, -halfL + 4 * px);
+    ctx.quadraticCurveTo(0, -halfL - 2 * px, halfT, -halfL + 4 * px);
+    if (isLowProfile) {
+      drawLcDcpSideEdge(ctx, halfT, yTop, yMid + 4 * px, shaftHoles, notchD, -1, px);
+    } else {
+      ctx.lineTo(halfT, yMid + 4 * px);
+    }
+    ctx.bezierCurveTo(
+      halfT - 1 * px, halfL - 26 * px,
+      -6.5 * px + halfT, halfL - 14 * px,
+      -7.5 * px + halfT * 0.85, halfL - 2 * px
+    );
+    ctx.quadraticCurveTo(-7.8 * px, halfL + 2 * px, -7.8 * px - halfT * 0.85, halfL - 2 * px);
+    ctx.bezierCurveTo(
+      -7.0 * px - halfT, halfL - 15 * px,
+      -halfT - 1 * px, halfL - 27 * px,
+      -halfT, yMid + 4 * px
+    );
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yMid - yTop) * t;
+      const sc = screws.find((s) => s.id === `pa_s${i}`);
+      if (sc && !sc.active) {
+        ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+        ctx.fillRect(-halfT * 0.85, cy - 1.4 * px, thick * 0.85, 2.8 * px);
+      }
+    }
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // --- 6C. TIBIA DISTAL POSTERIOR / POSTEROLATERAL (SOSTÉN / VOLKMANN) ---
+  if (vSpec.id === 'posterior_distal_tibia') {
+    const yTop = -halfL + 10 * px;
+    const yMid = halfL - 32 * px;
+
+    if (!isProfile) {
+      // AP: placa de sostén posterior en T/trébol sobre maléolo posterior
+      const sw = 4.8 * ws * px;
+      const hw = 11.4 * ws * px;
+      ctx.beginPath();
+      ctx.moveTo(-sw * 0.74, -halfL + 5 * px);
+      ctx.quadraticCurveTo(0, -halfL - 2 * px, sw * 0.74, -halfL + 5 * px);
+      ctx.lineTo(sw, halfL - 28 * px);
+      ctx.quadraticCurveTo(hw, halfL - 22 * px, hw, halfL - 10 * px);
+      ctx.quadraticCurveTo(hw * 0.55, halfL + 1.5 * px, 0, halfL + 2 * px);
+      ctx.quadraticCurveTo(-hw * 0.55, halfL + 1.5 * px, -hw, halfL - 10 * px);
+      ctx.quadraticCurveTo(-hw, halfL - 22 * px, -sw, halfL - 28 * px);
+      ctx.closePath();
+      fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+      for (let i = 0; i < shaftHoles; i++) {
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yTop + (yMid - yTop) * t;
+        const sc = screws.find((s) => s.id === `pa_s${i}`);
+        drawCombiHolePx(ctx, 0, cy, 1.75 * px, 2.65 * px, 0, stroke, sc, showAxial);
+      }
+      const distPts = [
+        { x: -6.8 * px, y: halfL - 10 * px },
+        { x: 0, y: halfL - 7.5 * px },
+        { x: 6.8 * px, y: halfL - 10 * px }
+      ];
+      distPts.forEach((pt, i) => {
+        const sc = screws.find((s) => s.id === `pa_d${i}`);
+        drawCombiHolePx(ctx, pt.x, pt.y, 1.9 * px, 1.9 * px, 0, stroke, sc, showAxial);
+      });
+      renderAdvancedScrews(ctx, px, item, lw, opts);
+      return;
+    }
+
+    // Lateral: de canto sobre cortical posterior (+x), sosteniendo el maléolo posterior (Volkmann)
+    const thick = 3.2 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+
+    ctx.beginPath();
+    ctx.moveTo(halfT, -halfL + 4 * px);
+    ctx.quadraticCurveTo(0, -halfL - 2 * px, -halfT, -halfL + 4 * px);
+    if (isLowProfile) {
+      drawLcDcpSideEdge(ctx, -halfT, yTop, yMid + 4 * px, shaftHoles, notchD, 1, px);
+    } else {
+      ctx.lineTo(-halfT, yMid + 4 * px);
+    }
+    ctx.bezierCurveTo(
+      -halfT + 1.5 * px, halfL - 22 * px,
+      5.5 * px - halfT, halfL - 12 * px,
+      6.2 * px - halfT * 0.85, halfL - 2 * px
+    );
+    ctx.quadraticCurveTo(6.4 * px, halfL + 2 * px, 6.4 * px + halfT * 0.85, halfL - 2 * px);
+    ctx.bezierCurveTo(
+      5.8 * px + halfT, halfL - 13 * px,
+      halfT + 1.5 * px, halfL - 23 * px,
+      halfT, yMid + 4 * px
+    );
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yMid - yTop) * t;
+      const sc = screws.find((s) => s.id === `pa_s${i}`);
+      if (sc && !sc.active) {
+        ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+        ctx.fillRect(-halfT * 0.85, cy - 1.4 * px, thick * 0.85, 2.8 * px);
+      }
+    }
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // --- 6D. PERONÉ DISTAL ANATÓMICA (2.7 / 3.5 mm) ---
+  const yTop = -halfL + 9 * px;
+  const yMid = halfL - 34 * px;
+
+  if (!isProfile) {
+    // AP: de canto sobre cortical lateral del peroné (+x)
+    const thick = 2.7 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+
+    ctx.beginPath();
+    ctx.moveTo(halfT, -halfL + 4 * px);
+    ctx.quadraticCurveTo(0, -halfL - 2 * px, -halfT, -halfL + 4 * px);
+    if (isLowProfile) {
+      drawLcDcpSideEdge(ctx, -halfT, yTop, yMid + 3 * px, shaftHoles, notchD, 1, px);
+    } else {
+      ctx.lineTo(-halfT, yMid + 3 * px);
+    }
+    ctx.bezierCurveTo(
+      -halfT + 1.5 * px, halfL - 24 * px,
+      5.2 * px - halfT, halfL - 13 * px,
+      5.2 * px - halfT * 0.85, halfL - 2 * px
+    );
+    ctx.quadraticCurveTo(5.4 * px, halfL + 2 * px, 5.6 * px + halfT * 0.85, halfL - 2.5 * px);
+    ctx.bezierCurveTo(
+      5.8 * px + halfT, halfL - 13 * px,
+      halfT + 1.5 * px, halfL - 25 * px,
+      halfT, yMid + 3 * px
+    );
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yMid - yTop) * t;
+      const sc = screws.find((s) => s.id === `pa_s${i}`);
+      if (sc && !sc.active) {
+        ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+        ctx.fillRect(-halfT * 0.85, cy - 1.2 * px, thick * 0.85, 2.4 * px);
+      }
+    }
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // Lateral: silueta anatómica de bajo perfil sobre cara lateral del peroné
+  const sw = 4.2 * ws * px;
+  const hw = 7.4 * ws * px;
+  ctx.beginPath();
+  ctx.moveTo(-sw * 0.72, -halfL + 4 * px);
+  ctx.quadraticCurveTo(0, -halfL - 2 * px, sw * 0.72, -halfL + 4 * px);
+  ctx.lineTo(sw, halfL - 30 * px);
+  ctx.bezierCurveTo(sw + 1 * px, halfL - 22 * px, hw, halfL - 19 * px, hw, halfL - 12 * px);
+  ctx.quadraticCurveTo(hw * 0.6, halfL + 1 * px, 0, halfL + 2 * px);
+  ctx.quadraticCurveTo(-hw * 0.6, halfL + 1 * px, -hw, halfL - 12 * px);
+  ctx.bezierCurveTo(-hw, halfL - 19 * px, -sw - 1 * px, halfL - 22 * px, -sw, halfL - 30 * px);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  for (let i = 0; i < shaftHoles; i++) {
+    const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+    const cy = yTop + (yMid - yTop) * t;
+    const sc = screws.find((s) => s.id === `pa_s${i}`);
+    drawCombiHolePx(ctx, 0, cy, 1.55 * px, 2.35 * px, 0, stroke, sc, showAxial);
+  }
+  const distFace = [
+    { x: 0, y: halfL - 24 * px },
+    { x: -3.2 * px, y: halfL - 15 * px },
+    { x: 3.2 * px, y: halfL - 15 * px },
+    { x: 0, y: halfL - 6 * px }
+  ];
+  distFace.forEach((pt, i) => {
+    const sc = screws.find((s) => s.id === `pa_d${i}`);
+    drawCombiHolePx(ctx, pt.x, pt.y, 1.55 * px, 1.55 * px, 0, stroke, sc, showAxial);
+  });
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+/* ============================================================
+   7. CLAVO FEMORAL RETRÓGRADO (AP Y LATERAL CON ARCO ANTERIOR)
+   ============================================================ */
+function drawRetrogradeFemurNail(ctx, px, item, stroke, fill, lw, opts) {
+  const isProfile = item.viewMode === 'profile';
+  const len = Number(item.lengthMm || 240) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const dia = Number(item.diameterMm || 11) * Number(item.widthScale || 1) * px;
+  const rProx = Math.max(dia * 0.46, 3.8 * px);
+  const rDist = Math.max(dia * 0.56, 5.2 * px);
+
+  ctx.beginPath();
+  if (isProfile) {
+    // Lateral: arco anterior fisiológico + ligera curva distal hacia escotadura intercondílea
+    const bowAnt = -5.5 * px;
+    const distShift = 3.5 * px;
+    ctx.moveTo(-1.4 * px - rProx, -halfL + rProx * 1.4);
+    ctx.quadraticCurveTo(-1.4 * px, -halfL - rProx * 0.6, -1.4 * px + rProx, -halfL + rProx * 1.4);
+    ctx.bezierCurveTo(
+      bowAnt + rProx, -halfL * 0.25,
+      bowAnt + rDist * 0.9, halfL * 0.35,
+      distShift + rDist, halfL - 3 * px
+    );
+    ctx.lineTo(distShift + rDist * 0.85, halfL);
+    ctx.lineTo(distShift - rDist * 0.85, halfL);
+    ctx.lineTo(distShift - rDist, halfL - 3 * px);
+    ctx.bezierCurveTo(
+      bowAnt - rDist * 0.9, halfL * 0.35,
+      bowAnt - rProx, -halfL * 0.25,
+      -1.4 * px - rProx, -halfL + rProx * 1.4
+    );
+  } else {
+    // AP: cuerpo recto con punta proximal roma y extremo distal condilar ligeramente ensanchado
+    const yFlare = halfL - 54 * px;
+    ctx.moveTo(-rProx, -halfL + rProx * 1.4);
+    ctx.quadraticCurveTo(0, -halfL - rProx * 0.6, rProx, -halfL + rProx * 1.4);
+    ctx.lineTo(rProx, yFlare);
+    ctx.lineTo(rDist, halfL - 3 * px);
+    ctx.lineTo(rDist * 0.85, halfL);
+    ctx.lineTo(-rDist * 0.85, halfL);
+    ctx.lineTo(-rDist, halfL - 3 * px);
+    ctx.lineTo(-rProx, yFlare);
+  }
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  // Tapón / rosca distal de inserción intercondílea
+  ctx.save();
+  const capX = isProfile ? 3.5 * px : 0;
+  ctx.beginPath();
+  ctx.moveTo(capX - rDist * 0.72, halfL - 5 * px);
+  ctx.lineTo(capX + rDist * 0.72, halfL - 5 * px);
+  ctx.strokeStyle = hexToRgba(stroke, 0.85);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+
+  const layout = getAdvancedScrewsLayoutLocalMm(item);
+  layout.forEach((entry) => {
+    if (item.showScrews === false || !entry.screw.active) {
+      const cy = entry.origin.y * px;
+      const cx = entry.visibleLongitudinal ? (isProfile ? 0 : 0) : entry.origin.x * px;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.0 * px, 0, Math.PI * 2);
+      ctx.fillStyle = '#030712';
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+  });
+
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+/* ============================================================
+   8. PLACA ANATÓMICA DE OLÉCRANON (GANCHO + TORNILLO HOME-RUN)
+   ============================================================ */
+function drawOlecranonPlate(ctx, px, item, stroke, fill, lw, opts) {
+  const isProfile = item.viewMode === 'profile'; // front = Lateral, profile = AP (Dorsal)
+  const isLowProfile = item.lowProfile !== false;
+  const holes = Number(item.holes || 7);
+  const shaftHoles = Math.max(2, holes - 3);
+  const len = (46 + shaftHoles * 14) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+  const yTop = -halfL + 42 * px;
+  const yBot = halfL - 10 * px;
+
+  if (!isProfile) {
+    // LATERAL (PERFIL): gancho proximal abrazando el vértice del olécranon + cresta dorsal cubital
+    const thick = 3.3 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+
+    ctx.beginPath();
+    // Punta anterior del gancho proximal sobre el olécranon
+    ctx.moveTo(-17.5 * px, -halfL + 11 * px);
+    ctx.quadraticCurveTo(-17 * px, -halfL + 1 * px, -6.5 * px, -halfL + 1.5 * px);
+    ctx.bezierCurveTo(
+      2.5 * px, -halfL + 2 * px,
+      halfT + 1.2 * px, -halfL + 14 * px,
+      halfT, -halfL + 34 * px
+    );
+    ctx.lineTo(halfT, halfL - 5 * px);
+    ctx.quadraticCurveTo(0, halfL + 2 * px, -halfT, halfL - 5 * px);
+
+    if (isLowProfile && shaftHoles >= 2) {
+      // Muescas LC-DCP en cara volar (-x) ascendiendo hacia proximal
+      const step = (yBot - yTop) / (shaftHoles - 1);
+      const footHalf = Math.min(2.4 * px, step * 0.24);
+      for (let i = shaftHoles - 1; i >= 1; i--) {
+        const yLow = yTop + step * i - footHalf;
+        const yHigh = yTop + step * (i - 1) + footHalf;
+        ctx.lineTo(-halfT, yLow);
+        if (yLow > yHigh + 1) {
+          const span = yLow - yHigh;
+          ctx.bezierCurveTo(
+            -halfT + notchD, yLow - span * 0.18,
+            -halfT + notchD, yHigh + span * 0.18,
+            -halfT, yHigh
+          );
+        }
+      }
+    }
+
+    ctx.lineTo(-halfT, -halfL + 32 * px);
+    ctx.bezierCurveTo(
+      -halfT - 0.5 * px, -halfL + 16 * px,
+      -5 * px, -halfL + 6 * px,
+      -10 * px, -halfL + 6.5 * px
+    );
+    ctx.quadraticCurveTo(-14.5 * px, -halfL + 7.5 * px, -15 * px, -halfL + 12.5 * px);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    for (let i = 0; i < shaftHoles; i++) {
+      const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+      const cy = yTop + (yBot - yTop) * t;
+      const sc = screws.find((s) => s.id === `ol_s${i}`);
+      if (sc && !sc.active) {
+        ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+        ctx.fillRect(-halfT * 0.85, cy - 1.3 * px, thick * 0.85, 2.6 * px);
+      }
+    }
+
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // AP (DORSAL): vista posterior/dorsal de la placa sobre el olécranon y cresta cubital
+  const sw = 4.6 * ws * px;
+  const hw = 8.4 * ws * px;
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.45, -halfL + 3 * px);
+  ctx.quadraticCurveTo(0, -halfL - 2 * px, hw * 0.45, -halfL + 3 * px);
+  ctx.bezierCurveTo(hw, -halfL + 11 * px, hw, -halfL + 26 * px, sw, -halfL + 36 * px);
+  ctx.lineTo(sw, halfL - 5 * px);
+  ctx.quadraticCurveTo(0, halfL + 2.5 * px, -sw, halfL - 5 * px);
+  ctx.lineTo(-sw, -halfL + 36 * px);
+  ctx.bezierCurveTo(-hw, -halfL + 26 * px, -hw, -halfL + 11 * px, -hw * 0.45, -halfL + 3 * px);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  const scP0 = screws.find((s) => s.id === 'ol_p0');
+  const scP1 = screws.find((s) => s.id === 'ol_p1');
+  drawCombiHolePx(ctx, -3.8 * px, -halfL + 18 * px, 1.7 * px, 1.7 * px, 0, stroke, scP0, showAxial);
+  drawCombiHolePx(ctx, 3.8 * px, -halfL + 27 * px, 1.7 * px, 1.7 * px, 0, stroke, scP1, showAxial);
+
+  for (let i = 0; i < shaftHoles; i++) {
+    const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+    const cy = yTop + (yBot - yTop) * t;
+    const sc = screws.find((s) => s.id === `ol_s${i}`);
+    drawCombiHolePx(ctx, 0, cy, 1.65 * px, 2.55 * px, 0, stroke, sc, showAxial);
+  }
+
+  // Tornillo Home-Run visible longitudinalmente bajando por el canal cubital incluso en AP
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
 export function describeAdvancedTraumaImplant(item) {
   const spec = ADVANCED_TRAUMA_CATALOG[item?.type];
   if (!spec) return 'Implante';
   const side = item.flipped === -1 ? 'Izq.' : 'Der.';
   const view = getAdvancedViewLabel(item);
-  const lpTag = item.type !== 'tension_band' && item.type !== 'nail_humerus' && item.lowProfile !== false ? ' Bajo Perfil' : '';
+  const isNail = item.type === 'nail_humerus' || item.type === 'nail_femur_retrograde';
+  const lpTag = item.type !== 'tension_band' && !isNail && item.lowProfile !== false ? ' Bajo Perfil' : '';
 
   if (item.type === 'tension_band') {
     const v = spec.variants.find((x) => x.id === item.variant)?.label || 'Obenque';
     const wTxt = item.variant === 'patella_k' && item.viewMode !== 'profile' ? ` (ancho ${Math.round(item.widthMm || 22)} mm)` : '';
     return `${spec.name} · ${v}${wTxt} · ${view}`;
   }
-  if (item.type === 'nail_humerus') {
-    return `${spec.name} (${side}, ${view}) · Ø${item.diameterMm || 8} × ${Math.round((item.lengthMm || 240) * (item.lengthScale || 1))} mm`;
+  if (isNail) {
+    const defDia = item.type === 'nail_femur_retrograde' ? 11 : 8;
+    return `${spec.name} (${side}, ${view}) · Ø${item.diameterMm || defDia} × ${Math.round((item.lengthMm || 240) * (item.lengthScale || 1))} mm`;
   }
   const screws = Array.isArray(item.screws) ? item.screws : [];
   const active = screws.filter((s) => s.active);
@@ -2159,6 +3241,10 @@ export function describeAdvancedTraumaImplant(item) {
   if (item.type === 'plate_recon_malleable') {
     const vSpec = getReconVariantSpec(item.reconVariant || 'straight');
     return `Placa Recon. ${vSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || vSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'plate_pilon_ankle') {
+    const pSpec = getPilonVariantSpec(item.pilonVariant || 'medial_distal_tibia');
+    return `Placa ${pSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || pSpec.defaultHoles} orif.${scTag}`;
   }
 
   return `${spec.name}${lpTag} (${side}, ${view}) · ${item.holes || 8} orif.${scTag}`;
@@ -2199,6 +3285,15 @@ export function drawAdvancedTraumaImplant(ctx, engine, calibration, item, opts =
       break;
     case 'plate_recon_malleable':
       drawMalleableReconPlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'plate_pilon_ankle':
+      drawPilonAnklePlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'nail_femur_retrograde':
+      drawRetrogradeFemurNail(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'plate_olecranon':
+      drawOlecranonPlate(ctx, px, item, stroke, fill, lw, opts);
       break;
   }
 

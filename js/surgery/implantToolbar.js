@@ -28,6 +28,9 @@ import {
   RECON_VARIANTS,
   getReconVariantSpec,
   makeReconPresetCtrlPts,
+  PILON_VARIANTS,
+  getPilonVariantSpec,
+  getPilonLengthMm,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   describeAdvancedTraumaImplant
@@ -42,7 +45,9 @@ export const ADV_PLATE_TYPES = new Set([
   'plate_humeral_helical',
   'plate_humerus_distal_medial',
   'plate_humerus_distal_lateral',
-  'plate_recon_malleable'
+  'plate_recon_malleable',
+  'plate_pilon_ankle',
+  'plate_olecranon'
 ]);
 
 export const NAIL_TYPES = new Set(['nail_tibia', 'nail_femur_std', 'nail_cephalomedullary']);
@@ -194,17 +199,18 @@ export function mountAdvancedTraumaButtons(containerEl, onAddImplant) {
   box.style.cssText = 'display:flex;flex-direction:column;gap:5px;margin-top:8px;';
   box.innerHTML = `
     <div style="font-size:10.5px;color:#38bdf8;text-transform:uppercase;letter-spacing:0.6px;font-weight:800;">
-      Húmero y Reconstrucción
+      Húmero, Codo, Pilón, Pelvis y Retrógrado
     </div>
   `;
 
   newItems.forEach((spec) => {
+    const icon = spec.id.startsWith('nail_') ? '📍' : spec.id === 'plate_pilon_ankle' || spec.id === 'plate_olecranon' ? '🦴' : '🔩';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-btn';
     btn.dataset.addAdvImplant = spec.id;
     btn.innerHTML = `
-      <span class="tool-icon">🔩</span>
+      <span class="tool-icon">${icon}</span>
       <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
         <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">${spec.name}</span>
         <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">${spec.category}</span>
@@ -609,11 +615,14 @@ export class ImplantToolbar {
         const wMm = Math.round(imp.widthMm || 22);
         extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Ancho</span><input type="range" class="tp-imp-range" data-range="widthMm" min="8" max="65" step="1" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
       }
-    } else if (imp.type === 'nail_humerus') {
+    } else if (imp.type === 'nail_humerus' || imp.type === 'nail_femur_retrograde') {
+      const isRetro = imp.type === 'nail_femur_retrograde';
+      const proxOpts = isRetro ? [0, 1, 2] : [0, 1, 2, 3, 4];
+      const distOpts = isRetro ? [2, 3, 4] : [0, 1, 2];
       fields.push(`<div class="tp-imp-field"><span>Diámetro</span><select class="tp-imp-sel" data-adv-num="diameterMm">${buildOptions(spec.diaOptionsMm, imp.diameterMm, (v) => `Ø${v} mm`)}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Longitud</span><select class="tp-imp-sel" data-adv-num="lengthMm">${buildOptions(spec.lenOptionsMm, imp.lengthMm, (v) => `${v} mm`)}</select></div>`);
-      fields.push(`<div class="tp-imp-field"><span>Bloq. Prox</span><select class="tp-imp-sel" data-adv-num="proxScrews">${buildOptions([0, 1, 2, 3, 4], imp.proxScrews ?? 3)}</select></div>`);
-      fields.push(`<div class="tp-imp-field"><span>Bloq. Dist</span><select class="tp-imp-sel" data-adv-num="distScrews">${buildOptions([0, 1, 2], imp.distScrews ?? 2)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Prox</span><select class="tp-imp-sel" data-adv-num="proxScrews">${buildOptions(proxOpts, imp.proxScrews ?? (isRetro ? 2 : 3))}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Dist</span><select class="tp-imp-sel" data-adv-num="distScrews">${buildOptions(distOpts, imp.distScrews ?? (isRetro ? 3 : 2))}</select></div>`);
     } else if (imp.type === 'plate_recon_malleable') {
       const rSpec = getReconVariantSpec(imp.reconVariant || 'straight');
       const rHoles = rSpec.holeOptions.includes(imp.holes) ? imp.holes : rSpec.defaultHoles;
@@ -621,6 +630,12 @@ export class ImplantToolbar {
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Forma de Reconstrucción</span><select class="tp-imp-sel" id="tp-adv-recon-var">${RECON_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === rSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(rSpec.holeOptions, rHoles, (v) => `${v} orif.`)}</select></div>`);
       topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight" title="Restaurar curvatura anatómica base">Reset forma</button>');
+    } else if (imp.type === 'plate_pilon_ankle') {
+      const pSpec = getPilonVariantSpec(imp.pilonVariant || 'medial_distal_tibia');
+      const pHoles = pSpec.holeOptions.includes(imp.holes) ? imp.holes : pSpec.defaultHoles;
+      imp.holes = pHoles;
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Placa Pilón / Tobillo</span><select class="tp-imp-sel" id="tp-adv-pilon-var">${PILON_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === pSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(pSpec.holeOptions, pHoles, (v) => `${v} orif.`)}</select></div>`);
     } else {
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(spec.holeOptions, imp.holes, (v) => `${v} orif.`)}</select></div>`);
     }
@@ -629,7 +644,8 @@ export class ImplantToolbar {
       topBtns.push(`<button type="button" class="tp-imp-btn ${imp.lowProfile !== false ? 'active' : ''}" id="tp-adv-lowprof" title="Alternar muescas LC-DCP de bajo perfil">${imp.lowProfile !== false ? 'Bajo Perfil' : 'Perfil Est.'}</button>`);
     }
     if (hasScrews) {
-      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${imp.type === 'nail_humerus' ? 'Bloqueos' : 'Tornillos'}</button>`);
+      const isAdvNail = imp.type === 'nail_humerus' || imp.type === 'nail_femur_retrograde';
+      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${isAdvNail ? 'Bloqueos' : 'Tornillos'}</button>`);
     }
     if (typeof m.onReduceToImplant === 'function' && hasScrews) {
       actions.push('<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>');
@@ -699,6 +715,17 @@ export class ImplantToolbar {
       m.onStatus(`Placa de Reconstrucción: ${rSpec.label}. Moldee los 3 nodos verdes o edite los tornillos.`);
       m.onChange();
     });
+    this.bodyEl.querySelector('#tp-adv-pilon-var')?.addEventListener('change', (e) => {
+      const pSpec = getPilonVariantSpec(e.target.value);
+      imp.pilonVariant = pSpec.id;
+      imp.holes = pSpec.defaultHoles;
+      imp.lengthMm = getPilonLengthMm(pSpec.id, imp.holes);
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Placa Pilón / Tobillo: ${pSpec.label}. Alterne AP / Lateral y ajuste cada tornillo.`);
+      m.onChange();
+    });
     this.bodyEl.querySelector('[data-adv-holes]')?.addEventListener('change', (e) => {
       const h = parseInt(e.target.value, 10);
       imp.holes = h;
@@ -706,6 +733,10 @@ export class ImplantToolbar {
         const rSpec = getReconVariantSpec(imp.reconVariant || 'straight');
         imp.lengthMm = h * (rSpec.pitchMm || 14);
         imp.ctrlPts = makeReconPresetCtrlPts(rSpec.id, h);
+      } else if (imp.type === 'plate_pilon_ankle') {
+        imp.lengthMm = getPilonLengthMm(imp.pilonVariant || 'medial_distal_tibia', h);
+      } else if (imp.type === 'plate_olecranon') {
+        imp.lengthMm = 46 + Math.max(2, h - 3) * 14;
       } else {
         imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
       }
