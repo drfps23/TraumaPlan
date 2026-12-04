@@ -1,6 +1,6 @@
 /**
- * TraumaPlan — Adaptación Móvil, Barras Deslizables, Cajón Compacto,
- * Modo Fantasma e Ícono de Inicio (mobileFix.js)
+ * TraumaPlan — Adaptación Móvil, Barras Deslizables, Cajón Compacto y
+ * Modo Fantasma (mobileFix.js)
  * Módulo autocontenido: mantiene intacta la experiencia en PC y optimiza
  * pantallas táctiles (iPhone / Android) sin bloquear el hilo principal.
  */
@@ -362,90 +362,6 @@ function injectMobileCss() {
   document.head.appendChild(style);
 }
 
-function ensureAppleTouchPngIcon() {
-  try {
-    const size = 180;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-
-    const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(1, '#070d18');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(90, 90, 64, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([12, 7]);
-    ctx.beginPath();
-    ctx.arc(90, 90, 52, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(90, 22);
-    ctx.lineTo(90, 158);
-    ctx.moveTo(22, 90);
-    ctx.lineTo(158, 90);
-    ctx.stroke();
-
-    const px = 76;
-    const py = 36;
-    const pw = 28;
-    const ph = 108;
-    const r = 13;
-    ctx.beginPath();
-    ctx.moveTo(px + r, py);
-    ctx.lineTo(px + pw - r, py);
-    ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
-    ctx.lineTo(px + pw, py + ph - r);
-    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
-    ctx.lineTo(px + r, py + ph);
-    ctx.quadraticCurveTo(px, py + ph, px, py + ph - r);
-    ctx.lineTo(px, py + r);
-    ctx.quadraticCurveTo(px, py, px + r, py);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-    ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-
-    [56, 78, 102, 124].forEach((hy) => {
-      ctx.beginPath();
-      ctx.arc(90, hy, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#090d14';
-      ctx.fill();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    });
-
-    const pngUrl = c.toDataURL('image/png');
-    let appleLink = document.querySelector('link[rel="apple-touch-icon"]');
-    if (!appleLink) {
-      appleLink = document.createElement('link');
-      appleLink.rel = 'apple-touch-icon';
-      document.head.appendChild(appleLink);
-    }
-    appleLink.setAttribute('sizes', '180x180');
-    appleLink.href = pngUrl;
-  } catch (err) {
-    console.warn('[TraumaPlan] icon:', err);
-  }
-}
-
 function protectTouchContainers() {
   const drawer = document.getElementById('dock-drawer');
   const rail = document.getElementById('dock-rail');
@@ -705,7 +621,6 @@ function initGhostModeOnCanvasDrag() {
 function initMobileFix() {
   try {
     injectMobileCss();
-    ensureAppleTouchPngIcon();
     protectTouchContainers();
     scanAndEnhancePanels();
     initGhostModeOnCanvasDrag();
