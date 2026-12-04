@@ -430,7 +430,8 @@ export class WorkspaceStabilityManager {
     const iSig = JSON.stringify(
       (this.implantManager.implants || []).map((i) => ({
         id: i.id, t: i.type, x: i.x, y: i.y, r: i.rotation, a: i.angleRad,
-        h: i.holes, v: i.viewMode, rv: i.reconVariant, f: i.flipped, s: i.sizeScale,
+        h: i.holes, v: i.viewMode, rv: i.reconVariant, pv: i.pilonVariant,
+        var: i.variant, ps: i.proxScrews, ds: i.distScrews, f: i.flipped, s: i.sizeScale,
         ws: i.widthScale, ls: i.lengthScale, c: i.color, lp: i.lowProfile,
         cp: i.ctrlPts, sc: (i.screws || []).map((s) => [s.id, s.active, s.lengthMm, s.angleOffsetDeg, s.lockType, s.color])
       }))
@@ -660,6 +661,7 @@ export class WorkspaceStabilityManager {
   }
 
   scheduleAutosave(delayMs = AUTOSAVE_DEBOUNCE_MS) {
+    if (this.isSavingIdb) return;
     this.autosaveDirty = true;
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     this.autosaveTimer = setTimeout(() => {
@@ -689,8 +691,13 @@ export class WorkspaceStabilityManager {
     this.isSavingIdb = true;
     this.autosaveDirty = false;
     try {
-      const snapshot = this.studySession.buildCurrentProfileSnapshot();
-      if (!this._hasMeaningfulWork(snapshot)) return;
+      const rawSnap = this.studySession.buildCurrentProfileSnapshot({
+        capturePreview: false,
+        includeDomRefs: false
+      });
+      if (!this._hasMeaningfulWork(rawSnap)) return;
+      const snapshot = { ...rawSnap };
+      delete snapshot.imageElement;
 
       const region = this.state.currentRegionId ? getRegionById(this.state.currentRegionId) : null;
       const pat = this.patientManager?.getPatient?.() || {};

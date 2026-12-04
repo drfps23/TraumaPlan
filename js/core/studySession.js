@@ -206,6 +206,7 @@ export class StudySessionManager {
 
     const prevFragId = this.fragmentManager.selectedId;
     const prevImpId = this.implantManager.selectedId;
+    const prevScrewId = this.implantManager.selectedScrewId;
     const prevArtId = this.arthroplastyManager ? this.arthroplastyManager.selectedId : null;
 
     this.pointEditor.clear();
@@ -226,6 +227,7 @@ export class StudySessionManager {
       this.fragmentManager._syncToolbar?.();
     } else if (prevImpId !== null) {
       this.implantManager.selectedId = prevImpId;
+      this.implantManager.selectedScrewId = prevScrewId ?? null;
       this.implantManager._syncToolbar?.();
     } else if (prevArtId !== null && this.arthroplastyManager) {
       this.arthroplastyManager.selectedId = prevArtId;
@@ -484,6 +486,8 @@ export class StudySessionManager {
         calibration: this.calibration,
         settingsManager: this.settingsManager
       });
+      const maxMeasId = this.state.measurements.reduce((mx, m) => Math.max(mx, Number(m.id) || 0), 0);
+      this.state.nextMeasurementId = Math.max(this.state.nextMeasurementId || 1, maxMeasId + 1);
       this.state.colorCounter = this.state.measurements.length;
 
       this.fragmentManager.importData(record.fragments || []);
@@ -521,8 +525,11 @@ export class StudySessionManager {
      4. PERFILES, ARCHIVOS .TRAUMA Y ELIMINACIÓN DE PLACA
      ============================================================ */
 
-  buildCurrentProfileSnapshot() {
-    this.syncActivePhaseSnapshot(true);
+  buildCurrentProfileSnapshot(opts = {}) {
+    const capturePreview = opts.capturePreview !== false;
+    const includeDomRefs = opts.includeDomRefs !== false;
+
+    this.syncActivePhaseSnapshot(capturePreview);
     const hasAny =
       this.engine.hasImage() || this.dualView.hasAnyInPhase('preop') || this.dualView.hasAnyInPhase('postop');
 
@@ -531,20 +538,23 @@ export class StudySessionManager {
     }
 
     const region = getRegionById(this.state.currentRegionId);
-    const imgEl = this.engine.image || this.engine.img;
+    const imgEl = includeDomRefs ? (this.engine.image || this.engine.img) : null;
     const activePhase = this.patientManager.getActivePhase();
     const currentSnap =
       this.patientManager.getPhaseSnapshot(activePhase) ||
       this.patientManager.getPhaseSnapshot('preop') ||
       this.patientManager.getPhaseSnapshot('postop');
 
-    return {
+    if (!currentSnap) {
+      return { hasImage: false, regionId: this.state.currentRegionId };
+    }
+
+    const snapshot = {
       hasImage: true,
       regionId: region.id,
       regionName: region.name,
       regionShortName: region.shortName,
       imageFileName: currentSnap.imageFileName,
-      imageElement: imgEl,
       imageDataUrl: currentSnap.imageDataUrl,
       imageFilters: currentSnap.imageFilters,
       calibrationData: currentSnap.calibrationData,
@@ -558,6 +568,11 @@ export class StudySessionManager {
       patient: this.patientManager.getPatient(),
       phases: this.patientManager.getAllPhases()
     };
+
+    if (includeDomRefs && imgEl) {
+      snapshot.imageElement = imgEl;
+    }
+    return snapshot;
   }
 
   restoreFullStudyIntoWorkspace(studyData) {
@@ -624,7 +639,7 @@ export class StudySessionManager {
 
       this.onOpenRegion(targetRegionId, true);
       this.profilesManager.clearActiveProfile();
-      this.patientManager.setPatient(parsed.patient);
+      if (parsed.patient) this.patientManager.setPatient(parsed.patient);
       this.onApplyUnitChange(parsed.unit || 'mm');
       this.restoreFullStudyIntoWorkspace(parsed);
     } catch (err) {
