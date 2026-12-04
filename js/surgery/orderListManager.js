@@ -12,6 +12,7 @@ import {
   getReconVariantSpec,
   getPilonVariantSpec
 } from './advancedTraumaImplants.js';
+import { getCurrentLang, translateText } from '../core/i18n.js';
 
 const PLAN_B_CATALOG = [
   { group: 'Trauma · Placas y Tornillos', items: [
@@ -494,6 +495,9 @@ export class OrderListManager {
     });
 
     this.overlay.querySelector('#ord-pdf').addEventListener('click', () => this._printPdf());
+    window.addEventListener('traumaplan:langchange', () => {
+      if (this.isOpen()) this._refreshPreview();
+    });
   }
 
   _renderPlanBChips() {
@@ -534,6 +538,10 @@ export class OrderListManager {
   }
 
   _buildOrderText() {
+    const lang = getCurrentLang();
+    const isEn = lang === 'en';
+    const tr = (s) => (isEn ? translateText(s, 'en') : s);
+
     const ctx = this.getContext();
     const pat = ctx.patient || {};
     const set = ctx.settings || {};
@@ -543,56 +551,79 @@ export class OrderListManager {
       (m) => m.tool?.id === 'surg_canal_diameter' || m.tool?.id === 'diaph_canal_width'
     );
     const implantLenM = measurements.find((m) => m.tool?.id === 'diaph_implant_length');
-    const dateStr = new Date().toLocaleDateString('es-ES', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'es-ES', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
 
     const lines = [
-      'SOLICITUD DE INSTRUMENTAL E IMPLANTES — CASA COMERCIAL',
-      `Fecha: ${dateStr} · Región: ${ctx.regionName || 'Traumatología'}`,
-      set.surgeonName ? `Cirujano: ${set.surgeonName}${set.institution ? ` · ${set.institution}` : ''}` : null,
-      pat.name ? `Paciente: ${pat.name}${pat.age ? ` (${pat.age})` : ''}${pat.laterality && pat.laterality !== 'N/A' ? ` · Lado: ${pat.laterality}` : ''}` : null,
-      pat.diagnosis ? `Planteamiento: ${pat.diagnosis}` : null,
-      `Biomaterial solicitado: ${this.biomaterial}`,
+      isEn
+        ? 'SURGICAL INSTRUMENTATION & IMPLANT REQUEST — MEDICAL SUPPLIER'
+        : 'SOLICITUD DE INSTRUMENTAL E IMPLANTES — CASA COMERCIAL',
+      `${isEn ? 'Date' : 'Fecha'}: ${dateStr} · ${isEn ? 'Region' : 'Región'}: ${tr(ctx.regionName || (isEn ? 'Orthopedics' : 'Traumatología'))}`,
+      set.surgeonName ? `${isEn ? 'Surgeon' : 'Cirujano'}: ${set.surgeonName}${set.institution ? ` · ${set.institution}` : ''}` : null,
+      pat.name
+        ? `${isEn ? 'Patient' : 'Paciente'}: ${pat.name}${pat.age ? ` (${pat.age})` : ''}${pat.laterality && pat.laterality !== 'N/A' ? ` · ${isEn ? 'Side' : 'Lado'}: ${tr(pat.laterality)}` : ''}`
+        : null,
+      pat.diagnosis ? `${isEn ? 'Clinical Plan' : 'Planteamiento'}: ${pat.diagnosis}` : null,
+      `${isEn ? 'Requested biomaterial' : 'Biomaterial solicitado'}: ${tr(this.biomaterial)}`,
       '',
-      'PLAN A — SISTEMAS PRINCIPALES (SETS COMPLETOS):'
+      isEn
+        ? 'PLAN A — PRIMARY SYSTEMS (COMPLETE SETS):'
+        : 'PLAN A — SISTEMAS PRINCIPALES (SETS COMPLETOS):'
     ].filter((l) => l !== null);
 
     if (setsA.length === 0) {
-      lines.push('  • (Sin implantes/prótesis en el lienzo — añadir manualmente o seleccionar Plan B)');
+      lines.push(
+        isEn
+          ? '  • (No implants/prostheses on canvas — add manually or select Plan B)'
+          : '  • (Sin implantes/prótesis en el lienzo — añadir manualmente o seleccionar Plan B)'
+      );
     } else {
       setsA.forEach((s, i) => {
-        lines.push(`  ${i + 1}. ${s.setName}`);
-        if (s.system) lines.push(`     Sistema: ${s.system}`);
+        lines.push(`  ${i + 1}. ${tr(s.setName)}`);
+        if (s.system) lines.push(`     ${isEn ? 'System' : 'Sistema'}: ${tr(s.system)}`);
         if (s.details.length === 1) {
-          lines.push(`     ${s.details[0]}`);
+          lines.push(`     ${tr(s.details[0])}`);
         } else if (s.details.length > 1) {
-          s.details.forEach((d) => lines.push(`     • ${d}`));
+          s.details.forEach((d) => lines.push(`     • ${tr(d)}`));
         }
       });
     }
 
     if (canalM?.result?.displayValue) {
-      lines.push(`  • Referencia endomedular medida (istmo): ${canalM.result.displayValue}`);
+      lines.push(
+        `  • ${isEn ? 'Measured intramedullary canal (isthmus)' : 'Referencia endomedular medida (istmo)'}: ${canalM.result.displayValue}`
+      );
     }
     if (implantLenM?.result?.displayValue) {
-      lines.push(`  • Longitud útil estimada de implante: ${implantLenM.result.displayValue}`);
+      lines.push(
+        `  • ${isEn ? 'Estimated working implant length' : 'Longitud útil estimada de implante'}: ${implantLenM.result.displayValue}`
+      );
     }
 
     if (this.planBItems.length > 0) {
-      lines.push('', 'PLAN B — RESPALDO INTRAOPERATORIO:');
-      this.planBItems.forEach((it, i) => lines.push(`  ${i + 1}. ${it}`));
+      lines.push('', isEn ? 'PLAN B — INTRAOPERATIVE BACKUP:' : 'PLAN B — RESPALDO INTRAOPERATORIO:');
+      this.planBItems.forEach((it, i) => lines.push(`  ${i + 1}. ${tr(it)}`));
     }
 
     const extras = EXTRA_SUPPLIES.filter((ex) => this.selectedExtras.has(ex.id));
     if (extras.length > 0) {
-      lines.push('', 'INSUMOS COMPLEMENTARIOS E INSTRUMENTAL:');
-      extras.forEach((ex) => lines.push(`  • ${ex.label}`));
+      lines.push('', isEn ? 'COMPLEMENTARY SUPPLIES & INSTRUMENTATION:' : 'INSUMOS COMPLEMENTARIOS E INSTRUMENTAL:');
+      extras.forEach((ex) => lines.push(`  • ${tr(ex.label)}`));
     }
 
     if (this.notes.trim()) {
-      lines.push('', `OBSERVACIONES: ${this.notes.trim()}`);
+      lines.push('', `${isEn ? 'NOTES' : 'OBSERVACIONES'}: ${this.notes.trim()}`);
     }
 
-    lines.push('', 'Nota: Todas las dimensiones son orientativas de planificación 2D; favor proveer set completo con rangos de tallas y longitudes.');
+    lines.push(
+      '',
+      isEn
+        ? 'Note: All dimensions are 2D surgical planning estimates; please supply the complete set with full size and length ranges.'
+        : 'Nota: Todas las dimensiones son orientativas de planificación 2D; favor proveer set completo con rangos de tallas y longitudes.'
+    );
     return lines.join('\n');
   }
 
@@ -601,13 +632,15 @@ export class OrderListManager {
   }
 
   _printPdf() {
+    const lang = getCurrentLang();
+    const isEn = lang === 'en';
     const txt = this.overlay.querySelector('#ord-preview').value;
     const html = `<!DOCTYPE html>
-<html lang="es">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Solicitud Casa Comercial — TraumaPlan</title>
+  <title>${isEn ? 'Medical Supplier Order — TraumaPlan' : 'Solicitud Casa Comercial — TraumaPlan'}</title>
   <style>
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -621,10 +654,10 @@ export class OrderListManager {
 </head>
 <body>
   <div class="no-print">
-    <span>Solicitud lista para imprimir o guardar como PDF</span>
-    <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+    <span>${isEn ? 'Request ready to print or save as PDF' : 'Solicitud lista para imprimir o guardar como PDF'}</span>
+    <button onclick="window.print()">${isEn ? '🖨️ Print / Save PDF' : '🖨️ Imprimir / Guardar PDF'}</button>
   </div>
-  <h2>TraumaPlan · Solicitud a Casa Comercial</h2>
+  <h2>${isEn ? 'TraumaPlan · Medical Supplier Request' : 'TraumaPlan · Solicitud a Casa Comercial'}</h2>
   <pre>${escHtml(txt)}</pre>
 </body>
 </html>`;
