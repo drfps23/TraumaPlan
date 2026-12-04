@@ -1,0 +1,931 @@
+/**
+ * TraumaPlan — Motor Bilingüe EN / ES (i18n.js)
+ * - Inicia SIEMPRE en Inglés ('en') al abrir o recargar la aplicación.
+ * - Incluye botón rápido de 1 toque/clic (🌐 EN | ES) en la barra superior
+ *   y en el encabezado del Aviso Legal para cambiar al Español o volver al Inglés.
+ * - Conserva el texto original en Español mediante WeakMap para restaurarlo sin pérdida
+ *   y traduce automáticamente el DOM estático, paneles dinámicos, modales y documentos PDF/WhatsApp.
+ */
+
+let currentLang = 'en'; // Siempre inicia en Inglés
+let isApplying = false;
+let observer = null;
+let rafScheduled = false;
+const pendingRoots = new Set();
+
+const origTextMap = new WeakMap();
+const lastEnTextMap = new WeakMap();
+const origAttrMap = new WeakMap();
+const lastEnAttrMap = new WeakMap();
+
+const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label'];
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
+
+const I18N_STYLES = `
+  .tp-lang-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    border: 1px solid rgba(56, 189, 248, 0.55) !important;
+    background: rgba(14, 165, 233, 0.16) !important;
+    color: #e0f2fe !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.2px;
+    padding: 4px 8px !important;
+    border-radius: 7px !important;
+    cursor: pointer;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .tp-lang-btn:hover {
+    background: rgba(14, 165, 233, 0.28) !important;
+    border-color: #38bdf8 !important;
+  }
+  .tp-lang-btn .tp-lang-act {
+    color: #38bdf8;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .tp-lang-btn .tp-lang-dim {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+  .tp-lang-btn-modal {
+    margin-left: auto;
+    font-size: 11px !important;
+    padding: 4px 9px !important;
+  }
+`;
+
+/* ============================================================
+   1. DICCIONARIO EXACTO (ESPAÑOL → INGLÉS QUIRÚRGICO)
+   ============================================================ */
+const EXACT_ES_TO_EN = {
+  // Título y Splash
+  'TraumaPlan — Planificación Quirúrgica Traumatológica': 'TraumaPlan — Orthopedic Surgical Planning',
+  'Planificación Quirúrgica Traumatológica': 'Orthopedic Surgical Planning',
+  'Saltar intro →': 'Skip intro →',
+
+  // Aviso Legal (Disclaimer Modal)
+  'Aviso Legal y Uso Clínico — TraumaPlan': 'Legal Notice & Clinical Use — TraumaPlan',
+  'Lea el documento completo hasta el final para habilitar la plataforma': 'Read the full document to the end to enable the platform',
+  '1. Naturaleza de la Herramienta (Uso No Diagnóstico)': '1. Nature of the Tool (Non-Diagnostic Use)',
+  'es una herramienta de apoyo académico, geométrico y de planificación quirúrgica preoperatoria diseñada exclusivamente para profesionales de la salud, cirujanos ortopedistas, traumatólogos y residentes en formación. Esta aplicación': 'is an academic, geometric, and preoperative surgical planning support tool designed exclusively for healthcare professionals, orthopedic trauma surgeons, and surgical residents. This application',
+  'no constituye un dispositivo médico certificado': 'does not constitute a certified medical device',
+  'ni emite diagnósticos médicos, prescripciones ni indicaciones quirúrgicas automatizadas.': 'and does not issue medical diagnoses, prescriptions, or automated surgical indications.',
+  '2. Responsabilidad Profesional': '2. Professional Responsibility',
+  'Todas las mediciones angulares, longitudes calibradas, cálculos de pérdida anatómica, localización de CORA, simulaciones de osteotomías, reducciones de fragmentos y plantillas genéricas de osteosíntesis son aproximaciones bidimensionales sujetas a la calidad, proyección y magnificación de la radiografía cargada. La decisión quirúrgica definitiva, la selección del implante real y la verificación intraoperatoria son responsabilidad exclusiva del médico tratante.': 'All angular measurements, calibrated lengths, anatomical loss calculations, CORA localization, osteotomy simulations, fragment reductions, and generic osteosynthesis templates are two-dimensional approximations subject to the quality, projection, and magnification of the loaded radiograph. Final surgical decisions, actual implant selection, and intraoperative verification are the sole responsibility of the attending physician.',
+  '3. Privacidad y Almacenamiento 100% Local': '3. Privacy & 100% Local Storage',
+  'TraumaPlan opera completamente de forma local en el navegador de su dispositivo.': 'TraumaPlan operates completely locally inside your device browser.',
+  'Ninguna radiografía, imagen clínica ni dato de paciente es subido, transmitido ni almacenado en servidores externos o en la nube.': 'No radiograph, clinical image, or patient data is uploaded, transmitted, or stored on external or cloud servers.',
+  'Los perfiles guardados y archivos .trauma permanecen exclusivamente en su dispositivo y pueden eliminarse en cualquier momento.': 'Saved profiles and .trauma files remain exclusively on your device and can be deleted at any time.',
+  '4. Plantillas de Implantes y Propiedad Intelectual': '4. Implant Templates & Intellectual Property',
+  'Las representaciones de placas, tornillos, clavos, bandas de tensión y fijadores externos incluidas en esta plataforma son esquemas geométricos paramétricos genéricos de referencia para estimación de dimensiones. No representan catálogos oficiales de ningún fabricante comercial específico.': 'The plates, screws, nails, tension bands, and external fixators included in this platform are generic parametric geometric reference templates for sizing estimation. They do not represent official catalogs of any specific commercial manufacturer.',
+  '5. Aceptación de Términos': '5. Acceptance of Terms',
+  'Al pulsar "Aceptar y Continuar", usted declara ser un profesional o estudiante del área médica, comprende las limitaciones inherentes a la planificación radiográfica 2D y asume total responsabilidad por la interpretación y uso clínico de los resultados obtenidos.': 'By clicking "Accept and Continue", you confirm that you are a medical professional or trainee, understand the inherent limitations of 2D radiographic planning, and assume full responsibility for the clinical interpretation and use of the results.',
+  'Desplácese hasta el final del texto para aceptar ↓': 'Scroll to the bottom of the text to accept ↓',
+  'Documento leído. Ya puede aceptar y continuar ✓': 'Document read. You may now accept and continue ✓',
+  'Aviso legal informativo — pulse Aceptar para continuar': 'Informational legal notice — click Accept to continue',
+  'Aceptar y Continuar': 'Accept and Continue',
+
+  // Modal de Calibración
+  'Calibrar Escala Radiográfica (mm / cm)': 'Calibrate Radiographic Scale (mm / cm)',
+  'Indique la medida real del objeto de referencia trazado': 'Enter the actual size of the drawn reference object',
+  'Esfera estándar (25 mm)': 'Standard sphere (25 mm)',
+  'Esfera 30 mm': '30 mm sphere',
+  'Regla (100 mm / 10 cm)': 'Ruler (100 mm / 10 cm)',
+  'Longitud real de la línea trazada:': 'Actual length of the drawn line:',
+  'Distancia medida en pantalla: 0 px': 'Measured distance on screen: 0 px',
+  'Cancelar': 'Cancel',
+  'Aplicar Calibración': 'Apply Calibration',
+  'Cerrar': 'Close',
+
+  // Barra Superior
+  'Volver al selector anatómico': 'Return to anatomical selector',
+  'Módulo activo': 'Active module',
+  'Perfil clínico abierto': 'Open clinical profile',
+  '👤 Paciente': '👤 Patient',
+  '💾 Guardar': '💾 Save',
+  '📄 Informe': '📄 Report',
+  '📁 Perfiles': '📁 Profiles',
+  '⚙️ Config': '⚙️ Settings',
+  '● Local': '● Local',
+  'Datos del paciente (Nombre, Edad, Cédula, Sexo y Planteamiento)': 'Patient details (Name, Age, ID, Sex & Plan)',
+  'Guardar y exportar estudio (PNG, comparativo Pre/Post, archivo editable .trauma y PDF)': 'Save & export study (PNG, Pre/Post comparison, editable .trauma file & PDF)',
+  'Generar Informe Clínico imprimible / PDF': 'Generate printable Clinical Report / PDF',
+  'Perfiles y casos clínicos locales': 'Local clinical profiles & cases',
+  'Configuraciones del especialista y de la plataforma': 'Specialist & platform settings',
+  'Las radiografías se procesan únicamente en tu dispositivo': 'Radiographs are processed locally on your device only',
+
+  // Selector Anatómico y 7 Regiones
+  'Seleccione la Región Anatómica': 'Select Anatomical Region',
+  'Cada módulo carga sus ángulos radiográficos específicos, valores normales de referencia, cálculo automático de pérdida anatómica y herramientas de planificación quirúrgica.': 'Each module loads its specific radiographic angles, normal reference ranges, automatic anatomical deficit calculations, and surgical planning tools.',
+  'Hombro y Húmero Proximal': 'Shoulder & Proximal Humerus',
+  'Hombro': 'Shoulder',
+  'Cabeza humeral, tuberosidades, clavícula y articulación glenohumeral.': 'Humeral head, tuberosities, clavicle, and glenohumeral joint.',
+  'Ángulo Crítico': 'Critical Angle',
+  'Húmero Distal y Codo': 'Distal Humerus & Elbow',
+  'Codo': 'Elbow',
+  'Paleta humeral, cóndilos, olécranon y cabeza radial.': 'Distal humerus, condyles, olecranon, and radial head.',
+  'Áng. Carga': 'Carrying Angle',
+  'Línea Humeral Ant.': 'Ant. Humeral Line',
+  'Radiocapitelar': 'Radiocapitellar',
+  'Antebrazo y Muñeca': 'Forearm & Wrist',
+  'Muñeca': 'Wrist',
+  'Radio distal, cúbito distal, carpo y pérdidas de inclinación post-fractura.': 'Distal radius, distal ulna, carpus, and post-fracture alignment loss.',
+  'Inclinación Radial': 'Radial Inclination',
+  'Inclinación Volar': 'Volar Tilt',
+  'Altura Radial': 'Radial Height',
+  'Varianza Cubital': 'Ulnar Variance',
+  'Diáfisis (Huesos Largos)': 'Diaphysis (Long Bones)',
+  'Diáfisis': 'Diaphysis',
+  'Fracturas diafisarias de fémur, tibia, húmero y cálculo de CORA.': 'Diaphyseal fractures of femur, tibia, humerus, and CORA calculation.',
+  'Varo/Valgo': 'Varus/Valgus',
+  'Acortamiento': 'Shortening',
+  'Cadera y Pelvis': 'Hip & Pelvis',
+  'Cadera': 'Hip',
+  'Acetábulo, cuello femoral, región trocantérea y planificación de clavos/DHS.': 'Acetabulum, femoral neck, trochanteric region, and nail/DHS planning.',
+  'Rodilla (Fémur Distal / Tibia Prox.)': 'Knee (Distal Femur / Prox. Tibia)',
+  'Rodilla': 'Knee',
+  'Ejes de Paley, platillos tibiales, CORA y osteotomías de apertura/cierre.': 'Paley axes, tibial plateau, CORA, and opening/closing wedge osteotomies.',
+  'Slope Tibial': 'Tibial Slope',
+  'Tobillo y Pie': 'Ankle & Foot',
+  'Tobillo / Pie': 'Ankle / Foot',
+  'Mortaja tibioperonea, calcáneo, retropié y deformidades del antepié.': 'Ankle mortise, calcaneus, hindfoot, and forefoot deformities.',
+  'Herram. Base': 'Base Tools',
+
+  // Franja Clínica Superior y Controles de Estabilidad
+  'Fase Prequirúrgica (planificación inicial)': 'Preoperative phase (initial planning)',
+  'Fase Posquirúrgica (control postoperatorio)': 'Postoperative phase (post-op review)',
+  'Proyección Anteroposterior (AP)': 'Anteroposterior (AP) view',
+  'Proyección Lateral (Perfil)': 'Lateral (Profile) view',
+  '⊞ Dividida': '⊞ Split View',
+  'Ver proyecciones AP y Lateral simultáneamente en pantalla dividida': 'View AP and Lateral projections side by side',
+  '⚖️ Comparar': '⚖️ Compare',
+  'Comparar mediciones Prequirúrgicas vs. Posquirúrgicas': 'Compare Pre-Op vs. Post-Op measurements',
+  'Unidad: mm ⇄ cm': 'Unit: mm ⇄ cm',
+  'Unidad: cm ⇄ mm': 'Unit: cm ⇄ mm',
+  'Cambiar todas las longitudes entre milímetros (mm) y centímetros (cm)': 'Switch all lengths between millimeters (mm) and centimeters (cm)',
+  '📋 Pedido': '📋 Order',
+  'Generar solicitud de sistemas a casa comercial (Plan A / Plan B / WhatsApp)': 'Generate medical supplier implant request (Plan A / Plan B / WhatsApp)',
+  '👁️ Trazos': '👁️ Overlays',
+  '🙈 Ocultos': '🙈 Hidden',
+  'Ocultar o mostrar mediciones, fragmentos e implantes para ver la radiografía limpia': 'Hide or show measurements, fragments, and implants to inspect the clean X-ray',
+  'Ocultar temporalmente mediciones, fragmentos e implantes (ver Rx limpia)': 'Temporarily hide measurements, fragments, and implants (clean X-ray)',
+  'Mostrar nuevamente mediciones, fragmentos e implantes': 'Show measurements, fragments, and implants again',
+  '🔓 Mediciones': '🔓 Measurements',
+  '🔒 Mediciones': '🔒 Measurements',
+  'Bloquear mediciones para mover implantes o fragmentos sin desplazar ángulos por accidente': 'Lock measurements to move implants or fragments without shifting angles',
+
+  // Estado vacío y Barra Inferior
+  'Módulo Seleccionado': 'Selected Module',
+  'Cargue la radiografía AP Prequirúrgica (JPG, PNG, WEBP o DICOM .dcm desde CD) o abra un estudio guardado en "Guardar".': 'Load the Pre-Op AP radiograph (JPG, PNG, WEBP, or DICOM .dcm from CD) or open a saved study in "Save".',
+  'Seleccionar Radiografía / DICOM': 'Select Radiograph / DICOM',
+  'Seleccione una radiografía para comenzar.': 'Select a radiograph to begin.',
+  'Región': 'Region',
+  'Cargar Rx / DCM': 'Load X-Ray / DCM',
+  'Cargar radiografía (JPG/PNG/WEBP) o estudio DICOM (.dcm o sin extensión desde CD)': 'Load radiograph (JPG/PNG/WEBP) or DICOM study (.dcm or extensionless from CD)',
+  'Alejar': 'Zoom out',
+  'Acercar': 'Zoom in',
+  'Deshacer': 'Undo',
+  'Deshacer la última acción (paso a paso)': 'Undo last action (step by step)',
+  'Rehacer': 'Redo',
+  'Rehacer la última acción deshecha': 'Redo last undone action',
+  'Limpiar': 'Clear',
+  'Quitar todas las mediciones, fragmentos e implantes manteniendo la radiografía': 'Clear all measurements, fragments, and implants while keeping the X-ray',
+  'Eliminar': 'Delete',
+  'Eliminar todo incluida la radiografía actual': 'Delete everything including the current radiograph',
+
+  // Dock Rail y Drawer
+  'Menú de herramientas': 'Tools menu',
+  'Medir': 'Measure',
+  'Mediciones anatómicas': 'Anatomical measurements',
+  'Escala': 'Scale',
+  'Calibración en milímetros / centímetros': 'Calibration in millimeters / centimeters',
+  'Estado de calibración': 'Calibration status',
+  'Cirugía': 'Surgery',
+  'Planificación quirúrgica': 'Surgical planning',
+  'Imagen': 'Image',
+  'Ajustes de radiografía y Ventana/Nivel PACS': 'Radiograph adjustments & PACS Window/Level',
+  'Datos': 'Data',
+  'Resultados y pérdida anatómica': 'Results & anatomical deficit',
+  'Mediciones Anatómicas': 'Anatomical Measurements',
+  'Calibración de Escala': 'Scale Calibration',
+  'Planificación Quirúrgica': 'Surgical Planning',
+  'Ajustes de Imagen': 'Image Adjustments',
+  'Resultados y Datos': 'Results & Data',
+  'Cerrar panel': 'Close panel',
+  'Herramientas Generales': 'General Tools',
+
+  // Pane Calibración
+  'Calibre con una esfera radiopaca (25 mm), regla o implante conocido. Los estudios DICOM con PixelSpacing se calibran automáticamente.': 'Calibrate using a radiopaque marker ball (25 mm), ruler, or known implant. DICOM studies with PixelSpacing calibrate automatically.',
+  'Calibrar Escala (mm / cm)': 'Calibrate Scale (mm / cm)',
+  'Milímetros (mm)': 'Millimeters (mm)',
+  'Centímetros (cm)': 'Centimeters (cm)',
+  'Sin calibrar (solo ángulos)': 'Uncalibrated (angles only)',
+
+  // Pane Cirugía
+  'Anotaciones quirúrgicas, diámetro de canal, CORA/osteotomías, reducción de fragmentos y plantillas escalables con tornillos calibrables.': 'Surgical annotations, canal width, CORA/osteotomies, fragment reduction, and scalable templates with adjustable screws.',
+  'Anotaciones y Canal Medular': 'Annotations & Medullary Canal',
+  'Diámetro de Canal (Istmo)': 'Canal Diameter (Isthmus)',
+  'Cortical a cortical interna · Ref. calibre clavo': 'Inner cortex to inner cortex · Nail sizing ref.',
+  'Línea de Corte / Osteotomía': 'Osteotomy / Cut Line',
+  'Plano libre de corte · Longitud e inclinación': 'Free cut plane · Length & inclination',
+  'Flecha Quirúrgica + Texto': 'Surgical Arrow + Label',
+  'Señalar fragmento, entrada o zona de riesgo': 'Highlight fragment, entry point, or hazard zone',
+  'Nota / Etiqueta Libre': 'Free Note / Label',
+  'Texto movible y editable sobre la radiografía': 'Movable, editable text on the radiograph',
+  'CORA y Osteotomías (Paley)': 'CORA & Osteotomies (Paley)',
+  'CORA · Apertura': 'CORA · Opening Wedge',
+  'Cuña de apertura (Opening Wedge)': 'Opening wedge osteotomy',
+  'CORA · Cierre': 'CORA · Closing Wedge',
+  'Cuña de resección (Closing Wedge)': 'Closing wedge resection',
+  'Simular Osteotomía (CORA)': 'Simulate Osteotomy (CORA)',
+  'Corta y alinea el hueso automáticamente': 'Automatically cuts and aligns the bone',
+  'Reducción de la Fractura': 'Fracture Reduction',
+  'Recortar Fragmento': 'Cut Bone Fragment',
+  'Rodear, cerrar y rotar sobre bisagra': 'Outline, close polygon, and rotate on hinge',
+  'Reducir al Implante': 'Reduce to Implant',
+  'Alinea el fragmento contra la placa o clavo': 'Aligns fragment against the plate or nail',
+  'Placas Bloqueadas y Especiales': 'Locking & Specialty Plates',
+  'Placa Recta (LCP)': 'Straight LCP Plate',
+  '2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil': '2.4 / 2.7 / 3.5 / 4.5 mm · Front or Profile',
+  'Placa Anatómica Clavícula': 'Anatomic Clavicle Plate',
+  'Curva en S · Der./Izq. · Superior / AP': 'S-curved · R/L · Superior / AP',
+  'Placa Gancho Clavicular': 'Clavicle Hook Plate',
+  'Gancho subacromial · Der./Izq. · AP/Sup': 'Subacromial hook · R/L · AP/Sup',
+  'Sistema DHS (135°)': 'DHS System (135°)',
+  'Tornillo deslizante 130–140° + Placa 4.5': 'Sliding lag screw 130–140° + 4.5 Plate',
+  'Placa Volar Muñeca (DVR)': 'Volar Distal Radius Plate (DVR)',
+  'Ángulo variable · Doble fila distal · AP/Lat': 'Variable angle · Dual distal row · AP/Lat',
+  'Placa en T (LCP-T)': 'T-Plate (LCP-T)',
+  'Radio distal / tibia · Frente/Perfil + Espejo': 'Distal radius / tibia · Front/Profile + Mirror',
+  'Placa en L (LCP-L)': 'L-Plate (LCP-L)',
+  'Soporte medial/lateral · Frente/Perfil + Espejo': 'Medial/lateral buttress · Front/Profile + Mirror',
+  'Placa Húmero Prox. (PHILOS)': 'Proximal Humerus Plate (PHILOS)',
+  'Abanico cefálico + Calcar D/E · Frente/Perfil': 'Humeral head fan + Calcar · Front/Profile',
+  'Placa Condilar / LISS': 'Condylar / LISS Plate',
+  'Fémur distal / tibia prox. · Frente/Perfil': 'Distal femur / prox. tibia · Front/Profile',
+  'Obenque y Tornillos': 'Tension Band & Screws',
+  'Banda de Tensión (Obenque)': 'Tension Band Wiring',
+  'Patela / Olécranon · Agujas K o Tornillos + 8': 'Patella / Olecranon · K-Wires or Screw + Fig-8',
+  'Tornillo Cortical': 'Cortical Screw',
+  'Rosca completa · Ø2.4–7.3 mm · Lat/Axial': 'Full thread · Ø2.4–7.3 mm · Lat/Axial',
+  'Esponjoso Rosca Parcial': 'Partially Threaded Cancellous Screw',
+  'Compresión interfragmentaria · Ø2.4–7.3 mm': 'Interfragmentary compression · Ø2.4–7.3 mm',
+  'Esponjoso Rosca Completa': 'Fully Threaded Cancellous Screw',
+  'Posición y sostén metafisario · Ø2.4–7.3 mm': 'Metaphyseal position & support · Ø2.4–7.3 mm',
+  'Clavos Endomedulares (AP / Perfil)': 'Intramedullary Nails (AP / Profile)',
+  'Clavo de Tibia': 'Tibial IM Nail',
+  'Recto AP / Curva Herzog Perfil · Bloq. calibr.': 'Straight AP / Herzog bend Lat · Calib. locks',
+  'Clavo Femoral Estándar': 'Standard Femoral IM Nail',
+  '120° TM→tm + Transv. + Distales · 1ª/2ª Gen': '120° Recon + Transv. + Distal · 1st/2nd Gen',
+  'Clavo Cefalomedular (3ª/4ª)': 'Cephalomedullary Nail (PFN/TFNA)',
+  '1 o 2 tornillos cefálicos calibrables · AP/Lat': '1 or 2 adjustable cephalic screws · AP/Lat',
+  'Fijación Externa': 'External Fixation',
+  'Fijador Externo Monolateral': 'Monolateral External Fixator',
+  'Barra + 2–8 pines Schanz calibrables · AP/Lat': 'Bar + 2–8 adjustable Schanz pins · AP/Lat',
+  'Húmero, Codo, Pilón, Pelvis y Retrógrado': 'Humerus, Elbow, Pilon, Pelvis & Retrograde',
+  'Clavo Endomedular de Húmero': 'Humeral Intramedullary Nail',
+  'Clavo Humeral Multibloqueo (AP / Lateral)': 'Multi-lock Humeral Nail (AP / Lateral)',
+  'Placa Helicoidal de Húmero (MIPO)': 'Helical Humeral Plate (MIPO)',
+  'Torsión 90° (Lateral proximal → Anterior distal) · AP/Lat': '90° twist (Prox. lateral → Dist. anterior) · AP/Lat',
+  'Placa Condilar Húmero Distal — Medial': 'Distal Humerus Condylar Plate — Medial',
+  'Columna Medial 3.5/2.7 mm (AP / Lateral)': 'Medial Column 3.5/2.7 mm (AP / Lateral)',
+  'Placa Condilar Húmero Distal — Dorsolateral': 'Distal Humerus Condylar Plate — Dorsolateral',
+  'Columna Lateral 3.5/2.7 mm (AP / Lateral)': 'Lateral Column 3.5/2.7 mm (AP / Lateral)',
+  'Placas de Reconstrucción Maleables': 'Malleable Reconstruction Plates',
+  'Recta · Curva Pelvis · En J · En Y · Spring · Sínfisis · Calcáneo': 'Straight · Curved Pelvis · J · Y · Spring · Symphysis · Calcaneus',
+  'Placas Pilón Tibial y Tobillo': 'Tibial Pilon & Ankle Plates',
+  'Medial · Anterolateral (Chaput) · Posterior · Peroné Distal · AP/Lat': 'Medial · Anterolateral (Chaput) · Posterior · Distal Fibula · AP/Lat',
+  'Clavo Femoral Retrógrado': 'Retrograde Femoral Nail',
+  'Fémur Distal / Diafisario · Bloq. Condilares + Prox. (AP / Lat)': 'Distal Femur / Shaft · Condylar + Prox. Locks (AP / Lat)',
+  'Placa Anatómica de Olécranon': 'Anatomic Olecranon Plate',
+  'Gancho proximal + Tornillo Home-Run + Coronoideo (Lat / AP)': 'Proximal hook + Home-Run screw + Coronoid (Lat / AP)',
+  'Solicitud a Casa Comercial': 'Medical Supplier Order Request',
+  'Sets completos, biomaterial, Plan A y Plan B': 'Complete sets, biomaterial, Plan A & Plan B',
+  'Limpiar fragmentos e implantes': 'Clear fragments & implants',
+
+  // Artroplastia Pro
+  'Artroplastia Pro (Prótesis)': 'Arthroplasty Pro (Prostheses)',
+  'Prótesis de Cadera': 'Hip Arthroplasty',
+  'Prótesis de Rodilla': 'Knee Arthroplasty',
+  'Prótesis de Hombro': 'Shoulder Arthroplasty',
+  'Hemiartroplastia Monopolar (Thompson)': 'Monopolar Hemiarthroplasty (Thompson)',
+  'Hemiartroplastia Monopolar (Austin-Moore)': 'Monopolar Hemiarthroplasty (Austin-Moore)',
+  'Hemiartroplastia Bipolar': 'Bipolar Hemiarthroplasty',
+  'ATC No Cementada': 'Uncemented THA',
+  'ATC Cementada': 'Cemented THA',
+  'Prótesis Total de Rodilla (PTR)': 'Total Knee Arthroplasty (TKA)',
+  'Prótesis Hombro (Anatómica / Hemi)': 'Shoulder Arthroplasty (Anatomic / Hemi)',
+  'Prótesis Inversa de Hombro (RSA)': 'Reverse Shoulder Arthroplasty (RSA)',
+
+  // Imagen / PACS
+  'Ventana / Nivel (PACS)': 'Window / Level (PACS)',
+  'Arrastre directo sobre la Rx (↔ Contraste / ↕ Brillo)': 'Drag directly on X-ray (↔ Contrast / ↕ Brightness)',
+  'Brillo': 'Brightness',
+  'Contraste': 'Contrast',
+  'Rotación': 'Rotation',
+  'Invertir': 'Invert',
+  'Normal': 'Normal',
+  'Centrar': 'Fit View',
+
+  // Resultados y Mini-Guía
+  'Arrastre cualquier punto o cuadro en la Rx. Clic derecho (PC) o mantenga pulsado (móvil) para editar nombre, color, grosor o tamaño.': 'Drag any point or label box on the X-ray. Right-click (PC) or long-press (mobile) to edit name, color, line width, or size.',
+  'Aún no hay mediciones ni anotaciones trazadas en esta radiografía.': 'No measurements or annotations drawn on this radiograph yet.',
+  'Guía de Medición': 'Measurement Guide',
+  'Ver técnica y bibliografía ⓘ': 'View technique & references ⓘ',
+  '⚡ Simular Osteotomía visualmente': '⚡ Visually Simulate Osteotomy',
+
+  // Menú Contextual de Mediciones (measurementStyle.js)
+  'Editar Medición': 'Edit Measurement',
+  'Nombre de la medición': 'Measurement name',
+  'Ej. Ángulo de fractura': 'e.g., Fracture angle',
+  'Grosor de línea': 'Line width',
+  'Tamaño de etiqueta': 'Label size',
+  'Color de línea y cuadro (32 tonos)': 'Line & label color (32 shades)',
+  'Color personalizado:': 'Custom color:',
+  'Centrar cuadro': 'Center label',
+
+  // Modal Ficha Clínica (clinicalGuides.js)
+  'Medición': 'Measurement',
+  'Requiere calibración (mm)': 'Requires calibration (mm)',
+  '1. Proyección Radiográfica': '1. Radiographic Projection',
+  '2. Qué tomar en cuenta antes de medir': '2. Key Considerations Before Measuring',
+  '3. Técnica de trazado paso a paso': '3. Step-by-Step Tracing Technique',
+  '4. Valores normales e interpretación': '4. Normal Values & Interpretation',
+  '5. Referencia bibliográfica': '5. Literature References',
+  'Iniciar esta medición': 'Start this measurement',
+
+  // Panel Flotante de Osteosíntesis (implantToolbar.js)
+  'Configuración': 'Configuration',
+  'Diámetro': 'Diameter',
+  'Longitud': 'Length',
+  'Bloq. Prox': 'Prox. Locks',
+  'Bloq. Dist': 'Dist. Locks',
+  'Forma de Reconstrucción': 'Reconstruction Shape',
+  'Placa Pilón / Tobillo': 'Pilon / Ankle Plate',
+  'Orificios': 'Holes',
+  'Reset forma': 'Reset shape',
+  'Bajo Perfil': 'Low Profile',
+  'Perfil Est.': 'Std. Profile',
+  'Tornillos': 'Screws',
+  'Bloqueos': 'Locks',
+  '🎯 Reducir': '🎯 Reduce',
+  'Der ⇄': 'R ⇄',
+  'Izq ⇄': 'L ⇄',
+  'Transp.': 'Opacity',
+  'Duplicar': 'Duplicate',
+  'Escala': 'Scale',
+  'Grosor': 'Width',
+  'Largo': 'Length',
+  'Ancho': 'Spread',
+  'Color del implante (alto contraste)': 'Implant color (high contrast)',
+  'Todos': 'All',
+  'Puente': 'Bridge',
+  'Alt.': 'Alt.',
+  'Vaciar': 'Clear',
+  '🔒 Bloqueado': '🔒 Locking',
+  '○ Cortical': '○ Cortical',
+  'Quitar': 'Remove',
+  'Color de este tornillo': 'Color for this screw',
+  'Aplicar a todos': 'Apply to all',
+  'Ø Calibre': 'Ø Size',
+  '− Orif.': '− Holes',
+  '+ Orif.': '+ Holes',
+  '− Long.': '− Len.',
+  '+ Long.': '+ Len.',
+  'Rótula (2 Agujas K)': 'Patella (2 K-Wires)',
+  'Olécranon (2 Agujas K)': 'Olecranon (2 K-Wires)',
+  'Olécranon (1 Tornillo Ø6.5)': 'Olecranon (1 Screw Ø6.5)',
+  'Recta 3.5 mm (Moldeo libre)': 'Straight 3.5 mm (Free contour)',
+  'Curva Pelvis / Acetábulo (R88)': 'Curved Pelvis / Acetabulum (R88)',
+  'En J (Pelvis / Columna Post.)': 'J-Plate (Pelvis / Post. Column)',
+  'En Y (Húmero Distal / Acetábulo)': 'Y-Plate (Distal Humerus / Acetabulum)',
+  'Spring Plate / Resorte (Pared Post.)': 'Spring Plate (Post. Wall Buttress)',
+  'Sínfisis Púbica (Suprapúbica)': 'Pubic Symphysis (Suprapubic)',
+  'Calcáneo Perimetral (Bajo Perfil)': 'Perimeter Calcaneus (Low Profile)',
+  'Tibia Distal Medial (Cuchara 3.5 / 2.7 mm)': 'Medial Distal Tibia (Spoon 3.5 / 2.7 mm)',
+  'Tibia Distal Anterolateral (Chaput / L)': 'Anterolateral Distal Tibia (Chaput / L)',
+  'Tibia Distal Posterior / Posterolateral (Sostén)': 'Posterior / Posterolateral Distal Tibia (Buttress)',
+  'Peroné Distal Anatómica (2.7 / 3.5 mm)': 'Anatomic Distal Fibula (2.7 / 3.5 mm)',
+
+  // Banner de Recuperación (workspaceStability.js)
+  '🔄 Planificación guardada automáticamente': '🔄 Auto-saved surgical planning found',
+  'Restaurar': 'Restore',
+  'Descartar': 'Discard',
+  'Planificación anterior recuperada automáticamente.': 'Previous planning automatically restored.',
+  'Borrador anterior descartado.': 'Previous draft discarded.',
+  'Acción rehecha.': 'Action redone.',
+  'No hay acciones para rehacer.': 'Nothing to redo.',
+  'Punto restaurado.': 'Point restored.',
+  'Trazos ocultos temporalmente (Rx limpia). Pulse el ojo nuevamente para mostrarlos.': 'Overlays temporarily hidden (clean X-ray). Click the eye icon again to restore.',
+  'Trazos visibles nuevamente.': 'Overlays visible again.',
+
+  // Modal de Informe Clínico (reportGenerator.js)
+  'Generar Informe Clínico (Imprimir / PDF)': 'Generate Clinical Report (Print / PDF)',
+  'Verifique los datos antes de emitir el documento de planificación': 'Verify details before generating the planning document',
+  '1. Datos del Especialista y Centro': '1. Specialist & Institution Details',
+  'Cirujano': 'Surgeon',
+  'Especialidad': 'Specialty',
+  'Centro / Clínica': 'Hospital / Clinic',
+  '2. Datos del Paciente y Referencia Clínica': '2. Patient Details & Clinical Reference',
+  'Paciente': 'Patient',
+  'Nombre completo': 'Full name',
+  'Cédula / Historia · Edad · Sexo': 'ID / Record · Age · Sex',
+  'Referencia Clínica / Motivo': 'Clinical Reference / Reason',
+  'Planteamiento y Plan Quirúrgico': 'Surgical Plan & Strategy',
+  '3. Contenido del Informe': '3. Report Contents',
+  'Radiografía Pre-Op': 'Pre-Op Radiograph',
+  'Radiografía Post-Op': 'Post-Op Radiograph',
+  'Mediciones / Comparativa': 'Measurements / Comparison',
+  'Implantes y Prótesis': 'Implants & Prostheses',
+  'En el diálogo de impresión elija "Guardar como PDF" si desea archivarlo.': 'Choose "Save as PDF" in the print dialog to archive the report.',
+  '🖨️ Imprimir / Guardar PDF': '🖨️ Print / Save PDF',
+  'Ortopedia y Traumatología': 'Orthopedic Surgery & Traumatology',
+
+  // Modal de Solicitud Comercial (orderListManager.js)
+  '📋 Solicitud a Casa Comercial': '📋 Medical Supplier Request',
+  'Sets completos por sistema (Trauma y Artroplastia), desglose de tornillos, biomaterial, Plan A y Plan B': 'Complete implant sets (Trauma & Arthroplasty), screw breakdown, biomaterial, Plan A & Plan B',
+  'Biomaterial preferido': 'Preferred biomaterial',
+  'Titanio (Ti-6Al-4V)': 'Titanium (Ti-6Al-4V)',
+  'Acero Inoxidable (316L)': 'Stainless Steel (316L)',
+  'Aleación CoCr / Titanio (Prótesis)': 'CoCr / Titanium Alloy (Arthroplasty)',
+  'Indistinto / Según disponibilidad': 'Either / Subject to availability',
+  'Añadir Plan B (Respaldo)': 'Add Plan B (Backup)',
+  'Insumos complementarios e instrumental': 'Complementary supplies & instrumentation',
+  'Injerto óseo (aloinjerto / chips / matriz o sustituto óseo)': 'Bone graft (allograft / chips / bone substitute)',
+  'Cemento óseo PMMA con antibiótico + restrictor/mezclador': 'Antibiotic-loaded PMMA bone cement + restrictor/mixer',
+  'Alambres de cerclaje / cables metálicos + tensor': 'Cerclage wires / metallic cables + tensioner',
+  'Motor quirúrgico / sierra oscilante / fresado flexible': 'Surgical power drill / oscillating saw / flexible reamers',
+  'Intensificador de imágenes (Arco en C) + mesa radiolúcida': 'C-Arm fluoroscopy + radiolucent table',
+  'Observaciones quirúrgicas adicionales': 'Additional surgical notes',
+  'Vista previa del pedido (editable antes de enviar)': 'Order preview (editable before sending)',
+  '📋 Copiar': '📋 Copy',
+  '🖨️ Imprimir / PDF': '🖨️ Print / PDF',
+
+  // Modales auxiliares frecuentes (Paciente, Guardar/Exportar, Perfiles, Config, Comparar)
+  'Datos del Paciente': 'Patient Details',
+  'Guardar Datos': 'Save Details',
+  'Cédula / Historia': 'ID / Record',
+  'Edad': 'Age',
+  'Sexo': 'Sex',
+  'Lateralidad': 'Laterality',
+  'No especificado': 'Not specified',
+  'Masculino': 'Male',
+  'Femenino': 'Female',
+  'Derecha': 'Right',
+  'Izquierda': 'Left',
+  'Bilateral': 'Bilateral',
+  'Guardar y Exportar Estudio': 'Save & Export Study',
+  'Abrir archivo .trauma': 'Open .trauma file',
+  'Guardar archivo editable .trauma': 'Save editable .trauma file',
+  'Exportar imagen PNG': 'Export PNG image',
+  'Perfiles Locales': 'Local Profiles',
+  'Guardar Perfil Actual': 'Save Current Profile',
+  'Configuración': 'Settings',
+  'Configuraciones': 'Settings',
+  'Guardar Cambios': 'Save Changes',
+  'Ver Aviso Legal': 'View Legal Notice',
+  'Comparativa Pre-Op vs. Post-Op': 'Pre-Op vs. Post-Op Comparison',
+  'Herramientas Generales': 'General Tools',
+  'Ángulo Libre (3 pts)': 'Free Angle (3 pts)',
+  'Ángulo entre 2 Ejes': 'Angle Between 2 Axes',
+  'Regla Lineal (mm)': 'Linear Ruler (mm)',
+  'Regla Lineal': 'Linear Ruler',
+
+  // Prompts frecuentes
+  'Modo edición libre: mueva puntos, cuadros, fragmentos, implantes o prótesis.': 'Free edit mode: drag points, labels, fragments, implants, or prostheses.',
+  'Configuraciones guardadas localmente.': 'Settings saved locally.',
+  'Elemento eliminado.': 'Element deleted.',
+  'Posición afinada correctamente.': 'Position refined.',
+  'Calibración cancelada.': 'Calibration canceled.',
+  'Trazo cancelado. Modo edición activo.': 'Tracing canceled. Edit mode active.',
+  'Recorte de fragmento cancelado.': 'Fragment cut canceled.',
+  'Mediciones bloqueadas: mueva implantes, prótesis o fragmentos sin desplazar ángulos.': 'Measurements locked: move implants, prostheses, or fragments without shifting angles.',
+  'Mediciones desbloqueadas: arrastre cualquier punto o cuadro para afinar.': 'Measurements unlocked: drag any point or label to refine.',
+  'Modo Ventana/Nivel PACS desactivado.': 'PACS Window/Level mode off.',
+  'Modo Ventana/Nivel PACS activo: arrastre sobre la Rx (↔ Contraste · ↕ Brillo). Esc para salir.': 'PACS Window/Level active: drag on X-ray (↔ Contrast · ↕ Brightness). Press Esc to exit.',
+  'Vista individual restaurada.': 'Single view restored.',
+  'Pantalla dividida AP | Lateral activada. Use "⇄ Editar" para intercambiar proyecciones.': 'Split screen AP | Lateral enabled. Use "⇄ Edit" to switch active projection.',
+  'Unidad establecida en milímetros (mm).': 'Unit set to millimeters (mm).',
+  'Unidad establecida en centímetros (cm).': 'Unit set to centimeters (cm).',
+  'Unidad cambiada a centímetros (cm).': 'Unit switched to centimeters (cm).',
+  'Unidad cambiada a milímetros (mm).': 'Unit switched to millimeters (mm).',
+  'Solicitud copiada al portapapeles.': 'Order copied to clipboard.',
+  'Plantilla de osteosíntesis eliminada.': 'Osteosynthesis template deleted.',
+  'Fragmentos, implantes y prótesis eliminados. Las mediciones y la escala se conservan.': 'Fragments, implants, and prostheses cleared. Measurements and scale preserved.',
+  'Mediciones, fragmentos, implantes y prótesis limpiados. La radiografía y su escala se conservan.': 'Measurements, fragments, implants, and prostheses cleared. Radiograph and scale preserved.'
+};
+
+/* ============================================================
+   2. REGLAS DINÁMICAS (REGEX / FRASES PARAMÉTRICAS ES → EN)
+   ============================================================ */
+const PATTERN_ES_TO_EN = [
+  [/^(\d+)\s+mediciones$/i, '$1 measurements'],
+  [/^(\d+)\s+puntos$/i, '$1 points'],
+  [/^(\d+)\s+orif\.$/i, '$1 holes'],
+  [/^(\d+)\s+fragmentos?\s*·\s*(\d+)\s+implantes?$/i, '$1 frag. · $2 implants'],
+  [/^(\d+)\s+frag\.\s*·\s*(\d+)\s+imp\.\s*·\s*(\d+)\s+prót\.$/i, '$1 frag. · $2 imp. · $3 prosth.'],
+  [/^Distancia medida en la imagen:\s*([\d.]+)\s*px$/i, 'Measured distance on image: $1 px'],
+  [/^Calibrado\s*\((.+)\)$/i, 'Calibrated ($1)'],
+  [/^Auto-DICOM\s*\((.+)\)$/i, 'Auto-DICOM ($1)'],
+  [/^Vista:\s*Frente$/i, 'View: Front'],
+  [/^Vista:\s*Perfil$/i, 'View: Profile'],
+  [/^Vista:\s*Lateral$/i, 'View: Lateral'],
+  [/^Vista:\s*AP\s*\(Dorsal\)$/i, 'View: AP (Dorsal)'],
+  [/^Vista:\s*Superior$/i, 'View: Superior'],
+  [/^Vista:\s*AP\/Perfil$/i, 'View: AP/Profile'],
+  [/^Vista:\s*Axial$/i, 'View: Axial'],
+  [/^Vista:\s*AP$/i, 'View: AP'],
+  [/^Tornillos\s*\((\d+\/\d+)(?:\s*·\s*(\d+)B\/(\d+)C)?\)$/i, (_, c, b, ct) => (b !== undefined ? `Screws (${c} · ${b}L/${ct}C)` : `Screws (${c})`)],
+  [/^Región:\s*(.+)$/i, (_, r) => `Region: ${translateFragmentEn(r)}`],
+  [/^Pre-Op:\s*(\d+)\s*med\.$/i, 'Pre-Op: $1 meas.'],
+  [/^Post-Op:\s*(\d+)\s*med\.$/i, 'Post-Op: $1 meas.'],
+  [/^Pre-Op:\s*Sin Rx$/i, 'Pre-Op: No X-Ray'],
+  [/^Post-Op:\s*Sin Rx$/i, 'Post-Op: No X-Ray'],
+  [/^Implantes\s*\/\s*Prótesis:\s*(\d+)$/i, 'Implants / Prostheses: $1'],
+  [/^Unidad:\s*(mm|cm)$/i, 'Unit: $1'],
+  [/^hace unos segundos$/i, 'just now'],
+  [/^hace (\d+) min$/i, '$1 min ago'],
+  [/^hace (\d+) h$/i, '$1 h ago'],
+  [/^hace (\d+) días?$/i, '$1 d ago'],
+  [/^Paso\s*(\d+\/\d+):\s*/i, 'Step $1: '],
+  [/^Módulo\s+(.+?)\s+activo\.\s*Abra\s+"Medir"\s+o\s+"Cirugía"\s+a\s+la\s+izquierda\.$/i, (_, m) => `${translateFragmentEn(m)} module active. Open "Measure" or "Surgery" on the left.`],
+  [/^Módulo\s+(.+?)\s+listo\.\s*Cargue\s+una\s+radiografía\/DICOM\s+o\s+abra\s+un\s+estudio\s+en\s+"Guardar"\.$/i, (_, m) => `${translateFragmentEn(m)} module ready. Load an X-ray/DICOM or open a saved study in "Save".`],
+  [/^Fase Prequirúrgica\s*·\s*Proyección\s*(.+?):.+$/i, 'Pre-Op Phase · $1 View: load radiograph (JPG, PNG, or DICOM .dcm from CD) or open a saved study in "Save".'],
+  [/^Fase Posquirúrgica\s*·\s*Proyección\s*(.+?):.+$/i, 'Post-Op Phase · $1 View: load radiograph (JPG, PNG, or DICOM .dcm) to measure and compare with Pre-Op.'],
+  [/^Ventana\/Nivel PACS\s*·\s*Brillo:\s*(\d+%)\s*·\s*Contraste:\s*(\d+%)$/i, 'PACS Window/Level · Brightness: $1 · Contrast: $2']
+];
+
+const PHRASE_REPLACEMENTS_EN = [
+  ['Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)', 'Complete Tibial Pilon & Ankle Plate Set (Medial, Anterolateral/Chaput, Posterior & Distal Fibula 3.5/2.7 mm)'],
+  ['Set completo Placa Anatómica Medial de Tibia Distal en Cuchara (Der./Izq., 3.5/2.7 mm) + tornillos rafting/bloqueados', 'Complete Medial Distal Tibia Anatomic Spoon Plate Set (R/L, 3.5/2.7 mm) + rafting/locking screws'],
+  ['Set completo Placa Anatómica Anterolateral de Tibia Distal / Chaput en L (Der./Izq., 3.5/2.7 mm) + tornillos rafting', 'Complete Anterolateral Distal Tibia / Chaput L-Plate Set (R/L, 3.5/2.7 mm) + rafting screws'],
+  ['Set completo Placa de Sostén Posterior / Posterolateral de Tibia Distal (Volkmann, 3.5/2.7 mm) + tornillos antideslizantes', 'Complete Posterior / Posterolateral Distal Tibia Buttress Plate Set (Volkmann, 3.5/2.7 mm) + antiglide screws'],
+  ['Set completo Placa Anatómica de Peroné Distal Bajo Perfil (Der./Izq., 2.7/3.5 mm) + tornillos bloqueados/corticales', 'Complete Low-Profile Anatomic Distal Fibula Plate Set (R/L, 2.7/3.5 mm) + locking/cortical screws'],
+  ['Set completo Placa Anatómica de Olécranon con Gancho Proximal (Der./Izq., 3.5/2.7 mm + tornillo Home-Run largo)', 'Complete Anatomic Olecranon Hook Plate Set (R/L, 3.5/2.7 mm + long Home-Run screw)'],
+  ['Set completo Placa Anatómica de Olécranon con Gancho Proximal (3.5/2.7 mm + tornillo Home-Run)', 'Complete Anatomic Olecranon Hook Plate Set (3.5/2.7 mm + Home-Run screw)'],
+  ['Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales + fresas)', 'Complete Retrograde Femoral Nail Set (Ø9–13 mm, 160–380 mm + condylar & proximal locks + reamers)'],
+  ['Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales)', 'Complete Retrograde Femoral Nail Set (Ø9–13 mm, 160–380 mm + condylar & proximal locks)'],
+  ['Set completo Placas de Reconstrucción Maleables Rectas 3.5 mm (todas las longitudes) + grifas/pinzas de moldeo', 'Complete Straight 3.5 mm Malleable Reconstruction Plate Set (all lengths) + bending irons'],
+  ['Set completo Placas de Reconstrucción Curvas Pelvis / Acetábulo (R88, 3.5 mm) + grifas de moldeo y tornillos largos', 'Complete Curved Pelvic / Acetabular Reconstruction Plate Set (R88, 3.5 mm) + bending irons & long screws'],
+  ['Set completo Placa de Reconstrucción en J (Pelvis / Columna Posterior 3.5 mm) + grifas de moldeo', 'Complete J-Shaped Reconstruction Plate Set (Pelvis / Posterior Column 3.5 mm) + bending irons'],
+  ['Set completo Placa de Reconstrucción en Y (Húmero Distal / Acetábulo 3.5 mm) + tornillos 3.5 mm', 'Complete Y-Shaped Reconstruction Plate Set (Distal Humerus / Acetabulum 3.5 mm) + 3.5 mm screws'],
+  ['Set completo Spring Plate / Placa Resorte 3.5 mm (contención pared posterior) + tornillos corticales', 'Complete 3.5 mm Spring Plate Set (posterior wall buttress) + cortical screws'],
+  ['Set completo Placa Suprapúbica de Sínfisis Púbica (4–6 orif., 3.5 mm) + tornillos largos', 'Complete Suprapubic Symphysis Plate Set (4–6 holes, 3.5 mm) + long screws'],
+  ['Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm, Der./Izq.) + tornillos bloqueados/corticales', 'Complete Low-Profile Perimeter Calcaneus Plate Set (2.7 / 3.5 mm, R/L) + locking/cortical screws'],
+  ['Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm)', 'Complete Low-Profile Perimeter Calcaneus Plate Set (2.7 / 3.5 mm)'],
+  ['Set completo Placas de Reconstrucción Maleables 3.5 mm (Recta, Curva Pelvis R88, En J, En Y, Spring y Sínfisis) + grifas', 'Complete 3.5 mm Malleable Reconstruction Plate Set (Straight, Curved Pelvis R88, J, Y, Spring & Symphysis) + benders'],
+  ['Set completo Placas Rectas Bloqueadas (LCP) — todas las longitudes y tornillos', 'Complete Straight Locking Plates (LCP) Set — all lengths & screws'],
+  ['Set completo Placas LCP 3.5 mm (pequeños fragmentos) + tornillos', 'Complete 3.5 mm Small Fragment LCP Set + screws'],
+  ['Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos', 'Complete 4.5 mm Large Fragment LCP Set + screws'],
+  ['Set completo Placa Condilar / LISS (fémur distal / tibia proximal)', 'Complete Condylar / LISS Plate Set (distal femur / proximal tibia)'],
+  ['Set completo Placa Condilar Bloqueada (LISS) — Der./Izq. y todas las longitudes', 'Complete Locking Condylar Plate (LISS) Set — R/L & all lengths'],
+  ['Set completo Placa Húmero Proximal (PHILOS) + tornillos bloqueados y calcar', 'Complete Proximal Humerus Plate (PHILOS) Set + locking & calcar screws'],
+  ['Set completo Placa Húmero Proximal (PHILOS)', 'Complete Proximal Humerus Plate (PHILOS) Set'],
+  ['Set completo Placa Helicoidal de Húmero MIPO (90°, Der./Izq.) + tornillos bloqueados/corticales 3.5 mm', 'Complete MIPO Helical Humeral Plate Set (90°, R/L) + 3.5 mm locking/cortical screws'],
+  ['Set completo Placa Helicoidal de Húmero (MIPO 90° Der./Izq.) + tornillos 3.5 mm', 'Complete Helical Humeral Plate Set (MIPO 90° R/L) + 3.5 mm screws'],
+  ['Set completo Placas Condilares de Húmero Distal (Medial + Dorsolateral 3.5/2.7 mm)', 'Complete Distal Humerus Condylar Plate Set (Medial + Dorsolateral 3.5/2.7 mm)'],
+  ['Set completo Placa Condilar Medial de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Complete Medial Distal Humerus Condylar Plate Set (R/L) + 3.5/2.7 mm screws'],
+  ['Set completo Placa Condilar Dorsolateral de Húmero Distal (Der./Izq.) + tornillos 3.5/2.7 mm', 'Complete Dorsolateral Distal Humerus Condylar Plate Set (R/L) + 3.5/2.7 mm screws'],
+  ['Set completo Sistema DHS (130°–140°, tornillos deslizantes y placas 4.5 mm)', 'Complete DHS System Set (130°–140°, lag screws & 4.5 mm plates)'],
+  ['Set completo Sistema DHS (130°–140°) + placa 4.5 mm', 'Complete DHS System Set (130°–140°) + 4.5 mm plate'],
+  ['Set completo Placa Volar Radio Distal (DVR ángulo variable, Der./Izq.)', 'Complete Volar Distal Radius Plate Set (Variable-angle DVR, R/L)'],
+  ['Set completo Placa Volar Radio Distal (DVR ángulo variable)', 'Complete Volar Distal Radius Plate Set (Variable-angle DVR)'],
+  ['Set completo Placas Anatómicas de Clavícula (Der./Izq.) + tornillos 3.5/2.7 mm', 'Complete Anatomic Clavicle Plate Set (R/L) + 3.5/2.7 mm screws'],
+  ['Set completo Placa Gancho Clavicular (12/15/18 mm, Der./Izq.)', 'Complete Clavicle Hook Plate Set (12/15/18 mm, R/L)'],
+  ['Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos proximales/distales)', 'Complete Humeral IM Nail Set (Ø7–10 mm, all lengths + proximal/distal locks)'],
+  ['Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos)', 'Complete Humeral IM Nail Set (Ø7–10 mm, all lengths + locks)'],
+  ['Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes + bloqueos + fresas)', 'Complete Tibial IM Nail Set (all diameters & lengths + locks + reamers)'],
+  ['Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)', 'Complete Tibial IM Nail Set (all diameters & lengths)'],
+  ['Set completo Clavo Endomedular Femoral Estándar (todos los Ø y longitudes + fresas)', 'Complete Standard Femoral IM Nail Set (all diameters & lengths + reamers)'],
+  ['Set completo Clavo Endomedular de Fémur Estándar (todos los Ø y longitudes)', 'Complete Standard Femoral IM Nail Set (all diameters & lengths)'],
+  ['Set completo Clavo Cefalomedular corto y largo (Der./Izq. + tornillos cefálicos)', 'Complete Short & Long Cephalomedullary Nail Set (R/L + lag screws)'],
+  ['Set completo Clavo Cefalomedular corto y largo (Der./Izq.)', 'Complete Short & Long Cephalomedullary Nail Set (R/L)'],
+  ['Set completo Fijador Externo Monolateral (barras, rótulas y pines Schanz 4–6 mm)', 'Complete Monolateral External Fixator Set (bars, clamps & 4–6 mm Schanz pins)'],
+  ['Set de Fijación Externa Monolateral (barras carbono + pines Schanz)', 'Monolateral External Fixation Set (carbon bars + Schanz pins)'],
+  ['Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)', 'Tension Band Wiring Set (1.6/2.0 mm K-wires + 6.5 mm cancellous screw/washer + 1.2 mm wire)'],
+  ['Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas', 'Cannulated Screws Box 4.0 / 6.5 / 7.3 mm + washers'],
+  ['Caja de Tornillos Corticales (todas las longitudes + brocas y machuelos)', 'Cortical Screws Box (all lengths + drills & taps)'],
+  ['Caja de Tornillos Esponjosos Rosca Parcial (canulados/macizos + arandelas)', 'Partially Threaded Cancellous Screws Box (cannulated/solid + washers)'],
+  ['Caja de Tornillos Esponjosos Rosca Completa (todas las longitudes + arandelas)', 'Fully Threaded Cancellous Screws Box (all lengths + washers)'],
+  ['Trauma · Placas y Tornillos', 'Trauma · Plates & Screws'],
+  ['Trauma · Clavos y Fijación Externa', 'Trauma · Nails & External Fixation'],
+  ['Set completo Hemiartroplastia Monopolar Thompson (cementada)', 'Complete Thompson Monopolar Hemiarthroplasty Set (cemented)'],
+  ['Set completo Hemiartroplastia Monopolar Austin-Moore (no cementada)', 'Complete Austin-Moore Monopolar Hemiarthroplasty Set (uncemented)'],
+  ['Set completo Hemiartroplastia Bipolar de Cadera (todas las copas y tallas)', 'Complete Bipolar Hip Hemiarthroplasty Set (all cups & sizes)'],
+  ['Set completo ATC No Cementada (cotilos press-fit + cabezas + vástagos)', 'Complete Uncemented THA Set (press-fit cups + heads + stems)'],
+  ['Set completo ATC Cementada (+ cemento PMMA con antibiótico)', 'Complete Cemented THA Set (+ antibiotic PMMA bone cement)'],
+  ['Set completo Revisión de Cadera (vástagos largos estriados + cotilo revisión)', 'Complete Hip Revision Set (long fluted stems + revision cup)'],
+  ['Set completo Prótesis Total de Rodilla (PTR) Primaria / Revisión', 'Complete Total Knee Arthroplasty (TKA) Primary / Revision Set'],
+  ['Set completo Prótesis de Hombro (Hemi / Total Anatómica / Inversa RSA)', 'Complete Shoulder Arthroplasty Set (Hemi / Anatomic Total / Reverse RSA)'],
+  ['Ref. orientativa:', 'Planning ref.:'],
+  ['Bajo Perfil', 'Low Profile'],
+  ['orificios', 'holes'],
+  ['orif.', 'holes'],
+  ['Bloq.', 'Lock'],
+  ['Cort.', 'Cort'],
+  ['torn.', 'scr.'],
+  ['bloq.', 'locks'],
+  ['Der.', 'R'],
+  ['Izq.', 'L'],
+  ['Frente', 'Front'],
+  ['Perfil', 'Profile'],
+  ['Placa Recon.', 'Recon Plate'],
+  ['Placa Tibia Dist. Medial', 'Medial Distal Tibia Plate'],
+  ['Placa Tibia Anterolat.', 'Anterolateral Distal Tibia Plate'],
+  ['Placa Tibia Posterior', 'Posterior Distal Tibia Plate'],
+  ['Placa Peroné Distal', 'Distal Fibula Plate'],
+  ['Placa Anatómica de Olécranon', 'Anatomic Olecranon Plate'],
+  ['Clavo Femoral Retrógrado', 'Retrograde Femoral Nail'],
+  ['Clavo Endomedular de Húmero', 'Humeral IM Nail'],
+  ['moldeada en curva', 'pre-contoured'],
+  ['Planificación Traumatológica', 'Orthopedic Surgical Planning'],
+  ['Ortopedia y Traumatología', 'Orthopedic Surgery & Traumatology'],
+  ['Osteosíntesis', 'Osteosynthesis'],
+  ['Artroplastia', 'Arthroplasty']
+];
+
+function translateFragmentEn(str) {
+  if (!str) return str;
+  const trimmed = str.trim();
+  if (EXACT_ES_TO_EN[trimmed]) return EXACT_ES_TO_EN[trimmed];
+  for (const [rx, rep] of PATTERN_ES_TO_EN) {
+    if (rx.test(trimmed)) return trimmed.replace(rx, rep);
+  }
+  let out = trimmed;
+  for (const [es, en] of PHRASE_REPLACEMENTS_EN) {
+    if (out.includes(es)) out = out.split(es).join(en);
+  }
+  return out;
+}
+
+export function translateText(text, lang = currentLang) {
+  if (typeof text !== 'string' || !text) return text;
+  if (lang !== 'en') return text;
+
+  const lead = text.match(/^\s*/)?.[0] || '';
+  const trail = text.match(/\s*$/)?.[0] || '';
+  const core = text.trim();
+  if (!core) return text;
+
+  const translated = translateFragmentEn(core);
+  if (translated === core) return text;
+  return `${lead}${translated}${trail}`;
+}
+
+export function getCurrentLang() {
+  return currentLang;
+}
+
+/* ============================================================
+   3. MOTOR DE TRADUCCIÓN DOM NO DESTRUCTIVO (WEAKMAP)
+   ============================================================ */
+
+function isInsideSkippedElement(node) {
+  let el = node?.nodeType === 1 ? node : node?.parentElement;
+  while (el) {
+    if (SKIP_TAGS.has(el.tagName)) return true;
+    if (el.dataset?.noI18n === '1') return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function processTextNode(node) {
+  if (!node || node.nodeType !== 3) return;
+  if (isInsideSkippedElement(node)) return;
+
+  const curVal = node.nodeValue || '';
+  if (!curVal.trim()) return;
+
+  if (!origTextMap.has(node)) {
+    origTextMap.set(node, curVal);
+  } else {
+    const lastEn = lastEnTextMap.get(node);
+    const origEs = origTextMap.get(node);
+    if (curVal !== lastEn && curVal !== origEs) {
+      // Un módulo actualizó el texto dinámicamente: registrar el nuevo original en Español
+      origTextMap.set(node, curVal);
+    }
+  }
+
+  const baseEs = origTextMap.get(node);
+  if (currentLang === 'en') {
+    const enVal = translateText(baseEs, 'en');
+    lastEnTextMap.set(node, enVal);
+    if (node.nodeValue !== enVal) {
+      node.nodeValue = enVal;
+    }
+  } else {
+    if (node.nodeValue !== baseEs) {
+      node.nodeValue = baseEs;
+    }
+  }
+}
+
+function processElementAttrs(el) {
+  if (!el || el.nodeType !== 1) return;
+  if (SKIP_TAGS.has(el.tagName) || el.dataset?.noI18n === '1') return;
+
+  let origObj = origAttrMap.get(el);
+  let lastEnObj = lastEnAttrMap.get(el);
+
+  for (const attr of TRANSLATABLE_ATTRS) {
+    if (!el.hasAttribute(attr)) continue;
+    const curVal = el.getAttribute(attr);
+    if (!curVal || !curVal.trim()) continue;
+
+    if (!origObj) {
+      origObj = {};
+      origAttrMap.set(el, origObj);
+    }
+    if (!lastEnObj) {
+      lastEnObj = {};
+      lastEnAttrMap.set(el, lastEnObj);
+    }
+
+    if (!(attr in origObj)) {
+      origObj[attr] = curVal;
+    } else if (curVal !== lastEnObj[attr] && curVal !== origObj[attr]) {
+      origObj[attr] = curVal;
+    }
+
+    const baseEs = origObj[attr];
+    if (currentLang === 'en') {
+      const enVal = translateText(baseEs, 'en');
+      lastEnObj[attr] = enVal;
+      if (curVal !== enVal) el.setAttribute(attr, enVal);
+    } else {
+      if (curVal !== baseEs) el.setAttribute(attr, baseEs);
+    }
+  }
+}
+
+function applyToSubtree(root) {
+  if (!root) return;
+  isApplying = true;
+  try {
+    if (root.nodeType === 3) {
+      processTextNode(root);
+      return;
+    }
+    if (root.nodeType === 1) {
+      if (root.dataset?.noI18n === '1' || SKIP_TAGS.has(root.tagName)) return;
+      processElementAttrs(root);
+      const walker = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+        null
+      );
+      let n = walker.nextNode();
+      while (n) {
+        if (n.nodeType === 3) processTextNode(n);
+        else if (n.nodeType === 1) processElementAttrs(n);
+        n = walker.nextNode();
+      }
+    }
+  } finally {
+    isApplying = false;
+  }
+}
+
+function flushPendingTranslations() {
+  rafScheduled = false;
+  const targets = Array.from(pendingRoots);
+  pendingRoots.clear();
+  for (const t of targets) {
+    if (t && t.isConnected) applyToSubtree(t);
+  }
+}
+
+function scheduleSubtree(node) {
+  if (!node) return;
+  pendingRoots.add(node);
+  if (!rafScheduled) {
+    rafScheduled = true;
+    requestAnimationFrame(flushPendingTranslations);
+  }
+}
+
+/* ============================================================
+   4. BOTÓN DE CAMBIO RÁPIDO (🌐 EN | ES) Y CAMBIO DE IDIOMA
+   ============================================================ */
+
+function updateLangButtons() {
+  document.querySelectorAll('[data-tp-lang-toggle]').forEach((btn) => {
+    if (currentLang === 'en') {
+      btn.innerHTML = '🌐 <span class="tp-lang-act">EN</span> <span class="tp-lang-dim">| ES</span>';
+      btn.title = 'Switch to Spanish / Cambiar a Español';
+    } else {
+      btn.innerHTML = '🌐 <span class="tp-lang-dim">EN |</span> <span class="tp-lang-act">ES</span>';
+      btn.title = 'Switch to English / Cambiar a Inglés';
+    }
+  });
+}
+
+function createLangToggleButton(extraClass = '') {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `btn btn-ghost btn-xs tp-lang-btn ${extraClass}`.trim();
+  btn.dataset.tpLangToggle = '1';
+  btn.dataset.noI18n = '1';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLanguage();
+  });
+  return btn;
+}
+
+function mountLanguageToggleButtons() {
+  if (!document.getElementById('tp-i18n-styles')) {
+    const style = document.createElement('style');
+    style.id = 'tp-i18n-styles';
+    style.textContent = I18N_STYLES;
+    document.head.appendChild(style);
+  }
+
+  // 1. Botón principal en la barra superior (primero en .topbar-actions para verse siempre en móvil y PC)
+  const topbarActions = document.querySelector('.topbar-actions');
+  if (topbarActions && !topbarActions.querySelector('#tp-lang-toggle')) {
+    const topBtn = createLangToggleButton();
+    topBtn.id = 'tp-lang-toggle';
+    topbarActions.insertBefore(topBtn, topbarActions.firstChild);
+  }
+
+  // 2. Botón secundario dentro del encabezado del Aviso Legal (para poder leerlo en ES/EN antes de aceptar)
+  const discHeader = document.querySelector('#disclaimer-modal .modal-header');
+  if (discHeader && !discHeader.querySelector('#tp-lang-toggle-disclaimer')) {
+    const discBtn = createLangToggleButton('tp-lang-btn-modal');
+    discBtn.id = 'tp-lang-toggle-disclaimer';
+    discHeader.appendChild(discBtn);
+  }
+
+  updateLangButtons();
+}
+
+export function setLanguage(lang) {
+  const next = lang === 'es' ? 'es' : 'en';
+  currentLang = next;
+  document.documentElement.lang = next;
+  document.title =
+    next === 'en'
+      ? 'TraumaPlan — Orthopedic Surgical Planning'
+      : 'TraumaPlan — Planificación Quirúrgica Traumatológica';
+
+  updateLangButtons();
+  applyToSubtree(document.body);
+
+  window.dispatchEvent(new CustomEvent('traumaplan:langchange', { detail: { lang: next } }));
+}
+
+export function toggleLanguage() {
+  setLanguage(currentLang === 'en' ? 'es' : 'en');
+}
+
+function startObserver() {
+  if (observer || !document.body) return;
+  observer = new MutationObserver((mutations) => {
+    if (isApplying) return;
+    for (const m of mutations) {
+      if (m.type === 'characterData') {
+        scheduleSubtree(m.target);
+      } else if (m.type === 'attributes') {
+        scheduleSubtree(m.target);
+      } else if (m.type === 'childList') {
+        m.addedNodes.forEach((n) => {
+          if (n.nodeType === 1 || n.nodeType === 3) scheduleSubtree(n);
+        });
+      }
+    }
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: TRANSLATABLE_ATTRS
+  });
+}
+
+function initI18n() {
+  mountLanguageToggleButtons();
+  setLanguage('en'); // Inicio siempre en Inglés
+  startObserver();
+}
+
+// API global conveniente para cualquier módulo
+window.TraumaPlanI18n = {
+  getLang: getCurrentLang,
+  setLang: setLanguage,
+  toggle: toggleLanguage,
+  t: translateText
+};
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initI18n);
+} else {
+  initI18n();
+}

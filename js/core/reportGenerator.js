@@ -14,6 +14,7 @@ import {
   buildComparisonRows
 } from './patientManager.js';
 import { TRAUMA_LOGO_URL, TRAUMA_LOGO_HD_URL } from './measurementStyle.js';
+import { getCurrentLang, translateText } from './i18n.js';
 
 const REPORT_MODAL_STYLES = `
   .tp-rep-overlay {
@@ -234,11 +235,11 @@ const REPORT_MODAL_STYLES = `
   }
 `;
 
-function statusLabelEs(status) {
+function statusLabel(status, isEn = false) {
   if (status === 'normal') return 'Normal';
-  if (status === 'mild') return 'Alteración leve';
-  if (status === 'severe') return 'Alteración severa';
-  return 'Referencia';
+  if (status === 'mild') return isEn ? 'Mild deviation' : 'Alteración leve';
+  if (status === 'severe') return isEn ? 'Severe deviation' : 'Alteración severa';
+  return isEn ? 'Reference' : 'Referencia';
 }
 
 function statusCssClass(status) {
@@ -313,7 +314,7 @@ function collectAllHardware(ctx) {
   return { preList, postList };
 }
 
-function collectFigures(ctx, opts) {
+function collectFigures(ctx, opts, isEn = false) {
   const figures = [];
   const unit = ctx.unit || 'mm';
 
@@ -322,7 +323,7 @@ function collectFigures(ctx, opts) {
     const src = snap.renderedPreviewDataUrl || snap.imageDataUrl || null;
     if (!src) return;
     const cal = snap.calibrationData?.realMm
-      ? ` · Calibrado (${formatUnitString(`${snap.calibrationData.realMm} mm`, unit)})`
+      ? ` · ${isEn ? 'Calibrated' : 'Calibrado'} (${formatUnitString(`${snap.calibrationData.realMm} mm`, unit)})`
       : '';
     figures.push({
       src,
@@ -331,12 +332,22 @@ function collectFigures(ctx, opts) {
   };
 
   if (opts.includePreImg) {
-    addSnapFig(ctx.preSnap, ctx.preLatSnap ? 'Prequirúrgico (Pre-Op · AP)' : 'Prequirúrgico (Pre-Op)');
-    addSnapFig(ctx.preLatSnap, 'Prequirúrgico (Pre-Op · Lateral)');
+    addSnapFig(
+      ctx.preSnap,
+      isEn
+        ? (ctx.preLatSnap ? 'Preoperative (Pre-Op · AP)' : 'Preoperative (Pre-Op)')
+        : (ctx.preLatSnap ? 'Prequirúrgico (Pre-Op · AP)' : 'Prequirúrgico (Pre-Op)')
+    );
+    addSnapFig(ctx.preLatSnap, isEn ? 'Preoperative (Pre-Op · Lateral)' : 'Prequirúrgico (Pre-Op · Lateral)');
   }
   if (opts.includePostImg) {
-    addSnapFig(ctx.postSnap, ctx.postLatSnap ? 'Posquirúrgico (Post-Op · AP)' : 'Posquirúrgico (Post-Op)');
-    addSnapFig(ctx.postLatSnap, 'Posquirúrgico (Post-Op · Lateral)');
+    addSnapFig(
+      ctx.postSnap,
+      isEn
+        ? (ctx.postLatSnap ? 'Postoperative (Post-Op · AP)' : 'Postoperative (Post-Op)')
+        : (ctx.postLatSnap ? 'Posquirúrgico (Post-Op · AP)' : 'Posquirúrgico (Post-Op)')
+    );
+    addSnapFig(ctx.postLatSnap, isEn ? 'Postoperative (Post-Op · Lateral)' : 'Posquirúrgico (Post-Op · Lateral)');
   }
 
   return figures;
@@ -354,13 +365,17 @@ function buildPrintableHtml(ctx, opts) {
     postSnap
   } = ctx;
 
-  const dateStr = new Date().toLocaleDateString('es-ES', {
+  const lang = getCurrentLang();
+  const isEn = lang === 'en';
+  const tr = (s) => (isEn ? translateText(s, 'en') : s);
+
+  const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'es-ES', {
     day: '2-digit',
     month: 'long',
     year: 'numeric'
   });
 
-  const figures = collectFigures(ctx, opts);
+  const figures = collectFigures(ctx, opts, isEn);
   const preMeas = Array.isArray(preSnap?.measurements) ? preSnap.measurements : [];
   const postMeas = Array.isArray(postSnap?.measurements) ? postSnap.measurements : [];
   const hasBothMeas = preMeas.length > 0 && postMeas.length > 0;
@@ -371,13 +386,13 @@ function buildPrintableHtml(ctx, opts) {
     const gridClass = figures.length >= 2 ? 'img-grid-2' : 'img-grid-1';
     imagesHtml = `
       <section class="sec">
-        <h3>Registro Radiográfico y Planificación</h3>
+        <h3>${isEn ? 'Radiographic Record & Surgical Planning' : 'Registro Radiográfico y Planificación'}</h3>
         <div class="${gridClass}">
           ${figures
             .map(
               (f) => `
             <figure class="rx-fig">
-              <img src="${f.src}" alt="Radiografía de planificación quirúrgica" />
+              <img src="${f.src}" alt="${isEn ? 'Surgical planning radiograph' : 'Radiografía de planificación quirúrgica'}" />
               <figcaption>${f.caption}</figcaption>
             </figure>
           `
@@ -395,15 +410,15 @@ function buildPrintableHtml(ctx, opts) {
       const rows = buildComparisonRows(preSnap, postSnap, unit);
       measurementsHtml = `
         <section class="sec">
-          <h3>Comparativa Radiográfica Prequirúrgica vs. Posquirúrgica (${escapeHtml(unit)})</h3>
+          <h3>${isEn ? `Preoperative vs. Postoperative Radiographic Comparison (${escapeHtml(unit)})` : `Comparativa Radiográfica Prequirúrgica vs. Posquirúrgica (${escapeHtml(unit)})`}</h3>
           <table>
             <thead>
               <tr>
-                <th>Parámetro</th>
+                <th>${isEn ? 'Parameter' : 'Parámetro'}</th>
                 <th>Pre-Op</th>
                 <th>Post-Op</th>
-                <th>Corrección (Δ)</th>
-                <th>Referencia Normal</th>
+                <th>${isEn ? 'Correction (Δ)' : 'Corrección (Δ)'}</th>
+                <th>${isEn ? 'Normal Reference' : 'Referencia Normal'}</th>
               </tr>
             </thead>
             <tbody>
@@ -412,13 +427,13 @@ function buildPrintableHtml(ctx, opts) {
                   (r) => `
                 <tr>
                   <td>
-                    <strong>${escapeHtml(r.title)}</strong>
-                    ${r.subtitle ? `<div class="sub">${escapeHtml(r.subtitle)}</div>` : ''}
+                    <strong>${escapeHtml(tr(r.title))}</strong>
+                    ${r.subtitle ? `<div class="sub">${escapeHtml(tr(r.subtitle))}</div>` : ''}
                   </td>
                   <td class="num">${escapeHtml(r.preValue)}</td>
                   <td class="num"><strong>${escapeHtml(r.postValue)}</strong></td>
                   <td class="num delta">${escapeHtml(r.deltaValue)}</td>
-                  <td>${escapeHtml(r.normalText)}</td>
+                  <td>${escapeHtml(tr(r.normalText))}</td>
                 </tr>
               `
                 )
@@ -428,7 +443,9 @@ function buildPrintableHtml(ctx, opts) {
         </section>
       `;
     } else if (preMeas.length > 0 || postMeas.length > 0) {
-      const phaseTitle = preMeas.length > 0 ? 'Mediciones Prequirúrgicas' : 'Mediciones Posquirúrgicas';
+      const phaseTitle = preMeas.length > 0
+        ? (isEn ? 'Preoperative Measurements' : 'Mediciones Prequirúrgicas')
+        : (isEn ? 'Postoperative Measurements' : 'Mediciones Posquirúrgicas');
       const list = preMeas.length > 0 ? preMeas : postMeas;
       measurementsHtml = `
         <section class="sec">
@@ -436,10 +453,10 @@ function buildPrintableHtml(ctx, opts) {
           <table>
             <thead>
               <tr>
-                <th>Parámetro</th>
-                <th>Valor Medido</th>
-                <th>Valor Normal</th>
-                <th>Interpretación / Déficit</th>
+                <th>${isEn ? 'Parameter' : 'Parámetro'}</th>
+                <th>${isEn ? 'Measured Value' : 'Valor Medido'}</th>
+                <th>${isEn ? 'Normal Range' : 'Valor Normal'}</th>
+                <th>${isEn ? 'Reference / Deviation' : 'Interpretación / Déficit'}</th>
               </tr>
             </thead>
             <tbody>
@@ -448,14 +465,14 @@ function buildPrintableHtml(ctx, opts) {
                   (m) => `
                 <tr>
                   <td>
-                    <strong>${escapeHtml(m.customName || m.shortTitle || m.toolId)}</strong>
-                    ${m.fullName && m.fullName !== (m.customName || m.shortTitle) ? `<div class="sub">${escapeHtml(m.fullName)}</div>` : ''}
+                    <strong>${escapeHtml(tr(m.customName || m.shortTitle || m.toolId))}</strong>
+                    ${m.fullName && m.fullName !== (m.customName || m.shortTitle) ? `<div class="sub">${escapeHtml(tr(m.fullName))}</div>` : ''}
                   </td>
                   <td class="num"><strong>${escapeHtml(formatUnitString(m.displayValue, unit))}</strong></td>
-                  <td>${escapeHtml(formatUnitString(m.normalText || '—', unit))}</td>
+                  <td>${escapeHtml(tr(formatUnitString(m.normalText || '—', unit)))}</td>
                   <td>
-                    <span class="badge ${statusCssClass(m.status)}">${statusLabelEs(m.status)}</span>
-                    <span class="deficit">${escapeHtml(formatUnitString(m.deficitText || '', unit))}</span>
+                    <span class="badge ${statusCssClass(m.status)}">${statusLabel(m.status, isEn)}</span>
+                    <span class="deficit">${escapeHtml(tr(formatUnitString(m.deficitText || '', unit)))}</span>
                   </td>
                 </tr>
               `
@@ -477,9 +494,9 @@ function buildPrintableHtml(ctx, opts) {
         .map(
           (item) => `
         <li>
-          ${item.kind ? `<span class="kind-tag">${escapeHtml(item.kind)}</span>` : ''}
-          <strong>${escapeHtml(item.title)}</strong>${item.view ? ` <span class="sub">(${escapeHtml(item.view)})</span>` : ''}
-          ${item.screwsDetail ? `<div class="screws-line">Tornillos / Bloqueos: ${escapeHtml(item.screwsDetail)}</div>` : ''}
+          ${item.kind ? `<span class="kind-tag">${escapeHtml(tr(item.kind))}</span>` : ''}
+          <strong>${escapeHtml(tr(item.title))}</strong>${item.view ? ` <span class="sub">(${escapeHtml(tr(item.view))})</span>` : ''}
+          ${item.screwsDetail ? `<div class="screws-line">${isEn ? 'Screws / Locks:' : 'Tornillos / Bloqueos:'} ${escapeHtml(tr(item.screwsDetail))}</div>` : ''}
         </li>
       `
         )
@@ -489,15 +506,15 @@ function buildPrintableHtml(ctx, opts) {
       const hasBothPhases = preList.length > 0 && postList.length > 0;
       implantsHtml = `
         <section class="sec">
-          <h3>Implantes, Osteosíntesis y Artroplastia Planificada</h3>
+          <h3>${isEn ? 'Planned Implants, Osteosynthesis & Arthroplasty' : 'Implantes, Osteosíntesis y Artroplastia Planificada'}</h3>
           ${
             preList.length > 0
-              ? `${hasBothPhases ? '<div class="phase-sub">Planificación Prequirúrgica (Pre-Op)</div>' : ''}<ul class="imp-list">${renderItems(preList)}</ul>`
+              ? `${hasBothPhases ? `<div class="phase-sub">${isEn ? 'Preoperative Planning (Pre-Op)' : 'Planificación Prequirúrgica (Pre-Op)'}</div>` : ''}<ul class="imp-list">${renderItems(preList)}</ul>`
               : ''
           }
           ${
             postList.length > 0
-              ? `${hasBothPhases ? '<div class="phase-sub">Control Posquirúrgico (Post-Op)</div>' : ''}<ul class="imp-list">${renderItems(postList)}</ul>`
+              ? `${hasBothPhases ? `<div class="phase-sub">${isEn ? 'Postoperative Review (Post-Op)' : 'Control Posquirúrgico (Post-Op)'}</div>` : ''}<ul class="imp-list">${renderItems(postList)}</ul>`
               : ''
           }
         </section>
@@ -510,18 +527,18 @@ function buildPrintableHtml(ctx, opts) {
   const planHtml = planText
     ? `
       <section class="sec">
-        <h3>Planteamiento y Plan Quirúrgico</h3>
+        <h3>${isEn ? 'Surgical Plan & Strategy' : 'Planteamiento y Plan Quirúrgico'}</h3>
         <div class="plan-box">${escapeHtml(planText).replace(/\n/g, '<br/>')}</div>
       </section>
     `
     : '';
 
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Informe Clínico — TraumaPlan${patient.name ? ` — ${escapeHtml(patient.name)}` : ''}</title>
+  <title>${isEn ? 'Clinical Report' : 'Informe Clínico'} — TraumaPlan${patient.name ? ` — ${escapeHtml(patient.name)}` : ''}</title>
   <style>
     @page { size: A4; margin: 13mm; }
     * {
@@ -806,38 +823,38 @@ function buildPrintableHtml(ctx, opts) {
 <body>
   <div class="doc">
     <div class="no-print-bar">
-      <span>Informe listo — elija "Guardar como PDF" en el diálogo de impresión</span>
-      <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+      <span>${isEn ? 'Report ready — choose "Save as PDF" in the print dialog' : 'Informe listo — elija "Guardar como PDF" en el diálogo de impresión'}</span>
+      <button onclick="window.print()">${isEn ? '🖨️ Print / Save PDF' : '🖨️ Imprimir / Guardar PDF'}</button>
     </div>
 
     <header class="header">
       <div class="brand-wrap">
         <img class="brand-logo" src="${escapeHtml(TRAUMA_LOGO_HD_URL)}" alt="TraumaPlan" onerror="this.style.display='none'" />
         <div>
-          <div class="brand-title">TraumaPlan — Informe de Planificación Quirúrgica</div>
-          <div class="brand-sub">Región Anatómica: <strong>${escapeHtml(regionName || 'General')}</strong></div>
+          <div class="brand-title">${isEn ? 'TraumaPlan — Surgical Planning Report' : 'TraumaPlan — Informe de Planificación Quirúrgica'}</div>
+          <div class="brand-sub">${isEn ? 'Anatomical Region:' : 'Región Anatómica:'} <strong>${escapeHtml(tr(regionName || 'General'))}</strong></div>
         </div>
       </div>
       <div class="meta-right">
         ${institution ? `<div><strong>${escapeHtml(institution)}</strong></div>` : ''}
         ${surgeonName ? `<div>${escapeHtml(surgeonName)}</div>` : ''}
-        ${specialty ? `<div>${escapeHtml(specialty)}</div>` : ''}
-        <div>Fecha: ${escapeHtml(dateStr)}</div>
+        ${specialty ? `<div>${escapeHtml(tr(specialty))}</div>` : ''}
+        <div>${isEn ? 'Date:' : 'Fecha:'} ${escapeHtml(dateStr)}</div>
       </div>
     </header>
 
     <section class="patient-card">
       <div class="patient-grid">
-        <div class="pf"><span>Paciente</span><strong>${escapeHtml(patient.name || 'No especificado')}</strong></div>
-        <div class="pf"><span>Cédula / Historia</span><strong>${escapeHtml(patient.idNumber || '—')}</strong></div>
-        <div class="pf"><span>Edad</span><strong>${escapeHtml(patient.age || '—')}</strong></div>
-        <div class="pf"><span>Sexo</span><strong>${escapeHtml(patient.sex || 'No especificado')}</strong></div>
-        <div class="pf"><span>Lateralidad</span><strong>${escapeHtml(patient.laterality || '—')}</strong></div>
-        <div class="pf"><span>Unidad de medida</span><strong>${unit === 'cm' ? 'Centímetros (cm)' : 'Milímetros (mm)'}</strong></div>
+        <div class="pf"><span>${isEn ? 'Patient' : 'Paciente'}</span><strong>${escapeHtml(patient.name || (isEn ? 'Not specified' : 'No especificado'))}</strong></div>
+        <div class="pf"><span>${isEn ? 'ID / Record' : 'Cédula / Historia'}</span><strong>${escapeHtml(patient.idNumber || '—')}</strong></div>
+        <div class="pf"><span>${isEn ? 'Age' : 'Edad'}</span><strong>${escapeHtml(patient.age || '—')}</strong></div>
+        <div class="pf"><span>${isEn ? 'Sex' : 'Sexo'}</span><strong>${escapeHtml(tr(patient.sex || 'No especificado'))}</strong></div>
+        <div class="pf"><span>${isEn ? 'Laterality' : 'Lateralidad'}</span><strong>${escapeHtml(tr(patient.laterality || '—'))}</strong></div>
+        <div class="pf"><span>${isEn ? 'Measurement Unit' : 'Unidad de medida'}</span><strong>${unit === 'cm' ? (isEn ? 'Centimeters (cm)' : 'Centímetros (cm)') : (isEn ? 'Millimeters (mm)' : 'Milímetros (mm)')}</strong></div>
       </div>
       ${
         patient.diagnosis
-          ? `<div class="dx-row"><strong>Referencia Clínica / Motivo:</strong> ${escapeHtml(patient.diagnosis)}</div>`
+          ? `<div class="dx-row"><strong>${isEn ? 'Clinical Reference / Reason:' : 'Referencia Clínica / Motivo:'}</strong> ${escapeHtml(patient.diagnosis)}</div>`
           : ''
       }
     </section>
@@ -849,14 +866,16 @@ function buildPrintableHtml(ctx, opts) {
 
     <div class="signature-row">
       <div class="signature-box">
-        <strong>${escapeHtml(surgeonName || 'Médico Especialista')}</strong><br/>
-        <span>${escapeHtml(specialty || 'Ortopedia y Traumatología')}</span>
+        <strong>${escapeHtml(surgeonName || (isEn ? 'Attending Specialist' : 'Médico Especialista'))}</strong><br/>
+        <span>${escapeHtml(tr(specialty || 'Ortopedia y Traumatología'))}</span>
         ${institution ? `<br/><span class="sub">${escapeHtml(institution)}</span>` : ''}
       </div>
     </div>
 
     <footer class="legal-note">
-      Documento generado localmente con TraumaPlan como herramienta de apoyo geométrico y planificación quirúrgica preoperatoria/postoperatoria 2D. No sustituye el criterio clínico, la evaluación integral del paciente ni la verificación fluoroscópica intraoperatoria.
+      ${isEn
+        ? 'Document generated locally with TraumaPlan as a 2D geometric support and preoperative/postoperative surgical planning tool. It does not replace clinical judgment, comprehensive patient evaluation, or intraoperative fluoroscopic verification.'
+        : 'Documento generado localmente con TraumaPlan como herramienta de apoyo geométrico y planificación quirúrgica preoperatoria/postoperatoria 2D. No sustituye el criterio clínico, la evaluación integral del paciente ni la verificación fluoroscópica intraoperatoria.'}
     </footer>
   </div>
 </body>
