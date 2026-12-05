@@ -1048,23 +1048,1245 @@ export const CLINICAL_GUIDES = {
   }
 };
 
-export function getClinicalGuide(tool) {
+/* ============================================================
+   ENGLISH CLINICAL GUIDES (ALL 101 MEASUREMENTS)
+   ============================================================ */
+export const CLINICAL_GUIDES_EN = {
+  /* ============================================================
+     1. FOREARM & WRIST (DISTAL RADIUS & CARPUS — 13 MEASUREMENTS)
+     ============================================================ */
+  radial_inclination: {
+    subtitle: 'Distal radius articular inclination in the coronal plane (PA/AP)',
+    projection: 'True PA wrist radiograph (shoulder abducted 90°, elbow flexed 90°, neutral forearm rotation).',
+    considerations: [
+      'The ulnar styloid should project along the most ulnar border of the ulna (avoid excessive supination or pronation that distorts inclination).',
+      'The diaphyseal axis (P1–P2) must follow the center of the intact medullary canal proximal to the fracture.'
+    ],
+    normalRange: '19° to 25° (ideal 22°–23°). Loss >5° vs. contralateral side (or <15°) is associated with reduced grip strength and ulnar-sided overload.',
+    reference: 'Mann FA, Wilson AJ, Gilula LA. J Hand Surg Am. 1992;17(1):11–18; Medoff RJ. Hand Clin. 2005;21(3):279–288.'
+  },
+  volar_tilt: {
+    subtitle: 'Palmar / dorsal tilt of the distal radial articular surface (Lateral)',
+    projection: 'True lateral wrist radiograph (pisiform projected between the distal pole of the scaphoid and the volar cortex of the capitate).',
+    considerations: [
+      'A 10° rotational error on the lateral view significantly alters the measured volar tilt.',
+      'Identify the dorsal and volar rims of the lunate fossa without confusing them with the radial styloid shadow.'
+    ],
+    normalRange: '+10° to +15° volar (range 5°–18°; ideal +11°). Dorsal tilt >10° (< −10°) is a common AAOS operative criterion in active patients.',
+    reference: 'Medoff RJ. Hand Clin. 2005;21(3):279–288; Lafontaine M et al. Injury. 1989;20(4):208–210; AAOS Clinical Practice Guideline.'
+  },
+  radial_height: {
+    subtitle: 'Radial height relative to the ulnar head (PA — calibrated)',
+    projection: 'Neutral PA wrist radiograph calibrated with a known reference (25 mm marker ball or ruler).',
+    considerations: [
+      'Always trace P1–P2 along the central radial axis to project the radial styloid tip (P3) and ulnar head (P4) perpendicularly.',
+      'Loss of radial height commonly accompanies positive ulnar variance collapse and TFCC / DRUJ injury.'
+    ],
+    normalRange: '9.0 to 14.0 mm (ideal 11.5 mm). Shortening >3–5 mm impairs forearm rotation and grip strength.',
+    reference: 'Mann FA, Wilson AJ, Gilula LA. J Hand Surg Am. 1992;17(1):11–18; Medoff RJ. Hand Clin. 2005;21(3):279–288.'
+  },
+  ulnar_variance: {
+    subtitle: 'Ulnar variance — relative level of distal radius and ulna (PA — calibrated)',
+    projection: 'True neutral-rotation PA wrist radiograph (pronation increases ulnar variance; supination decreases it).',
+    considerations: [
+      'Use the ulnar corner of the radial lunate fossa (NOT the radial styloid) and the distal articular surface of the ulnar head (NOT the ulnar styloid).',
+      'Requires millimeter calibration; compare with the contralateral healthy wrist when borderline.'
+    ],
+    normalRange: '−2.0 to +2.0 mm (neutral 0 mm). Variance > +2 to +3 mm promotes ulnocarpal impaction; negative variance is associated with Kienböck disease.',
+    reference: 'Palmer AK, Glisson RR, Werner FW. J Hand Surg Am. 1982;7(4):376–379; Gelberman RH et al. JBJS Am. 1975.'
+  },
+  wrist_teardrop_angle: {
+    subtitle: 'Volar teardrop angle — volar lunate facet alignment (Medoff, Lateral)',
+    projection: 'Well-penetrated true lateral wrist radiograph clearly showing the volar teardrop of the lunate fossa.',
+    considerations: [
+      'Specifically evaluates congruence of the intermediate column (volar lunate facet), which may be depressed or rotated even when overall volar tilt appears normal.',
+      'R1–R2 follow the central radial shaft axis; L1–L2 follow the central axis of the teardrop.'
+    ],
+    normalRange: '65° to 75° (mean 70° ± 4°). Values <45°–50° indicate depression or articular incongruity of the volar lunate facet.',
+    reference: 'Medoff RJ. Hand Clin. 2005;21(3):279–288; Fujitani R et al. J Hand Surg Am. 2012;37(5):979–984.'
+  },
+  wrist_ap_distance: {
+    subtitle: 'AP articular distance of the lunate fossa (Medoff, Lateral — mm)',
+    projection: 'True lateral wrist radiograph calibrated in millimeters.',
+    considerations: [
+      'Measure the straight distance between the apex of the dorsal rim and the apex of the volar rim of the lunate facet.',
+      'Complements the teardrop angle to detect intra-articular splitting or widening (die-punch or sagittal shear).'
+    ],
+    normalRange: '17.0 to 21.0 mm (mean ~19 mm). Widening >21–22 mm suggests separation of dorsal and volar articular fragments.',
+    reference: 'Medoff RJ. Hand Clin. 2005;21(3):279–288.'
+  },
+  articular_step: {
+    subtitle: 'Intra-articular step-off or gap at the radiocarpal surface (mm)',
+    projection: 'Well-penetrated PA or lateral wrist radiograph (calibrated in mm); supplement with CT in complex intra-articular fractures.',
+    considerations: [
+      'Measure perpendicularly between the two displaced subchondral fragments at the point of maximum incongruity.',
+      'Distinguish between step-off (vertical offset) and gap/diastasis (horizontal separation).'
+    ],
+    normalRange: '< 2.0 mm. An intra-articular step-off ≥2.0 mm is associated with post-traumatic osteoarthritis in active adults and typically warrants anatomic reduction.',
+    reference: 'Knirk JL, Jupiter JB. JBJS Am. 1986;68(5):647–659; AAOS Clinical Practice Guideline.'
+  },
+  wrist_druj_gap: {
+    subtitle: 'Distal radioulnar joint space — DRUJ (PA — mm)',
+    projection: 'True neutral PA wrist radiograph calibrated in millimeters.',
+    considerations: [
+      'Measure between the cortex of the radial sigmoid notch and the opposing cortex of the ulnar head.',
+      'Slight pronation or supination overlaps both borders and can mimic narrowing; compare with the contralateral wrist if uncertain.'
+    ],
+    normalRange: '1.0 to 2.5 mm (mean ~1.7 mm). Diastasis ≥3.0 mm suggests DRUJ instability (TFCC tear or Galeazzi fracture-dislocation).',
+    reference: 'Mino DE, Palmer AK, Levinsohn EM. JBJS Am. 1983;65(2):247–251; Fujitani R et al. J Hand Surg Am. 2011.'
+  },
+  scapholunate_angle: {
+    subtitle: 'Scapholunate angle on true lateral view (carpal instability)',
+    projection: 'True lateral wrist radiograph in neutral position (third metacarpal collinear with the radial shaft).',
+    considerations: [
+      'The scaphoid axis is drawn tangent to its volar proximal and distal poles.',
+      'The lunate axis is perpendicular to the line connecting its dorsal and volar horns.'
+    ],
+    normalRange: '30° to 60° (ideal 47°). >60° (definitive >70°) indicates DISI / scapholunate dissociation; <30° suggests VISI.',
+    reference: 'Linscheid RL, Dobyns JH, Beabout JW, Bryan RS. JBJS Am. 1972;54(8):1612–1632; Larsen CF et al. J Hand Surg Am. 1991.'
+  },
+  wrist_radiolunate_angle: {
+    subtitle: 'Radiolunate angle on true lateral view — lunate collinearity (Lateral)',
+    projection: 'True lateral wrist radiograph in neutral alignment.',
+    considerations: [
+      'Evaluates dorsal or volar tilt of the lunate relative to the longitudinal axis of the radius (R1–R2).',
+      'Draw the lunate axis (S1–S2) perpendicular to the tangent across both lunate horns.'
+    ],
+    normalRange: '0° to 15° (collinear, ±15°). Angles >15° confirm intercalated segment deformity: dorsal tilt = DISI; volar tilt = VISI.',
+    reference: 'Linscheid RL, Dobyns JH, Beabout JW, Bryan RS. JBJS Am. 1972;54(8):1612–1632; Larsen CF et al. J Hand Surg Am. 1991.'
+  },
+  wrist_capitolunate_angle: {
+    subtitle: 'Capitolunate angle on true lateral view — midcarpal alignment (Lateral)',
+    projection: 'True lateral wrist radiograph in neutral alignment (3rd metacarpal collinear with radius).',
+    considerations: [
+      'The capitate axis (C1–C2) connects the center of its proximal head to the center of its base / 3rd metacarpal.',
+      'Use together with scapholunate and radiolunate angles to quantify midcarpal subluxation in DISI or VISI.'
+    ],
+    normalRange: '0° to 15° (collinear; ideal <10°). >15°–20° (and especially >30°) confirms intercalated carpal instability.',
+    reference: 'Linscheid RL et al. JBJS Am. 1972;54(8):1612–1632; Garcia-Elias M. Green’s Operative Hand Surgery.'
+  },
+  wrist_sl_gap: {
+    subtitle: 'Scapholunate interval — Terry-Thomas sign (PA — mm)',
+    projection: 'Neutral PA and/or ulnar-deviated clenched-fist PA wrist radiograph, calibrated in millimeters.',
+    considerations: [
+      'Measure at the midpoint of the opposing articular facets of the scaphoid and lunate.',
+      'When static PA gap is 2.0–2.9 mm, bilateral clenched-fist views help unmask dynamic instability.'
+    ],
+    normalRange: '< 2.0 mm normal · 2.0–2.9 mm borderline · ≥3.0 mm (positive Terry-Thomas sign) indicates scapholunate dissociation.',
+    reference: 'Kindynis P et al. Radiology. 1990;175(3):769–773; Linscheid RL et al. JBJS Am. 1972;54(8):1612–1632.'
+  },
+  wrist_carpal_height_nattrass: {
+    subtitle: 'Revised Nattrass Carpal Height Ratio — rCHR (PA)',
+    projection: 'Standard PA wrist radiograph (does not require full 3rd metacarpal visibility or calibration).',
+    considerations: [
+      'Divides carpal height (base of 3rd MTC to distal radial articular surface along the 3rd MTC axis) by maximum capitate length.',
+      'As a dimensionless ratio, it is unaffected by radiographic magnification and ideal for tracking carpal collapse.'
+    ],
+    normalRange: '1.52 to 1.62 (mean 1.57 ± 0.05). Values <1.52 indicate progressive carpal collapse (Kienböck IIIB, SLAC, SNAC, or inflammatory arthritis).',
+    reference: 'Nattrass GR, King GJW, McMurtry RY, Brant RF. JBJS Am. 1994;76(1):88–94; Youm Y et al. JBJS Am. 1978;60(4):423–431.'
+  },
+
+  /* ============================================================
+     2. KNEE (DISTAL FEMUR, PROXIMAL TIBIA & PALEY AXES — 17 MEASUREMENTS)
+     ============================================================ */
+  knee_mldfa: {
+    subtitle: 'Mechanical lateral distal femoral angle (Full-length AP — Paley)',
+    projection: 'Standing full-length AP lower-limb radiograph with patellae centered strictly forward.',
+    considerations: [
+      'Internal or external limb rotation distorts coronal alignment; confirm patellae face directly forward rather than the feet.',
+      'The proximal femoral point is the geometric center of the femoral head and the distal point is the center of the intercondylar notch.'
+    ],
+    normalRange: '85° to 90° (mean 87.5°). >90° indicates distal femoral varus; <85° indicates distal femoral valgus.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Paley D et al. Orthop Clin North Am. 1994;25(3):425–465.'
+  },
+  knee_aldfa: {
+    subtitle: 'Anatomic lateral distal femoral angle (Short AP knee — Paley)',
+    projection: 'Standard weight-bearing AP knee radiograph (or post-op distal femur view) including at least the distal third of the shaft.',
+    considerations: [
+      'Substitutes for mLDFA when full-length hip-to-ankle imaging is unavailable.',
+      'Place D1–D2 in the center of the femoral medullary canal as far apart as possible to minimize angular error.'
+    ],
+    normalRange: '79° to 83° (mean 81°). >83° indicates distal femoral varus; <79° indicates distal femoral valgus.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002.'
+  },
+  knee_mmpta: {
+    subtitle: 'Mechanical medial proximal tibial angle (AP — Paley)',
+    projection: 'Standing full-length AP lower-limb radiograph with patellae forward (or full-length tibia AP).',
+    considerations: [
+      'The tibial mechanical axis connects the center of the tibial spines to the center of the tibial plafond; in the tibia it closely matches the anatomic axis.',
+      'Draw the joint orientation line across subchondral bone of both plateaus, excluding marginal osteophytes.'
+    ],
+    normalRange: '85° to 90° (mean 87°–87.5°). <85° indicates proximal tibial varus (classic HTO indication); >90° indicates tibial valgus.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Lobenhoffer P, Agneskirchner JD. KSSTA. 2003.'
+  },
+  knee_mlpfa: {
+    subtitle: 'Mechanical lateral proximal femoral angle (Full-length AP — Paley)',
+    projection: 'Standing full-length AP lower-limb radiograph in neutral rotation (patellae forward).',
+    considerations: [
+      'Completes the Paley malalignment test by identifying proximal femoral contributions to deformity or limb-length discrepancy.',
+      'Vertex at the femoral head center (CF), toward the superior tip of the greater trochanter (TM) and knee center (CR).'
+    ],
+    normalRange: '85° to 95° (mean 90°). >95° indicates coxa vara / relative trochanteric overgrowth; <85° indicates coxa valga.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002.'
+  },
+  knee_ama: {
+    subtitle: 'Anatomic–mechanical femoral angle / TKA distal valgus cut (Full-length AP)',
+    projection: 'Standing full-length AP lower-limb radiograph with patellae centered forward.',
+    considerations: [
+      'Determines the exact intramedullary valgus cut angle for distal femoral resection in TKA to achieve a cut perpendicular to the mechanical axis.',
+      'In patients with lateral femoral bowing or coxa vara, AMA exceeds 7°–9°; using a fixed 5°–6° guide risks residual varus alignment.'
+    ],
+    normalRange: '5° to 7° (mean 6°). Set the TKA distal femoral valgus guide to match the measured AMA.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Mullaji AB et al. J Arthroplasty. 2013;28(1):20–27.'
+  },
+  knee_hka: {
+    subtitle: 'Global mechanical hip–knee–ankle angle (Weight-bearing AP)',
+    projection: 'Standing full-length AP lower-limb radiograph in full extension.',
+    considerations: [
+      'Measures overall limb alignment but does not distinguish femoral, tibial, or intra-articular sources alone (combine with mLDFA, mMPTA, and JLCA).',
+      'Avoid knee flexion during imaging, as combined rotation distorts the apparent coronal axis.'
+    ],
+    normalRange: '177° to 180° (neutral 180° ± 3°). Deviations >3° confirm global varus or valgus malalignment.',
+    reference: 'Cooke TDV, Sled EA, Scudamore RA. JBJS Br. 2007;89(12):1573–1579; Paley D. 2002.'
+  },
+  knee_afta: {
+    subtitle: 'Anatomic femorotibial angle on short knee radiograph (Weight-bearing AP)',
+    projection: 'Weight-bearing AP knee radiograph in full extension.',
+    considerations: [
+      'Useful for estimating coronal alignment when full-length standing radiographs are unavailable.',
+      'Remember that the anatomic axis has ~5°–7° of physiologic valgus relative to the mechanical axis (HKA 180° ≈ aFTA 174° lateral / 6° acute).'
+    ],
+    normalRange: '4° to 8° of physiologic valgus (lateral angle 172°–176°; ideal 6° / 174°).',
+    reference: 'Kraus VB et al. Arthritis Rheum. 2005;52(6):1730–1735; Paley D. 2002.'
+  },
+  knee_mad: {
+    subtitle: 'Mechanical axis deviation / Mikulicz line (AP — calibrated mm)',
+    projection: 'Standing full-length AP lower-limb radiograph calibrated in millimeters.',
+    considerations: [
+      'The Mikulicz line connects the femoral head center to the ankle center.',
+      'The knee reference point lies midway between the tibial spines; medial deviation represents varus and lateral deviation represents valgus.'
+    ],
+    normalRange: '0 to 15 mm (physiologic mean 8 ± 7 mm medial to center). >15 mm indicates substantial compartmental overload.',
+    reference: 'Paley D, Tetsworth K. Clin Orthop Relat Res. 1992;(280):48–64; Paley D. Principles of Deformity Correction, 2002.'
+  },
+  knee_jlca: {
+    subtitle: 'Joint line convergence angle (Weight-bearing AP)',
+    projection: 'Standing weight-bearing AP knee radiograph (quantifies cartilage loss and ligamentous laxity).',
+    considerations: [
+      'Draw tangents across subchondral bone of both distal femoral condyles and both tibial plateaus.',
+      'An elevated JLCA (>3°–4°) warns of overcorrection risk when planning periarticular osteotomies.'
+    ],
+    normalRange: '0° to 2° (minimal physiologic lateral convergence). >2° reflects unicompartmental wear or ligamentous opening.',
+    reference: 'Paley D. Principles of Deformity Correction, 2002; Lee DH et al. KSSTA. 2016.'
+  },
+  knee_tibial_slope: {
+    subtitle: 'Posterior tibial slope / PPTA (Lateral)',
+    projection: 'True lateral knee radiograph with complete overlap of the posterior femoral condyles (include at least 15 cm of tibial shaft).',
+    considerations: [
+      'Use the proximal tibial anatomic shaft axis (medullary canal centers at 5 cm and 15 cm below the joint line).',
+      'Preferably draw the plateau tangent along the medial tibial plateau (more concave and dense); Slope = 90° − PPTA.'
+    ],
+    normalRange: 'Slope 5° to 12° (ideal ~8°–9°; PPTA 78°–85°). Slope ≥12° increases anterior tibial translation and ACL graft failure risk.',
+    reference: 'Paley D. Principles of Deformity Correction, 2002; Dejour H, Bonnin M. JBJS Br. 1994;76(5):745–749; Webb JM et al. AJSM. 2013.'
+  },
+  knee_pdfa: {
+    subtitle: 'Anatomic posterior distal femoral angle on profile (Lateral)',
+    projection: 'True lateral distal femur / knee radiograph with superimposed posterior condyles.',
+    considerations: [
+      'P1–P2 define the anatomic axis of the distal femoral shaft; P3–P4 connect the anterior and posterior condylar/physeal junctions.',
+      'Essential for detecting flexion (procurvatum) or recurvatum malunion after supracondylar femur fractures.'
+    ],
+    normalRange: '79° to 87° (ideal 83°). <79° indicates flexion deformity (procurvatum); >87° indicates distal femoral recurvatum.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002.'
+  },
+  knee_insall_salvati: {
+    subtitle: 'Insall–Salvati ratio — patellar height (Lateral)',
+    projection: 'Lateral knee radiograph at 30° of flexion (tensions the patellar tendon without shortening it).',
+    considerations: [
+      'Measure maximum patellar diagonal length (superior to inferior pole) and tendon length from inferior pole to the superior notch of the tibial tubercle.',
+      'In patellae with a long inferior nose, after tibial tubercle osteotomy, or in TKA, complement with Caton–Deschamps.'
+    ],
+    normalRange: '0.80 to 1.20 (ideal 1.00). >1.20 indicates patella alta (patellofemoral instability); <0.80 indicates patella baja.',
+    reference: 'Insall J, Salvati E. Radiology. 1971;101(1):101–104.'
+  },
+  knee_caton_deschamps: {
+    subtitle: 'Caton–Deschamps index — tubercle-independent patellar height (Lateral)',
+    projection: 'Lateral knee radiograph at 30° of flexion.',
+    considerations: [
+      'Uses the posterior patellar articular surface length (AS–AI) and its distance to the anterosuperior corner of the tibial plateau (AI–TP).',
+      'Preferred method in total knee arthroplasty (TKA), high tibial osteotomy (HTO), and post-tibial tubercle transfer.'
+    ],
+    normalRange: '0.60 to 1.20 (ideal 0.80–1.00). <0.60 indicates patella baja (or joint line elevation in TKA); >1.20 indicates patella alta.',
+    reference: 'Caton J, Deschamps G, Chambat P, Lerat JL, Dejour H. Rev Chir Orthop Reparatrice Appar Mot. 1982;68(5):317–325.'
+  },
+  knee_sulcus_angle: {
+    subtitle: 'Trochlear sulcus angle on axial view (Merchant)',
+    projection: 'Axial patellar radiograph (Merchant at 45° flexion or Laurin at 20°–30°).',
+    considerations: [
+      'Evaluates trochlear depth and morphology of the distal femur.',
+      'A flattened sulcus (>145°) frequently accompanies a crossing sign on true lateral views (Dejour trochlear dysplasia).'
+    ],
+    normalRange: '130° to 142° (mean 138° ± 6°). Values >145° indicate trochlear dysplasia with higher risk of patellar dislocation.',
+    reference: 'Merchant AC, Mercer RL, Jacobsen RH, Cool CR. JBJS Am. 1974;56(7):1391–1396; Dejour H et al. KSSTA. 1994.'
+  },
+  knee_congruence_angle: {
+    subtitle: 'Merchant patellofemoral congruence angle (Axial)',
+    projection: 'Merchant axial patellar view (knee flexed 45°, beam angled 30° caudad).',
+    considerations: [
+      'The algorithm automatically computes the trochlear sulcus bisector and assigns negative (−) to medial and positive (+) to lateral for both knees.',
+      'Always mark the LATERAL condyle (CL) first, then the Sulcus, then the MEDIAL condyle (CM), and finally the Patellar median ridge.'
+    ],
+    normalRange: '−6° ± 11° (normal ≤ +16°). Values > +16° indicate lateral patellar subluxation.',
+    reference: 'Merchant AC, Mercer RL, Jacobsen RH, Cool CR. JBJS Am. 1974;56(7):1391–1396.'
+  },
+  knee_plateau_depression: {
+    subtitle: 'Tibial plateau articular depression — Schatzker (AP — mm)',
+    projection: 'AP knee radiograph (or 10° caudal tibial plateau view) calibrated in millimeters.',
+    considerations: [
+      'Mark B1–B2 along the intact plateau to reconstruct the native joint level, then mark the deepest point of the depressed articular fragment.',
+      'In comminuted fractures (Schatzker II–VI), coronal and sagittal CT reconstructions better quantify maximum depression and condylar widening.'
+    ],
+    normalRange: '< 2.0–3.0 mm congruent. Depression ≥3–5 mm (especially with varus/valgus instability) typically indicates elevation, grafting, and fixation.',
+    reference: 'Schatzker J, McBroom R, Bruce D. Clin Orthop Relat Res. 1979;(138):94–104; Honkonen SE. J Orthop Trauma. 1994;8(4):330–337.'
+  },
+  knee_joint_space: {
+    subtitle: 'Minimum weight-bearing femorotibial joint space (AP / Rosenberg — mm)',
+    projection: 'Standing weight-bearing AP knee radiograph (full extension or 45° flexion Rosenberg view), calibrated in millimeters.',
+    considerations: [
+      'Measure perpendicularly between the subchondral cortices of the femoral condyle and tibial plateau at the narrowest point.',
+      'The 45° weight-bearing Rosenberg view is more sensitive for detecting posterocentral cartilage loss in both compartments.'
+    ],
+    normalRange: '4.0 to 6.5 mm (medial ~4–5 mm · lateral ~5–6 mm). <3.0 mm moderate narrowing; <2.0 mm severe joint space loss (advanced OA KL III–IV).',
+    reference: 'Kellgren JH, Lawrence JS. Ann Rheum Dis. 1957;16(4):494–502; Ahlbäck S. Acta Radiol Diagn. 1968;277:7–72.'
+  },
+
+  /* ============================================================
+     3. SHOULDER & PROXIMAL HUMERUS (12 MEASUREMENTS)
+     ============================================================ */
+  shoulder_nsa: {
+    subtitle: 'Humeral neck–shaft angle in the coronal plane (AP)',
+    projection: 'True AP shoulder radiograph (Grashey view) in neutral rotation.',
+    considerations: [
+      'Excessive internal rotation obscures the anatomic neck and mimics false varus.',
+      'The anatomic neck connects the superior border (between head and greater tuberosity) to the inferior articular margin (medial calcar). For extreme collapse <90°, use Free Angle.'
+    ],
+    normalRange: '130° to 140° (ideal 135°). In proximal humerus fixation, NSA <120° markedly increases varus collapse and screw cut-out risk.',
+    reference: 'Boileau P, Walch G. JBJS Br. 1997;79(5):857–865; Agudelo J et al. J Orthop Trauma. 2007;21(10):676–681.'
+  },
+  shoulder_csa: {
+    subtitle: 'Critical Shoulder Angle on true AP view (Grashey)',
+    projection: 'True AP shoulder radiograph (beam tangential to the glenoid) with exact overlap of anterior and posterior glenoid rims.',
+    considerations: [
+      'Scapular malrotation >20° invalidates CSA (anterior and posterior glenoid margins must overlap into a single line).',
+      'Vertex at the inferior glenoid rim (GI), toward the superior rim (GS) and the inferolateral edge of the acromion (Acr.).'
+    ],
+    normalRange: '30° to 35° (ideal 33°). >35° is associated with rotator cuff tears; <30° is associated with concentric glenohumeral osteoarthritis.',
+    reference: 'Moor BK, Bouaicha S, Rothenfluh DA, Sukthankar A, Gerber C. Bone Joint J. 2013;95-B(7):935–941.'
+  },
+  shoulder_ahd: {
+    subtitle: 'Acromiohumeral distance / subacromial space (AP — calibrated)',
+    projection: 'Upright AP shoulder radiograph with the arm relaxed in neutral rotation (calibrated in mm).',
+    considerations: [
+      'Measure the shortest vertical distance between the sclerotic undersurface of the acromion and the superior contour of the humeral head.',
+      'Caudal beam tilt (10°–20°) or supine positioning can artificially narrow the measured space.'
+    ],
+    normalRange: '7.0 to 14.0 mm (mean 10 mm). <7 mm (<6 mm in Hamada) suggests superior humeral head migration and high probability of massive cuff tear.',
+    reference: 'Weiner DS, Macnab I. JBJS Br. 1970;52(3):524–527; Saupe N et al. Radiology. 2006;238(2):614–621.'
+  },
+  shoulder_acromion_index: {
+    subtitle: 'Nyffeler Acromion Index (GA / GH ratio)',
+    projection: 'True AP shoulder radiograph with the arm in neutral or slight external rotation.',
+    considerations: [
+      'As a ratio of two distances perpendicular to the glenoid plane (GA/GH), it is independent of magnification and requires no calibration.',
+      'Ensure a cleanly profiled glenoid so the reference plane is accurate.'
+    ],
+    normalRange: '0.60 to 0.73 (mean ~0.64). Values >0.73 indicate large lateral acromial extension associated with rotator cuff tears.',
+    reference: 'Nyffeler RW, Werner CML, Sukthankar A, Schmid MR, Gerber C. JBJS Am. 2006;88(4):800–805.'
+  },
+  shoulder_beta_angle: {
+    subtitle: 'Maurer β Angle — global glenoid inclination (True AP)',
+    projection: 'True AP shoulder radiograph clearly depicting the floor of the supraspinatus fossa.',
+    considerations: [
+      'The supraspinatus fossa floor provides a reproducible landmark independent of trunk or scapular tilt.',
+      'Displays both the β angle and global glenoid inclination (90° − β). For reverse arthroplasty baseplate planning, complement with the Boileau RSA Angle.'
+    ],
+    normalRange: '75° to 85° (mean 79.6° ± 3.9°). β <75° indicates excessive superior glenoid inclination.',
+    reference: 'Maurer A, Fucentese SF, Pfirrmann CWA, Wirth SH, Djahangiri A, Jost B, Gerber C. J Shoulder Elbow Surg. 2012;21(8):1096–1103.'
+  },
+  shoulder_rsa_angle: {
+    subtitle: 'Boileau RSA Angle — inferior glenoid inclination (True AP)',
+    projection: 'True AP shoulder radiograph (Grashey) or coronal CT slice in the scapular plane.',
+    considerations: [
+      'Unlike the global β angle, it specifically measures inclination of the inferior glenoid (between the supraspinatus floor intersection GM and inferior rim GI), where the baseplate sits.',
+      'Guides the correction angle needed (eccentric reaming, BIO-RSA graft, or augmented baseplate) to prevent superior tilt and scapular notching.'
+    ],
+    normalRange: 'Native normal: ~10°–22° (mean ~16°–20°). Surgical goal in reverse arthroplasty (RSA): 0° (or slight inferior tilt).',
+    reference: 'Boileau P, Gauci MO, Wagner ER, Clowez G, Chaoui J, Chelli M, Walch G. J Shoulder Elbow Surg. 2019;28(11):2139–2147.'
+  },
+  shoulder_hertel_calcar: {
+    subtitle: 'Medial metaphyseal calcar extension — ischemia predictor (Hertel, mm)',
+    projection: 'AP shoulder radiograph in proximal humerus fracture (calibrated in mm; ideally confirmed on CT).',
+    considerations: [
+      'Measure the length of the posteromedial metaphyseal spike remaining attached to the humeral head from the articular margin / anatomic neck.',
+      'A calcar <8 mm combined with medial hinge disruption >2 mm and an anatomic neck fracture carries a high predictive value for head ischemia.'
+    ],
+    normalRange: '≥ 8.0 mm: head perfusion likely preserved. <8.0 mm (especially <5 mm): positive Hertel criterion for high AVN risk.',
+    reference: 'Hertel R, Hempfing A, Stiehler M, Leunig M. J Shoulder Elbow Surg. 2004;13(4):427–433.'
+  },
+  shoulder_ccd: {
+    subtitle: 'Coracoclavicular distance in AC joint separation (AP — mm)',
+    projection: 'Bilateral AP Zanca view (10°–15° cephalic tilt) of both AC joints, calibrated in millimeters.',
+    considerations: [
+      'Always measure between the superior cortex of the coracoid process and the inferior cortex of the clavicle directly above it.',
+      'The most reliable diagnostic criterion is the percentage increase compared with the contralateral uninjured shoulder (Rockwood).'
+    ],
+    normalRange: '11 to 13 mm (range 10–13 mm). A 25%–100% increase suggests Rockwood III; >100% suggests Rockwood V.',
+    reference: 'Rockwood CA Jr. Fractures in Adults, 1984; Bearden JM, Hughston JC, Whatley GS. Am J Sports Med. 1973;1(4):5–17.'
+  },
+  shoulder_acjs: {
+    subtitle: 'Acromioclavicular joint space on AP / Zanca view (mm)',
+    projection: 'Zanca view (10°–15° cephalic tilt, reduced kV) or AP shoulder radiograph calibrated in millimeters.',
+    considerations: [
+      'The Zanca view clears the scapular spine and cleanly profiles the distal clavicle and acromial articular facets.',
+      'Combine with CCD and contralateral comparison when evaluating Rockwood II injury or distal clavicle osteolysis.'
+    ],
+    normalRange: '1.0 to 4.0 mm in adults (mean 2.5–3.0 mm; narrows with age). >5–7 mm suggests AC diastasis or distal osteolysis.',
+    reference: 'Petersson CJ, Redlund-Johnell I. Acta Orthop Scand. 1983;54(3):431–433; Zanca P. AJR. 1971;112(3):493–506.'
+  },
+  shoulder_ghjs: {
+    subtitle: 'Glenohumeral joint space on true AP / Grashey view (mm)',
+    projection: 'True AP shoulder radiograph (Grashey) tangential to the glenoid, calibrated in millimeters.',
+    considerations: [
+      'On a standard non-Grashey AP view, the humeral head overlaps the glenoid and produces false joint-space narrowing.',
+      'Measure at the narrowest point between the subchondral glenoid cortex and the humeral head.'
+    ],
+    normalRange: '4.0 to 5.5 mm (ideal 4.5 mm). <2.0 mm indicates severe joint space narrowing (advanced glenohumeral OA).',
+    reference: 'Petersson CJ, Redlund-Johnell I. Acta Orthop Scand. 1983;54(2):274–276; Samilson RL, Prieto V. JBJS Am. 1983;65(4):456–460.'
+  },
+  shoulder_gt_hh: {
+    subtitle: 'Vertical height between humeral head and greater tuberosity (AP — mm)',
+    projection: 'AP shoulder radiograph in neutral/external rotation (calibrated in mm).',
+    considerations: [
+      'Trace the humeral shaft axis (D1–D2) first to project both landmarks vertically.',
+      'Essential for post-reduction assessment of greater tuberosity fractures and locking plate fixation to avoid subacromial impingement.'
+    ],
+    normalRange: '+5.0 to +10.0 mm above the greater tuberosity (ideal +8 mm). Superior tuberosity displacement ≥5 mm causes impingement and abduction deficit.',
+    reference: 'Iannotti JP et al. JBJS Am. 1992;74(4):491–500; Bono CM et al. JBJS Am. 2001;83(7):1056–1062.'
+  },
+  shoulder_head_diameter: {
+    subtitle: 'Superoinferior humeral head articular diameter — prosthetic sizing (AP — mm)',
+    projection: 'True AP shoulder radiograph in neutral/external rotation calibrated in millimeters.',
+    considerations: [
+      'Mark the superior and inferior articular borders of the anatomic neck; a guide circle checks sphericity and estimates radius.',
+      'In comminuted 4-part fractures, measure the healthy contralateral humeral head to size hemi- or anatomic arthroplasty.'
+    ],
+    normalRange: '40.0 to 54.0 mm in adults (mean 46 mm; women ~43 mm, men ~49 mm).',
+    reference: 'Iannotti JP, Gabriel JP, Schneck SL, Evans BG, Misra S. JBJS Am. 1992;74(4):491–500; Boileau P, Walch G. JBJS Br. 1997.'
+  },
+
+  /* ============================================================
+     4. DISTAL HUMERUS & ELBOW (13 MEASUREMENTS)
+     ============================================================ */
+  elbow_baumann: {
+    subtitle: 'Baumann angle — coronal alignment of the distal humerus (AP)',
+    projection: 'True AP distal humerus radiograph (elbow extended as tolerated; in pediatrics, cassette parallel to the distal humerus).',
+    considerations: [
+      'Elbow flexion or humeral rotation >20° distorts Baumann angle.',
+      'Because inter-individual variation is wide, the gold standard is comparison with the contralateral uninjured elbow (difference ≤5°).'
+    ],
+    normalRange: '64° to 81° (mean 72°). >81° indicates cubitus varus; <64° indicates cubitus valgus.',
+    reference: 'Baumann E. Beitr Klin Chir. 1929;146:1–50; Williamson DM et al. J Pediatr Orthop. 1992;12(5):636–639; Silva M et al. J Pediatr Orthop. 2010.'
+  },
+  elbow_carrying_angle: {
+    subtitle: 'Carrying / humeroulnar angle in full extension (AP)',
+    projection: 'AP elbow radiograph in full extension and forearm supination.',
+    considerations: [
+      'Valid only with the elbow fully extended; flexion masks physiologic valgus.',
+      'Typically slightly greater in females (13°–15°) than in males (10°–12°).'
+    ],
+    normalRange: '5° to 15° of physiologic valgus (mean ~11°–13°).',
+    reference: 'Beals RK. Clin Orthop Relat Res. 1976;(119):194–196; Goldfarb CA et al. JBJS Am. 2012;94(11):e74.'
+  },
+  elbow_articular_angle: {
+    subtitle: 'Adult distal humeral articular angle (AP)',
+    projection: 'True AP adult elbow radiograph (epicondyles parallel to the detector).',
+    considerations: [
+      'Draws the distal tangent across trochlea (medial) and capitellum (lateral) relative to the humeral shaft axis.',
+      'Useful reference when reconstructing medial and lateral columns in AO 13-C distal humerus fractures.'
+    ],
+    normalRange: '82° to 85° (range 81°–86°; physiologic articular valgus ~5°–8°).',
+    reference: 'Goldfarb CA, Patterson JMM, Sutter M et al. JBJS Am. 2012;94(11):e74; Morrey BF. The Elbow and Its Disorders, 4th ed.'
+  },
+  elbow_shaft_condylar: {
+    subtitle: 'Humeral shaft–condylar angle / anterior tilt (Lateral)',
+    projection: 'True lateral elbow radiograph at 90° flexion (clean hourglass / teardrop figure).',
+    considerations: [
+      'P1–P2 follow the distal humeral shaft axis; C1–C2 follow the major axis of the lateral condyle anteriorly and distally.',
+      'Loss of anterior tilt directly restricts maximal elbow flexion.'
+    ],
+    normalRange: '30° to 40° of anterior tilt (ideal 35°).',
+    reference: 'Skaggs DL, Flynn JM. Rockwood and Wilkins Fractures in Children; Morrey BF. The Elbow and Its Disorders.'
+  },
+  elbow_lcha: {
+    subtitle: 'Lateral capitellohumeral angle — pediatric sagittal check (Shank, Lateral)',
+    projection: 'True lateral elbow radiograph at 90° flexion with clean superimposition of the distal humeral palette.',
+    considerations: [
+      'Sagittal counterpart to Baumann angle in pediatric supracondylar fractures; uses the anterior humeral cortex (CA1–CA2) and capitellar physis (FP1–FP2).',
+      'Quantifies residual extension or hyperflexion angulation after closed reduction and pinning.'
+    ],
+    normalRange: '45° to 57° (mean 51° ± 6°). <45° indicates residual extension; >57° indicates flexion angulation.',
+    reference: 'Shank CF, Wiater BP, Pace JL et al. J Pediatr Orthop. 2011;31(3):266–271.'
+  },
+  elbow_ahl: {
+    subtitle: 'Anterior humeral line and capitellar intersection (Lateral)',
+    projection: 'True lateral elbow radiograph (90° flexion).',
+    considerations: [
+      'CA1–CA2 must lie strictly along the intact anterior cortex of the distal humerus (not the central canal).',
+      'In children under 4 years old, the capitellar ossification center is small and the AHL may physiologically intersect its anterior third.'
+    ],
+    normalRange: 'Should intersect the middle third of the capitellum (33%–67%). Passing anteriorly (<0%) confirms posterior extension displacement.',
+    reference: 'Rogers LF et al. Radiology. 1978;128(1):145–150; Herman MJ et al. JBJS Am. 2009;91(7):1722–1727.'
+  },
+  elbow_rcl: {
+    subtitle: 'Radiocapitellar line & RCR ratio (rule out dislocation / Monteggia)',
+    projection: 'Valid on EVERY elbow projection (AP, Lateral, and obliques).',
+    considerations: [
+      'The radial axis (R1–R2) must follow the radial neck and proximal shaft (not just a fractured head).',
+      'Mandatory in every ulnar fracture or plastic bowing deformity so a Monteggia lesion is never missed.'
+    ],
+    normalRange: 'Must bisect the center of the capitellum (RCR ≤15% of diameter). RCR ≥50% indicates radial head dislocation.',
+    reference: 'Storen G. Acta Chir Scand. 1959;116:144–147; Rouleau DM et al. J Am Acad Orthop Surg. 2014;22(10):615–624.'
+  },
+  elbow_puda: {
+    subtitle: 'Proximal ulna dorsal angulation — PUDA (Lateral)',
+    projection: 'True lateral elbow and proximal forearm radiograph.',
+    considerations: [
+      'The anatomic apex of this dorsal bow typically sits 4.5–5 cm distal to the olecranon tip.',
+      'Ignoring PUDA when fixing proximal ulnar fractures with a straight plate can drive anterior radial head subluxation.'
+    ],
+    normalRange: '0° to 14° (mean 5.7°; very high side-to-side symmetry).',
+    reference: 'Rouleau DM, Faber KJ, Athwal GS. J Shoulder Elbow Surg. 2010;19(1):26–30.'
+  },
+  elbow_puva: {
+    subtitle: 'Proximal ulna varus angulation — PUVA (AP)',
+    projection: 'True AP elbow and proximal forearm radiograph in supination.',
+    considerations: [
+      'The apex of this physiologic varus bow is usually located ~7–8 cm distal to the olecranon tip.',
+      'Coronal companion to PUDA: straightening this bow with a flat plate can lateralize the radial head in Monteggia injuries.'
+    ],
+    normalRange: '11° to 20° (mean ~14°–17.5°). Always compare with the contralateral healthy forearm when unsure.',
+    reference: 'Grechenig W et al. JBJS Br. 2007;89(6):836–838; Rouleau DM, Faber KJ, Athwal GS. J Shoulder Elbow Surg. 2010;19(1):26–30.'
+  },
+  elbow_radial_neck: {
+    subtitle: 'Radial head and neck angulation — Judet classification (AP / Lat)',
+    projection: 'AP, Lateral, and oblique radial head views (record the maximum angulation observed).',
+    considerations: [
+      'Measures the tilt of the radial head articular surface (B1–B2) relative to a perpendicular to the proximal radial shaft axis (R1–R2).',
+      'Always evaluate radial translation and clinical pronosupination alongside the Judet angle.'
+    ],
+    normalRange: 'Physiologic ≤15° · Judet II: <30° · Judet III: 30°–60° (closed reduction / Metaizeau) · Judet IV: >60° (operative).',
+    reference: 'Judet J, Judet R, Lefranc J. Presse Med. 1962;70:2685; O’Brien PI. JBJS Am. 1965; Metaizeau JP et al. J Pediatr Orthop. 1993.'
+  },
+  elbow_coronoid_pct: {
+    subtitle: 'Coronoid fracture height percentage — Regan–Morrey (Lateral)',
+    projection: 'True lateral elbow radiograph (no calibration required; supplement with 3D CT for O’Driscoll classification in complex fractures).',
+    considerations: [
+      'Mark the coronoid base (anterior cortical junction), the fracture line level (Fx), and the projected anatomic tip.',
+      'In terrible triad injuries, even Type I–II fractures may require capsular repair or fixation if instability persists.'
+    ],
+    normalRange: 'Regan–Morrey Type I: ≤10% · Type II: 11%–50% · Type III: >50% (severe instability, internal fixation indicated).',
+    reference: 'Regan W, Morrey BF. JBJS Am. 1989;71(9):1348–1354; O’Driscoll SW et al. Instr Course Lect. 2003;52:113–134.'
+  },
+  elbow_uhjs_drop: {
+    subtitle: 'Ulnohumeral joint space / Drop Sign (Lateral — mm)',
+    projection: 'Post-reduction true lateral elbow radiograph at 90° flexion (calibrated in mm).',
+    considerations: [
+      'Measure the vertical gap between the subchondral arc of the trochlea and the greater sigmoid notch of the ulna.',
+      'A persistent drop sign after closed reduction usually reflects ligamentous insufficiency or intra-articular interposition.'
+    ],
+    normalRange: '≤ 3.0 mm congruent · ≥4.0 mm represents a positive Drop Sign (residual ulnohumeral subluxation / instability).',
+    reference: 'Coonrad RW, Roush TF, Major NM, Basamania CJ. JBJS Am. 2005;87(12):2679–2684.'
+  },
+  elbow_radial_head_dia: {
+    subtitle: 'Transverse radial head diameter — prosthetic sizing (AP — mm)',
+    projection: 'AP elbow radiograph calibrated in millimeters (compare with contralateral healthy elbow in comminuted Mason III/IV fractures).',
+    considerations: [
+      'Measure from medial to lateral cortex at the widest portion of the radial head.',
+      'Avoid oversizing ("overstuffing"), which widens the lateral ulnohumeral space and accelerates capitellar wear.'
+    ],
+    normalRange: '18.0 to 26.0 mm in adults (mean ~22 mm).',
+    reference: 'King GJW, Zarzour ZDS, Patterson SD, Johnson JA. JBJS Am. 2001;83(4):527–533; van Riet RP et al. JBJS Am. 2003;85(10):1961–1967.'
+  },
+
+  /* ============================================================
+     5. HIP & PELVIS (16 MEASUREMENTS)
+     ============================================================ */
+  hip_nsa: {
+    subtitle: 'Femoral neck–shaft angle in the coronal plane (AP)',
+    projection: 'AP pelvis or hip radiograph with 15° internal rotation of both lower limbs (compensates for femoral anteversion).',
+    considerations: [
+      'External rotation of the limb (common in unpositioned fractures) produces a false increase in angle (apparent coxa valga).',
+      'Always compare with the healthy contralateral hip when planning a sliding hip screw (DHS) or cephalomedullary nail.'
+    ],
+    normalRange: '120° to 135° in adults (mean 128°). <120° = coxa vara; >135° = coxa valga.',
+    reference: 'Hoaglund FT, Low WD. Clin Orthop Relat Res. 1980;(152):10–16; Paley D. Principles of Deformity Correction, 2002.'
+  },
+  hip_lcea: {
+    subtitle: 'Corrected Wiberg Lateral Center–Edge Angle (AP pelvis)',
+    projection: 'Well-centered standing or supine AP pelvis radiograph (symphysis aligned with sacrococcyx, symmetric obturator foramina).',
+    considerations: [
+      'Marking both teardrops (LC→LI) allows the algorithm to automatically correct pelvic obliquity on the radiograph.',
+      'Place BA at the lateral edge of the sclerotic sourcil for the functional LCEA, avoiding marginal osteophytes.'
+    ],
+    normalRange: '25° to 40° (ideal 32°). <20° = acetabular dysplasia; 20°–25° = borderline; >40° = overcoverage / pincer.',
+    reference: 'Wiberg G. Acta Chir Scand. 1939;83(Suppl 58):1–135; Tannast M et al. Clin Orthop Relat Res. 2015;473(4):1234–1246.'
+  },
+  hip_tonnis: {
+    subtitle: 'Tönnis angle — acetabular roof inclination (AP pelvis)',
+    projection: 'Centered AP pelvis radiograph without pelvic rotation.',
+    considerations: [
+      'L1–L2 correct horizontal pelvic tilt; BM is the medial edge of the weight-bearing sourcil and BL is its lateral edge.',
+      'In infants with an open triradiate cartilage, this corresponds to the Hilgenreiner Acetabular Index (<30° newborn, <25° at 1 yr, <20° >2 yr).'
+    ],
+    normalRange: '0° to 10° in adults (ideal 5°). >10° indicates dysplastic sloping roof; <0° suggests pincer-type impingement.',
+    reference: 'Tönnis D. Congenital Dysplasia and Dislocation of the Hip, 1987; Clohisy JC et al. JBJS Am. 2008;90(Suppl 4):47–66.'
+  },
+  hip_sharp_angle: {
+    subtitle: 'Sharp global acetabular angle (AP pelvis)',
+    projection: 'Well-centered AP pelvis radiograph showing both inferior teardrops and the superolateral acetabular rim.',
+    considerations: [
+      'Unlike the Tönnis angle, it uses the inferior teardrop (LI) as the vertex, remaining reproducible even when osteoarthritis obscures the sourcil.',
+      'Following LC → LI → BL guarantees accurate calculation for either right or left hips.'
+    ],
+    normalRange: '33° to 38° normal · 39°–42° borderline · >42° global acetabular dysplasia.',
+    reference: 'Sharp IK. JBJS Br. 1961;43-B(2):268–272; Tannast M et al. Clin Orthop Relat Res. 2015;473(4):1234–1246.'
+  },
+  hip_tad: {
+    subtitle: 'Baumgaertner Tip–Apex Distance in cephalic fixation (mm)',
+    projection: 'Calibrated AP and axial lateral hip radiographs (ideally calibrated directly from the known lag screw diameter on the same view).',
+    considerations: [
+      'The apex is where the longitudinal femoral neck axis intersects the subchondral bone of the femoral head.',
+      'Each measurement reflects one view: sum TAD(AP) + TAD(Lateral) to obtain total TAD.'
+    ],
+    normalRange: 'Total TAD (AP + Lat) < 25 mm (≤12.5 mm per view; optimal ~15–20 mm). >25 mm significantly increases screw cut-out risk.',
+    reference: 'Baumgaertner MR, Curtin SL, Lindskog DM, Keggi JM. JBJS Am. 1995;77(7):1058–1064; Kuzyk PRT et al. J Orthop Trauma. 2012.'
+  },
+  hip_pauwels: {
+    subtitle: 'Pauwels angle — fracture verticality in femoral neck fractures (AP)',
+    projection: 'AP pelvis radiograph with 15° internal rotation (or gentle traction view if the fracture line is overlapped).',
+    considerations: [
+      'Always measure relative to the true pelvic horizontal (teardrops or ischial tuberosities, H1–H2), not the screen edge.',
+      'In Pauwels Type III fractures (>50°), high vertical shear favors fixed-angle fixation (DHS / FNS / medial buttress plate).'
+    ],
+    normalRange: 'Type I: <30° (stable compression) · Type II: 30°–50° (intermediate) · Type III: >50° (high shear / unstable).',
+    reference: 'Pauwels F. Der Schenkelhalsbruch, 1935; Bartoníček J. J Orthop Trauma. 2001;15(5):358–360.'
+  },
+  hip_cup_inclination: {
+    subtitle: 'Acetabular cup inclination / abduction — Lewinnek safe zone (AP pelvis)',
+    projection: 'AP pelvis radiograph centered on the pubic symphysis (standing or standard post-op view).',
+    considerations: [
+      'Uses the interteardrop (or interischial) line L1–L2 to correct pelvic obliquity.',
+      'Place CS and CI at the exact superior and inferior poles of the acetabular opening ellipse.'
+    ],
+    normalRange: 'Lewinnek safe zone: 30° to 50° (ideal 40°; Callanan strict zone: 30°–45°). >50° increases edge-loading wear and dislocation risk.',
+    reference: 'Lewinnek GE et al. JBJS Am. 1978;60(2):217–220; Callanan MC et al. CORR. 2011;469(2):319–329.'
+  },
+  hip_femoral_offset: {
+    subtitle: 'Femoral offset — abductor lever arm (AP — calibrated mm)',
+    projection: 'AP pelvis radiograph with 15° internal rotation, calibrated in millimeters.',
+    considerations: [
+      'Femoral external rotation artificially foreshortens apparent offset by up to 20%–30%.',
+      'During THA templating, measure the healthy contralateral side to replicate abductor tension and avoid instability or limp.'
+    ],
+    normalRange: '38.0 to 52.0 mm in adults (mean ~44 mm). THA target: restore within ±5 mm of the contralateral hip.',
+    reference: 'Charles MN et al. JBJS Am. 2004;86(5):1078–1088; Lecerf G et al. Orthop Traumatol Surg Res. 2009;95(3):210–219.'
+  },
+  hip_acetabular_offset_cor: {
+    subtitle: 'Horizontal acetabular offset & center of rotation height — COR (THA, mm)',
+    projection: 'Centered AP pelvis radiograph calibrated in millimeters.',
+    considerations: [
+      'Simultaneously measures horizontal distance from the ipsilateral teardrop (LI) to the center of rotation (Acetabular Offset) and vertical height above the interteardrop line (COR Height).',
+      'If reaming medializes the cup (smaller AO), compensate with a higher-offset stem to preserve global offset.'
+    ],
+    normalRange: 'Acetabular Offset: 28–40 mm (mean 34 mm) · COR Height: 12–24 mm. Aim for bilateral symmetry (±5 mm) in THA.',
+    reference: 'Lecerf G et al. Orthop Traumatol Surg Res. 2009;95(3):210–219; Dastane M et al. CORR. 2011;469(2):429–436.'
+  },
+  hip_lld: {
+    subtitle: 'Pelvic limb-length discrepancy (AP — calibrated mm)',
+    projection: 'Symmetric AP pelvis radiograph with both limbs in equal abduction and neutral rotation (calibrated in mm).',
+    considerations: [
+      'Uses signed perpendicular projection to the interteardrop line, remaining accurate even with severe lesser trochanter migration (dislocation or Crowe III–IV).',
+      'Asymmetric hip abduction/adduction skews lesser trochanter height; verify limb symmetry before measuring.'
+    ],
+    normalRange: 'Difference ≤ 10.0 mm is generally well tolerated (ideal THA target <5 mm).',
+    reference: 'Woolson ST, Hartford JM, Sawyer A. J Arthroplasty. 1999;14(2):159–164; Meermans G et al. Bone Joint J. 2011;93-B(6):739–743.'
+  },
+  hip_dorr_ccr: {
+    subtitle: 'Dorr Canal-to-Calcar Ratio — femoral morphology for stem choice (AP)',
+    projection: 'AP hip and proximal femur radiograph (dimensionless endosteal ratio; no calibration required).',
+    considerations: [
+      'Mark A1–A2 across the inner cortices at the lesser trochanter level and B1–B2 at the isthmus (~10 cm distal to the lesser trochanter).',
+      'Helps classify proximal femoral bone stock and guide uncemented vs. cemented stem fixation.'
+    ],
+    normalRange: 'Dorr A (<0.50, champagne flute): uncemented stem · Dorr B (0.50–0.75): intermediate · Dorr C (>0.75, stovepipe): favor cemented stem.',
+    reference: 'Dorr LD, Faugere MC, Mackel AM, Gruen TA, Bognar B, Malluche HH. Bone. 1993;14(3):231–242.'
+  },
+  hip_alpha_angle: {
+    subtitle: 'Nötzli Alpha Angle — CAM-type femoroacetabular impingement (Dunn / Axial)',
+    projection: '45° or 90° Dunn view (or cross-table / frog-leg axial hip radiograph).',
+    considerations: [
+      'The guide circle centered on the femoral head (CF) with radius to the CAM point visually highlights where the head–neck junction exits sphericity.',
+      'Combine with LCEA and Tönnis angle to distinguish isolated CAM from mixed-type FAI.'
+    ],
+    normalRange: '< 55° normal (optimal <50°) · 55°–59° borderline · ≥60° defines CAM-type morphology.',
+    reference: 'Nötzli HP et al. JBJS Br. 2002;84(4):556–560; Agricola R et al. Am J Sports Med. 2014;42(4):798–806.'
+  },
+  hip_reimers_mp: {
+    subtitle: 'Reimers Migration Percentage / lateral head extrusion (AP pelvis, %)',
+    projection: 'Neutral AP pelvis radiograph with both lower limbs parallel (no calibration required).',
+    considerations: [
+      'Quantifies the horizontal percentage of the femoral head lying uncovered lateral to Perkins vertical line.',
+      'Widely used for hip surveillance in cerebral palsy, developmental dysplasia (DDH), and adult femoral head extrusion.'
+    ],
+    normalRange: '< 25% normal (children <30%) · 25%–32% hip at risk · 33%–99% subluxation · ≥100% complete dislocation.',
+    reference: 'Reimers J. Acta Orthop Scand Suppl. 1980;184:1–100; Heyman CH, Herndon CH. JBJS Am. 1950;32-A(4):767–778.'
+  },
+  hip_southwick_scfe: {
+    subtitle: 'Southwick angle — slipped capital femoral epiphysis / SCFE (Frog-leg)',
+    projection: 'Symmetric bilateral frog-leg lateral (Lauenstein) hip radiograph.',
+    considerations: [
+      'Measures the angle between the femoral shaft axis (D1–D2) and a line perpendicular to the epiphyseal base (E1–E2).',
+      'In unilateral SCFE, subtract the unaffected hip angle to obtain true slip severity (in bilateral cases, subtract 12° as reference).'
+    ],
+    normalRange: '≤ 12° normal · Mild: <30° · Moderate: 30°–50° · Severe: >50°.',
+    reference: 'Southwick WO. JBJS Am. 1967;49(5):807–835; Loder RT. J Am Acad Orthop Surg. 1998;6(3):153–161.'
+  },
+  hip_symphysis_diastasis: {
+    subtitle: 'Pubic symphysis diastasis in pelvic trauma — Young–Burgess (AP pelvis, mm)',
+    projection: 'Trauma AP pelvis radiograph (without tight pelvic binder if assessing baseline instability), calibrated in millimeters.',
+    considerations: [
+      'Remember that a properly applied pelvic binder or sheet can temporarily close an "open-book" injury (APC-II/III).',
+      'Always correlate with sacroiliac joints on Inlet/Outlet radiographs and pelvic CT.'
+    ],
+    normalRange: '≤ 5.0 mm normal · 10–25 mm: APC-I (posterior ligaments intact) · >25 mm: APC-II / III ("open book", operative).',
+    reference: 'Burgess AR, Eastridge BJ, Young JW et al. J Trauma. 1990;30(7):848–856; Tile M. Fractures of the Pelvis and Acetabulum.'
+  },
+  hip_joint_space: {
+    subtitle: 'Minimum weight-bearing hip joint space (AP pelvis — mm)',
+    projection: 'Standing weight-bearing AP pelvis radiograph calibrated in millimeters.',
+    considerations: [
+      'Measure at the narrowest point of the superolateral weight-bearing zone (or axial/medial if medial migration is present).',
+      'Weight-bearing views reveal true cartilage loss more reliably than supine films.'
+    ],
+    normalRange: '3.0 to 5.5 mm (ideal 4.0 mm). <2.5 mm moderate narrowing; ≤2.0 mm indicates severe joint space loss (advanced OA Tönnis 2–3).',
+    reference: 'Lanyon P, Muir K, Doherty S, Doherty M. Ann Rheum Dis. 2003;62(1):77–81; Tönnis D. 1987.'
+  },
+
+  /* ============================================================
+     6. LONG BONE DIAPHYSIS (11 MEASUREMENTS)
+     ============================================================ */
+  diaph_angulation: {
+    subtitle: 'Angulation between proximal and distal axes in diaphyseal fractures',
+    projection: 'Orthogonal AP and Lateral radiographs including both adjacent joints (proximal and distal).',
+    considerations: [
+      'Place points along the center of each fragment’s medullary canal as far apart as possible to minimize tracing error.',
+      'True maximum 3D deformity typically lies in an oblique plane between AP and Lateral.'
+    ],
+    normalRange: 'General tolerances: Tibia ≤5° coronal / ≤10° sagittal; Femur ≤5°–10°; Forearm ≤10°; Humerus up to 20° ant. / 30° varus (functional).',
+    reference: 'Klenerman L. JBJS Br. 1966; Sarmiento A et al. JBJS Am. 1995; Paley D. 2002; AO Principles of Fracture Management, 3rd ed.'
+  },
+  diaph_translation: {
+    subtitle: 'Percentage cortical translation and residual bone contact (%)',
+    projection: 'AP and Lateral diaphyseal radiographs (no calibration needed for percentages).',
+    considerations: [
+      'C1–C2 measure 100% of intact cortical width; T1–T2 measure displacement between the same cortex at the same axial level (medial-to-medial or lateral-to-lateral).',
+      'Always evaluate in both orthogonal views to confirm actual cortical contact.'
+    ],
+    normalRange: '≤ 50% translation (≥50% cortical contact). ≥100% indicates complete loss of contact (bayonet apposition).',
+    reference: 'Court-Brown CM et al. Rockwood and Green’s Fractures in Adults; Sarmiento A et al. JBJS Am. 1995.'
+  },
+  diaph_shortening: {
+    subtitle: 'Signed axial shortening / override or distraction (mm)',
+    projection: 'AP or Lateral radiograph calibrated in millimeters.',
+    considerations: [
+      'Projects FP and FD with sign onto the diaphyseal axis (E1→E2): positive (+) indicates override/shortening and negative (−) indicates longitudinal distraction.',
+      'In highly comminuted fractures, comparing total length against the healthy contralateral bone is preferable.'
+    ],
+    normalRange: 'Shortening ≤10 mm in adult femur and tibia (up to 20–30 mm in humerus) · Fracture gap distraction ≤2 mm.',
+    reference: 'Winquist RA, Hansen ST Jr. JBJS Am. 1984; Sarmiento A et al. Clin Orthop Relat Res. 1995.'
+  },
+  diaph_canal_width: {
+    subtitle: 'Minimum medullary canal diameter / isthmus for adult IM nail & TEN (mm)',
+    projection: 'Calibrated full-length AP and Lateral radiographs (measure both views and use the narrower diameter).',
+    considerations: [
+      'Measure inner cortex to inner cortex (endosteum to endosteum) at the narrowest point of the isthmus.',
+      'Automatically estimates both rigid adult nail sizing (reamed/unreamed) and the 40%-per-nail rule for pediatric elastic nailing (TEN/ESIN).'
+    ],
+    normalRange: 'Adult: ~1 mm smaller than isthmus (unreamed) / ream 1–1.5 mm over chosen nail · Pediatric TEN: ~40% of isthmus per nail.',
+    reference: 'Browner BD et al. Skeletal Trauma; AO Principles of Fracture Management, 3rd ed.; Lascombes P et al. J Pediatr Orthop. 2006.'
+  },
+  diaph_implant_length: {
+    subtitle: 'Estimated working length for IM nail or bridge plate (mm)',
+    projection: 'Calibrated radiograph capturing the full bone segment (or contralateral intact bone when severely shortened).',
+    considerations: [
+      'For femoral/tibial nails, measure from the anatomic entry point to 1–2 cm proximal to the distal articular surface (physeal scar).',
+      'For AO bridge plates, verify the Plate Span Ratio (2–3× the comminuted zone).'
+    ],
+    normalRange: 'Estimates the nearest commercial length (10 mm increments); always confirm intraoperatively with a ruler or guide wire.',
+    reference: 'Gautier E, Sommer C. Injury. 2003;34(Suppl 2):B63–B76; AO Principles of Fracture Management, 3rd ed.'
+  },
+  diaph_gap: {
+    subtitle: 'Interfragmentary diastasis or fracture gap (mm)',
+    projection: 'Calibrated AP and Lateral radiographs in millimeters.',
+    considerations: [
+      'Measure at the point of greatest cortical separation between main fragments.',
+      'In simple transverse fractures treated with rigid fixation, an uncompressed gap causes excessive strain and delayed union.'
+    ],
+    normalRange: '≤ 2.0 mm in simple anatomic reduction. Gaps >3–5 mm increase nonunion risk.',
+    reference: 'Perren SM. JBJS Br. 2002;84(8):1093–1110; Claes LE et al. Clin Orthop Relat Res. 1998.'
+  },
+  diaph_plate_span_ratio: {
+    subtitle: 'Plate Span Ratio (PSR) — plate length vs. fracture zone length (AO)',
+    projection: 'Preoperative or postoperative AP/Lateral radiograph (no calibration required).',
+    considerations: [
+      'Quantifies the Gautier & Sommer biomechanical rule for bridge / MIPO plating by dividing total plate length by fracture zone length.',
+      'An overly short plate concentrates stress across too few screws and elevates implant fatigue failure risk.'
+    ],
+    normalRange: 'Comminuted fractures: ≥2–3× · Simple fractures: ≥8–10× (PSR <2× is biomechanically insufficient).',
+    reference: 'Gautier E, Sommer C. Injury. 2003;34(Suppl 2):B63–B76; Stoffel K et al. Injury. 2003.'
+  },
+  diaph_cortical_index: {
+    subtitle: 'Diaphyseal Cortical Thickness Index — CTI (bone quality)',
+    projection: 'AP diaphyseal radiograph (proximal/mid humerus, femur, or tibia); no calibration required (adds combined mm thickness if calibrated).',
+    considerations: [
+      'Computes (Outer Diameter − Endosteal Diameter) / Outer Diameter at the same perpendicular level.',
+      'Helps anticipate local osteoporosis when choosing between standard fixation, locking screws (LCP), or augmentation.'
+    ],
+    normalRange: '≥ 0.45 good cortical stock · 0.40–0.44 borderline · <0.40 cortical thinning / marked osteopenia.',
+    reference: 'Barnett E, Nordin BEC. Clin Radiol. 1960;11:166–174; Tingart MJ et al. JBJS Br. 2003;85(4):611–617.'
+  },
+  diaph_radial_bow: {
+    subtitle: 'Maximum radial bow — magnitude (mm) & location (%) on AP forearm',
+    projection: 'True supinated AP full-length forearm radiograph (including elbow and wrist), calibrated in millimeters.',
+    considerations: [
+      'Draw the baseline from the bicipital tuberosity (Tub.) to the ulnar border of the distal radius (RD), then mark the apex of maximum bow along the medial/interosseous cortex.',
+      'Loss of radial bow >1.5–2 mm or longitudinal shift vs. the healthy forearm significantly impairs pronosupination and grip strength.'
+    ],
+    normalRange: 'Normal magnitude: 12 to 18 mm (mean ~15 mm) located at 55%–65% (mean ~60%) of radial length.',
+    reference: 'Schemitsch EH, Richards RR. JBJS Am. 1992;74(7):1068–1078.'
+  },
+  diaph_anterior_bow: {
+    subtitle: 'Femoral anterior bow / Radius of Curvature — ROC (Lateral — cm)',
+    projection: 'Full-length lateral femur radiograph calibrated in millimeters.',
+    considerations: [
+      'Computes Radius of Curvature (ROC in cm), arc angle, and sagittal sagitta from 3 medullary canal center points (proximal, apex, distal).',
+      'Crucial before long femoral or cephalomedullary nailing: a pronounced bow (ROC <95–100 cm) with a straighter nail risks distal anterior cortical impingement or perforation.'
+    ],
+    normalRange: 'Normal adult ROC: ~100 to 150 cm (mean ~120 cm). ROC <90–100 cm indicates pronounced anterior bowing.',
+    reference: 'Egol KA, Chang EY, Cvitkovic J, Kummer FJ, Koval KJ. J Orthop Trauma. 2004;18(7):410–415.'
+  },
+  diaph_canal_fill: {
+    subtitle: 'Intramedullary canal fill percentage — Nail / Isthmus (%)',
+    projection: 'AP or Lateral radiograph centered on the diaphyseal isthmus (no calibration required).',
+    considerations: [
+      'Divides nail diameter (Cl1–Cl2) by endosteal isthmus diameter (CM1–CM2) at the same level.',
+      'Audits isthmic fit for rigid adult nails or verifies the 40%-per-nail rule in pediatric elastic nailing (TEN).'
+    ],
+    normalRange: 'Rigid adult nail: ~75%–95% · Pediatric elastic nail TEN: ~40% per nail (~80% combined). >98% risks hoop stress fracture / incarceration.',
+    reference: 'Lascombes P, Haumont T, Journeau P. J Pediatr Orthop. 2006;26(6):827–834; Millar MJ et al. Injury. 2018.'
+  },
+
+  /* ============================================================
+     7. ANKLE & FOOT (16 MEASUREMENTS)
+     ============================================================ */
+  ankle_ldta: {
+    subtitle: 'Lateral distal tibial angle in the coronal plane (AP — Paley)',
+    projection: 'Weight-bearing AP ankle/tibia radiograph including at least the distal half of the tibia.',
+    considerations: [
+      'Trace T1–T2 along the central tibial shaft axis and the joint line across the tibial plafond (excluding the medial malleolar curve).',
+      'Key parameter to quantify varus/valgus malunion and plan supramalleolar osteotomies.'
+    ],
+    normalRange: '86° to 92° (ideal 89°). >92° indicates distal tibial varus; <86° indicates distal tibial valgus.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002; Knupp M et al. Foot Ankle Int. 2011.'
+  },
+  ankle_adta: {
+    subtitle: 'Anterior distal tibial angle in the sagittal plane (Lateral — Paley)',
+    projection: 'Weight-bearing true lateral ankle radiograph (superimposed medial and lateral talar dome edges).',
+    considerations: [
+      'The tibial plafond physiologically tilts slightly anteriorly (ADTA ~80°).',
+      'Increased ADTA (>82°, recurvatum) limits plantarflexion; <78° (procurvatum) causes anterior tibiotalar impingement.'
+    ],
+    normalRange: '78° to 82° (ideal 80°).',
+    reference: 'Paley D. Principles of Deformity Correction, 2002; Magerkurth O et al. Foot Ankle Int. 2006.'
+  },
+  ankle_tca: {
+    subtitle: 'Talocrural angle on AP mortise view (fibular length)',
+    projection: 'AP ankle mortise radiograph (15°–20° internal rotation to clear the fibula).',
+    considerations: [
+      'Insufficient internal rotation alters the apparent distal height of the lateral malleolus.',
+      'The most sensitive indicator of fibular shortening after fracture is a >2°–3° difference compared with the contralateral ankle.'
+    ],
+    normalRange: '79° to 87° (ideal 83° ± 4°). >87° suggests fibular shortening.',
+    reference: 'Sarkisian JS, Cody GW. J Trauma. 1976;16(4):323–326; Rolfe B et al. Foot Ankle. 1989.'
+  },
+  ankle_mcs: {
+    subtitle: 'Medial clear space of the ankle mortise (Mortise — calibrated mm)',
+    projection: 'AP mortise radiograph in neutral dorsiflexion (or gravity/external-rotation stress view, calibrated in mm).',
+    considerations: [
+      'Plantarflexion artificially widens the medial clear space because the posterior talar dome is narrower.',
+      'Always compare MCS with the superior tibiotalar clear space; both should normally be nearly equal.'
+    ],
+    normalRange: '≤ 4.0 mm (and ≤ superior clear space + 1 mm). >4–5 mm indicates deep deltoid ligament disruption and mortise instability.',
+    reference: 'Park SS et al. JBJS Am. 2006;88(1):11–18; Egol KA et al. JBJS Am. 2004;86(11):2393–2398.'
+  },
+  ankle_tfcs: {
+    subtitle: 'Tibiofibular clear space — syndesmosis (AP & Mortise — mm)',
+    projection: 'AP or Mortise ankle radiograph calibrated in millimeters.',
+    considerations: [
+      'Measured exactly 1 cm proximal to the tibial plafond, between the lateral border of the posterior tibial tubercle (incisura) and the medial fibular cortex.',
+      'Most reliable and rotation-resistant radiographic parameter for detecting distal syndesmotic diastasis.'
+    ],
+    normalRange: '< 6.0 mm (valid on both AP and Mortise views). ≥6.0 mm suggests distal tibiofibular syndesmotic injury/diastasis.',
+    reference: 'Harper MC, Keller TS. Foot Ankle. 1989; Beumer A et al. Acta Orthop Scand. 2004.'
+  },
+  ankle_tfo: {
+    subtitle: 'Tibiofibular overlap — syndesmosis (AP / Mortise — mm)',
+    projection: 'True AP and/or Mortise ankle radiograph calibrated in millimeters.',
+    considerations: [
+      'Measured 1 cm proximal to the plafond, between the medial fibular cortex and the lateral border of the anterior tibial tubercle (Chaput).',
+      'Rotation-dependent: interpret according to view (true AP ≥6 mm vs. Mortise ≥1 mm) and correlate with TFCS.'
+    ],
+    normalRange: 'True AP: ≥6.0 mm · Mortise (15°–20° int. rot.): ≥1.0 mm. Loss of overlap (<1 mm) indicates syndesmotic diastasis.',
+    reference: 'Harper MC, Keller TS. Foot Ankle. 1989; Pneumaticos SG et al. Foot Ankle Int. 2002.'
+  },
+  ankle_talar_tilt: {
+    subtitle: 'Talar tilt angle (AP / Mortise / Stress)',
+    projection: 'Weight-bearing neutral AP/Mortise view, or varus (inversion) stress radiograph for chronic lateral instability.',
+    considerations: [
+      'Measures the angle between the subchondral tibial plafond line and the superior tangent of the talar dome.',
+      'On varus stress testing, the most reliable criterion is side-to-side comparison with the healthy contralateral ankle (difference >5°).'
+    ],
+    normalRange: '≤ 2.0° neutral weight-bearing · On varus stress: >9°–10° (or >5° vs. healthy side) suggests lateral ligament instability (ATFL + CFL).',
+    reference: 'Karlsson J et al. JBJS Am. 1988; Coughlin MJ, Saltzman CL. Mann’s Surgery of the Foot and Ankle.'
+  },
+  ankle_bohler: {
+    subtitle: 'Böhler tuber–joint angle of the calcaneus (Lateral)',
+    projection: 'True lateral calcaneus / ankle radiograph.',
+    considerations: [
+      'Three landmarks: superior tip of the anterior process (Ant.), highest peak of the posterior facet (Fac.), and posterosuperior tuberosity edge (Tub.).',
+      'If the posterior facet collapses below the Ant–Tub line, the angle becomes negative (severe thalamic depression).'
+    ],
+    normalRange: '20° to 40° (ideal 30°). Values <20° or negative confirm posterior facet collapse (compare with contralateral calcaneus).',
+    reference: 'Böhler L. JBJS Am. 1931;13(1):75–89; Loucks C, Buckley R. J Orthop Trauma. 1999;13(8):554–558.'
+  },
+  ankle_gissane: {
+    subtitle: 'Crucial angle of Gissane at the sinus tarsi (Lateral Calcaneus)',
+    projection: 'True lateral calcaneus radiograph.',
+    considerations: [
+      'Formed directly beneath the lateral process of the talus between the superior cortex of the anterior process and the posterior facet.',
+      'Always evaluate alongside Böhler angle and CT (Sanders classification) in intra-articular calcaneal fractures.'
+    ],
+    normalRange: '120° to 145° (ideal 130°). Out-of-range values reflect displacement of the posterior subtalar facet.',
+    reference: 'Essex-Lopresti P. Br J Surg. 1952;39(157):395–419; Knight JR et al. Foot Ankle Int. 2006.'
+  },
+  ankle_meary: {
+    subtitle: 'Meary angle — talo–first metatarsal angle (Weight-bearing Lateral)',
+    projection: 'Full weight-bearing standing lateral foot radiograph.',
+    considerations: [
+      'Evaluates medial longitudinal arch collinearity; the algorithm automatically assigns sign: negative (−, plantar apex) = pes planus; positive (+, dorsal apex) = pes cavus.',
+      'Non-weight-bearing films underestimate flexible flatfoot collapse.'
+    ],
+    normalRange: '−4° to +4° (0° collinear). Flatfoot: mild 4°–15°, moderate 15°–30°, severe >30° (plantar apex). Cavus: > +4° (dorsal apex).',
+    reference: 'Meary R. Rev Chir Orthop Reparatrice Appar Mot. 1967; Younger AS et al. Foot Ankle Int. 2005.'
+  },
+  ankle_calcaneal_pitch: {
+    subtitle: 'Calcaneal pitch angle (Weight-bearing Lateral)',
+    projection: 'Standing weight-bearing lateral foot radiograph.',
+    considerations: [
+      'Measured between the plantar cortex of the calcaneus (Tub.→Ant.) and the weight-bearing plantar line (Tub.→5th MT head), making it independent of film tilt.',
+      'Combine with Meary angle to differentiate hindfoot vs. midfoot arch deformities.'
+    ],
+    normalRange: '20° to 30° (ideal 22°–25°). <18°–20° indicates pes planus / arch collapse; >30° indicates pes cavus.',
+    reference: 'Coughlin MJ, Saltzman CL, Anderson RB. Mann’s Surgery of the Foot and Ankle; Younger AS et al. Foot Ankle Int. 2005.'
+  },
+  ankle_kite_ap: {
+    subtitle: 'Kite talocalcaneal angle on weight-bearing AP (Hindfoot)',
+    projection: 'Standing dorsoplantar (AP) foot radiograph (or forced dorsiflexion view in infants).',
+    considerations: [
+      'Draw the talar axis (A1–A2) and the calcaneal axis / lateral border (C1–C2).',
+      'In clubfoot (talipes equinovarus), both axes converge toward parallel (<15°–20°); in planovalgus hindfoot they diverge (>38°–40°).'
+    ],
+    normalRange: '18° to 38° (adult ~15°–35° · child ~20°–40°). <18° = hindfoot varus; >38° = hindfoot valgus.',
+    reference: 'Simons GW. JBJS Br. 1977; Vanderwilde R et al. JBJS Am. 1988.'
+  },
+  ankle_lisfranc_gap: {
+    subtitle: 'Lisfranc C1–M2 interval — tarsometatarsal instability (AP foot — mm)',
+    projection: 'Bilateral weight-bearing dorsoplantar (AP) foot radiograph calibrated in millimeters.',
+    considerations: [
+      'Measure between the lateral cortex of the medial cuneiform (C1) and the medial cortex of the 2nd metatarsal base (M2).',
+      'Also inspect alignment of the medial border of M2 with the middle cuneiform and look for a fleck sign; obtain CT when doubtful.'
+    ],
+    normalRange: '≤ 2.0 mm normal · 2.1–2.7 mm borderline (compare bilaterally weight-bearing) · >2.7 mm highly suggestive of Lisfranc injury.',
+    reference: 'Myerson MS et al. Foot Ankle. 1986; Nunley JA, Vertullo CJ. Am J Sports Med. 2002.'
+  },
+  ankle_hva: {
+    subtitle: 'Hallux Valgus Angle on weight-bearing AP (Forefoot)',
+    projection: 'Standing bilateral weight-bearing dorsoplantar (AP) foot radiograph.',
+    considerations: [
+      'Non-weight-bearing radiographs underestimate deformity; always trace the central diaphyseal axes of the 1st metatarsal and proximal phalanx.',
+      'Combine with IMA and DMAA to select the optimal osteotomy level.'
+    ],
+    normalRange: 'Normal <15° · Mild 15°–20° · Moderate 20°–40° · Severe >40°.',
+    reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Robinson AHN, Limbers JP. JBJS Br. 2005.'
+  },
+  ankle_ima: {
+    subtitle: 'First–second intermetatarsal angle on weight-bearing AP (Forefoot)',
+    projection: 'Standing weight-bearing dorsoplantar (AP) foot radiograph.',
+    considerations: [
+      'Trace each longitudinal axis through the centers of the proximal and distal metaphyses of the 1st and 2nd metatarsals.',
+      'An IMA >13°–15° typically requires shaft/proximal osteotomies or Lapidus arthrodesis rather than isolated distal procedures.'
+    ],
+    normalRange: 'Normal <9° · Mild 9°–11° · Moderate 11°–16° · Severe >16°.',
+    reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Mann RA, Coughlin MJ. JBJS Am. 1981.'
+  },
+  ankle_dmaa: {
+    subtitle: 'Distal Metatarsal Articular Angle — DMAA / PASA (1st MT AP)',
+    projection: 'Standing weight-bearing dorsoplantar (AP) foot radiograph.',
+    considerations: [
+      'Measures lateral tilt of the 1st metatarsal distal articular cartilage (ArtM–ArtL) relative to a perpendicular to its shaft axis (M1–M2).',
+      'In congruent hallux valgus with DMAA >10°–15°, simple translational osteotomy risks incongruity or recurrence unless biplanar correction is performed (biplanar Chevron / Akin).'
+    ],
+    normalRange: '≤ 10° (ideal <8°). >10°–15° indicates significant lateral slope of the distal articular facet.',
+    reference: 'Coughlin MJ, Jones CP. Foot Ankle Int. 2007;28(7):759–777; Richardson EG et al. Foot Ankle. 1993.'
+  },
+
+  /* ============================================================
+     8. UNIVERSAL TOOLS (3 MEASUREMENTS)
+     ============================================================ */
+  free_angle_3pt: {
+    subtitle: 'Free 3-point angular measurement with central vertex',
+    projection: 'Applicable to any AP, Lateral, or oblique radiograph.',
+    considerations: [
+      'The second point (V) always acts as the angle vertex; any of the 3 points can be dragged after placement.',
+      'Right-click (PC) or long-press (mobile) on the angle to rename it, change color, or adjust line thickness.'
+    ],
+    normalRange: 'Free value (0°–180°). Also displays the supplementary angle (180° − α) in the Data panel.',
+    reference: 'Standard orthopedic radiographic geometry.'
+  },
+  free_two_axes: {
+    subtitle: 'Angle between two separate anatomical axes (4 points)',
+    projection: 'Applicable to any radiographic view.',
+    considerations: [
+      'Ideal for measuring angulation between two bones or fragments whose lines do not directly touch on screen.',
+      'Automatically computes both the acute and obtuse angles between the two lines.'
+    ],
+    normalRange: 'Free reference between axes.',
+    reference: 'Paley D. Principles of Deformity Correction. Springer, 2002.'
+  },
+  free_ruler_mm: {
+    subtitle: 'Calibrated linear ruler in millimeters and centimeters',
+    projection: 'Any radiograph previously calibrated with a known reference object.',
+    considerations: [
+      'Ensure the calibration marker (25 mm sphere, ruler, or known implant) sits at the same focal plane as the bone to avoid magnification error.',
+      'You can adjust calibration endpoints live and all linear rulers recalculate automatically.'
+    ],
+    normalRange: 'Actual distance expressed in mm and cm.',
+    reference: 'Standard 2D radiographic calibration protocol.'
+  }
+};
+
+function isGuideEnglish() {
+  if (typeof window !== 'undefined' && window.TraumaPlanI18n?.getLang) {
+    return window.TraumaPlanI18n.getLang() === 'en';
+  }
+  return typeof document !== 'undefined' && document.documentElement?.lang === 'en';
+}
+
+const STEP_PHRASE_MAP_EN = [
+  [/^Paso\s*\d+\/\d+:\s*/i, ''],
+  [/\bMarque el\b/gi, 'Mark the'],
+  [/\bMarque la\b/gi, 'Mark the'],
+  [/\bMarque los\b/gi, 'Mark the'],
+  [/\bMarque las\b/gi, 'Mark the'],
+  [/\bMarque un\b/gi, 'Mark a'],
+  [/\bMarque una\b/gi, 'Mark a'],
+  [/\bMarque\b/gi, 'Mark'],
+  [/\bToque el\b/gi, 'Tap the'],
+  [/\bToque la\b/gi, 'Tap the'],
+  [/\bToque\b/gi, 'Tap'],
+  [/\bColoque el\b/gi, 'Place the'],
+  [/\bColoque la\b/gi, 'Place the'],
+  [/\bColoque\b/gi, 'Place'],
+  [/\bTrace el\b/gi, 'Trace the'],
+  [/\bTrace la\b/gi, 'Trace the'],
+  [/\bSeleccione el\b/gi, 'Select the'],
+  [/\bSeleccione la\b/gi, 'Select the'],
+  [/\bpunto proximal del eje diafisario\b/gi, 'proximal point of the diaphyseal axis'],
+  [/\bpunto distal del eje diafisario\b/gi, 'distal point of the diaphyseal axis'],
+  [/\beje diafisario proximal\b/gi, 'proximal diaphyseal axis'],
+  [/\beje diafisario distal\b/gi, 'distal diaphyseal axis'],
+  [/\beje diafisario\b/gi, 'diaphyseal axis'],
+  [/\beje mecánico\b/gi, 'mechanical axis'],
+  [/\beje anatómico\b/gi, 'anatomic axis'],
+  [/\beje longitudinal\b/gi, 'longitudinal axis'],
+  [/\bcentro de la cabeza femoral\b/gi, 'center of the femoral head'],
+  [/\bcentro de la cabeza humeral\b/gi, 'center of the humeral head'],
+  [/\bcentro de la rodilla\b/gi, 'center of the knee'],
+  [/\bcentro del tobillo\b/gi, 'center of the ankle'],
+  [/\bcentro del canal medular\b/gi, 'center of the medullary canal'],
+  [/\bcanal medular\b/gi, 'medullary canal'],
+  [/\bcentro del capitellum\b/gi, 'center of the capitellum'],
+  [/\bcentro de las espinas tibiales\b/gi, 'center of the tibial spines'],
+  [/\bcentro del plafón tibial\b/gi, 'center of the tibial plafond'],
+  [/\bplafón tibial\b/gi, 'tibial plafond'],
+  [/\bplatillo tibial medial\b/gi, 'medial tibial plateau'],
+  [/\bplatillo tibial lateral\b/gi, 'lateral tibial plateau'],
+  [/\bplatillo tibial\b/gi, 'tibial plateau'],
+  [/\bcóndilo femoral medial\b/gi, 'medial femoral condyle'],
+  [/\bcóndilo femoral lateral\b/gi, 'lateral femoral condyle'],
+  [/\bcóndilo medial\b/gi, 'medial condyle'],
+  [/\bcóndilo lateral\b/gi, 'lateral condyle'],
+  [/\btrocánter mayor\b/gi, 'greater trochanter'],
+  [/\btrocánter menor\b/gi, 'lesser trochanter'],
+  [/\bestiloides radial\b/gi, 'radial styloid'],
+  [/\bestiloides cubital\b/gi, 'ulnar styloid'],
+  [/\bfosa semilunar\b/gi, 'lunate fossa'],
+  [/\bcabeza cubital\b/gi, 'ulnar head'],
+  [/\bcabeza del cúbito\b/gi, 'ulnar head'],
+  [/\bcabeza radial\b/gi, 'radial head'],
+  [/\bcuello radial\b/gi, 'radial neck'],
+  [/\bcuello femoral\b/gi, 'femoral neck'],
+  [/\bcuello anatómico\b/gi, 'anatomic neck'],
+  [/\blágrima contralateral\b/gi, 'contralateral teardrop'],
+  [/\blágrima ipsilateral\b/gi, 'ipsilateral teardrop'],
+  [/\blágrima volar\b/gi, 'volar teardrop'],
+  [/\blágrima\b/gi, 'teardrop'],
+  [/\bborde lateral\b/gi, 'lateral border'],
+  [/\bborde medial\b/gi, 'medial border'],
+  [/\bborde superior\b/gi, 'superior border'],
+  [/\bborde inferior\b/gi, 'inferior border'],
+  [/\bborde anterior\b/gi, 'anterior border'],
+  [/\bborde posterior\b/gi, 'posterior border'],
+  [/\bborde dorsal\b/gi, 'dorsal rim'],
+  [/\bborde volar\b/gi, 'volar rim'],
+  [/\blabio dorsal\b/gi, 'dorsal lip'],
+  [/\blabio volar\b/gi, 'volar lip'],
+  [/\breborde glenoideo superior\b/gi, 'superior glenoid rim'],
+  [/\breborde glenoideo inferior\b/gi, 'inferior glenoid rim'],
+  [/\bacromion\b/gi, 'acromion'],
+  [/\bcoracoides\b/gi, 'coracoid'],
+  [/\bclavícula\b/gi, 'clavicle'],
+  [/\btroquíter\b/gi, 'greater tuberosity'],
+  [/\bolécranon\b/gi, 'olecranon'],
+  [/\bcoronoides\b/gi, 'coronoid'],
+  [/\bescafoides\b/gi, 'scaphoid'],
+  [/\bsemilunar\b/gi, 'lunate'],
+  [/\bhueso grande\b/gi, 'capitate'],
+  [/\brótula\b/gi, 'patella'],
+  [/\bcalcáneo\b/gi, 'calcaneus'],
+  [/\bastrágalo\b/gi, 'talus'],
+  [/\bperoné\b/gi, 'fibula'],
+  [/\bmaléolo medial\b/gi, 'medial malleolus'],
+  [/\bmaléolo lateral\b/gi, 'lateral malleolus'],
+  [/\bcortical anterior\b/gi, 'anterior cortex'],
+  [/\bcortical posterior\b/gi, 'posterior cortex'],
+  [/\bcortical medial\b/gi, 'medial cortex'],
+  [/\bcortical lateral\b/gi, 'lateral cortex'],
+  [/\bcortical interna\b/gi, 'inner cortex'],
+  [/\bcortical externa\b/gi, 'outer cortex'],
+  [/\bcortical\b/gi, 'cortex'],
+  [/\bvértice\b/gi, 'vertex'],
+  [/\bfragmento proximal\b/gi, 'proximal fragment'],
+  [/\bfragmento distal\b/gi, 'distal fragment'],
+  [/\bfragmento\b/gi, 'fragment'],
+  [/\bsuperficie articular\b/gi, 'articular surface'],
+  [/\bprimer metatarsiano\b/gi, '1st metatarsal'],
+  [/\b1er metatarsiano\b/gi, '1st metatarsal'],
+  [/\bsegundo metatarsiano\b/gi, '2nd metatarsal'],
+  [/\b2do metatarsiano\b/gi, '2nd metatarsal'],
+  [/\bfalange proximal\b/gi, 'proximal phalanx'],
+  [/\bdiáfisis\b/gi, 'shaft'],
+  [/\bfémur\b/gi, 'femur'],
+  [/\bhúmero\b/gi, 'humerus'],
+  [/\bcúbito\b/gi, 'ulna'],
+  [/\bradio\b/gi, 'radius'],
+  [/\bmuñeca\b/gi, 'wrist'],
+  [/\bcodo\b/gi, 'elbow'],
+  [/\bhombro\b/gi, 'shoulder'],
+  [/\bcadera\b/gi, 'hip'],
+  [/\brodilla\b/gi, 'knee'],
+  [/\btobillo\b/gi, 'ankle'],
+  [/\bpunta del\b/gi, 'tip of the'],
+  [/\bpunta de la\b/gi, 'tip of the'],
+  [/\bextremo proximal\b/gi, 'proximal end'],
+  [/\bextremo distal\b/gi, 'distal end'],
+  [/\bdel\b/gi, 'of the'],
+  [/\bde la\b/gi, 'of the'],
+  [/\ben el\b/gi, 'at the'],
+  [/\ben la\b/gi, 'at the'],
+  [/\bsobre el\b/gi, 'along the'],
+  [/\bsobre la\b/gi, 'along the'],
+  [/\bhacia el\b/gi, 'toward the'],
+  [/\bhacia la\b/gi, 'toward the'],
+  [/\by\b/gi, 'and']
+];
+
+function translateStepForGuide(step, isEn) {
+  const cleaned = String(step || '').replace(/^Paso\s*\d+\/\d+:\s*/i, '');
+  if (!isEn) return cleaned;
+  if (typeof window !== 'undefined' && window.TraumaPlanI18n?.t) {
+    const direct = window.TraumaPlanI18n.t(cleaned, 'en');
+    if (direct !== cleaned) return direct;
+  }
+  let out = cleaned;
+  for (const [rx, rep] of STEP_PHRASE_MAP_EN) {
+    out = out.replace(rx, rep);
+  }
+  return out;
+}
+
+export function getClinicalGuide(tool, langOverride = null) {
   if (!tool) return null;
-  const entry = CLINICAL_GUIDES[tool.id] || {};
+  const isEn = langOverride ? langOverride === 'en' : isGuideEnglish();
+  const entryEs = CLINICAL_GUIDES[tool.id] || {};
+  const entryEn = isEn ? CLINICAL_GUIDES_EN[tool.id] || null : null;
+  const entry = entryEn || entryEs;
+
+  const rawShort = tool.shortName || tool.name;
+  const shortTitle =
+    isEn && typeof window !== 'undefined' && window.TraumaPlanI18n?.t
+      ? window.TraumaPlanI18n.t(rawShort, 'en')
+      : rawShort;
+
+  const fullName = isEn
+    ? entryEn?.subtitle || shortTitle
+    : tool.fullName || entryEs.subtitle || tool.name;
+
+  const rawSteps = tool.promptSteps || [];
+  const steps = rawSteps.map((s) => translateStepForGuide(s, isEn));
+
   return {
     id: tool.id,
-    shortTitle: tool.shortName || tool.name,
-    fullName: tool.fullName || entry.subtitle || tool.name,
+    shortTitle,
+    fullName,
     requiresCalibration: Boolean(tool.requiresCalibration),
     pointsRequired: tool.pointsRequired || 0,
     guideSvg: tool.guideSvg || '',
-    projection: entry.projection || 'Radiografía ortogonal estándar de la región anatómica.',
-    considerations: entry.considerations || (tool.guideText ? [tool.guideText] : []),
-    steps: tool.promptSteps || [],
-    normalRange: entry.normalRange || tool.guideText || 'Consultar referencia clínica.',
-    reference: tool.reference || entry.reference || ''
+    projection:
+      entry.projection ||
+      (isEn
+        ? 'Standard orthogonal radiograph of the anatomical region.'
+        : 'Radiografía ortogonal estándar de la región anatómica.'),
+    considerations:
+      entry.considerations || (tool.guideText ? [translateStepForGuide(tool.guideText, isEn)] : []),
+    steps,
+    normalRange:
+      entry.normalRange ||
+      (isEn ? 'Consult clinical reference.' : tool.guideText || 'Consultar referencia clínica.'),
+    reference: tool.reference || entry.reference || entryEs.reference || ''
   };
 }
+
 
 /* ============================================================
    VISOR MODAL DE FICHA CLÍNICA COMPLETA (BOTÓN ⓘ)
@@ -1339,15 +2561,44 @@ export class ClinicalGuideModal {
         this.close();
       }
     });
+
+    window.addEventListener('traumaplan:langchange', () => {
+      if (this.isOpen() && this.currentTool) {
+        this.open(this.currentTool);
+      }
+    });
   }
 
   open(tool) {
     if (!tool) return;
     this.currentTool = tool;
-    const g = getClinicalGuide(tool);
+    const isEn = isGuideEnglish();
+    const g = getClinicalGuide(tool, isEn ? 'en' : 'es');
+
+    this.overlay.dataset.noI18n = '1';
+    const headers = this.overlay.querySelectorAll('.tp-guide-block h4');
+    const hLabels = isEn
+      ? [
+          '1. Radiographic Projection',
+          '2. Key Considerations Before Measuring',
+          '3. Step-by-Step Tracing Technique',
+          '4. Normal Values & Interpretation',
+          '5. Literature References'
+        ]
+      : [
+          '1. Proyección Radiográfica',
+          '2. Qué tomar en cuenta antes de medir',
+          '3. Técnica de trazado paso a paso',
+          '4. Valores normales e interpretación',
+          '5. Referencia bibliográfica'
+        ];
+    headers.forEach((h, idx) => {
+      if (hLabels[idx]) h.textContent = hLabels[idx];
+    });
 
     this.titleEl.textContent = g.shortTitle;
-    this.ptsEl.textContent = `${g.pointsRequired} puntos`;
+    this.ptsEl.textContent = isEn ? `${g.pointsRequired} points` : `${g.pointsRequired} puntos`;
+    this.calibEl.textContent = isEn ? 'Requires calibration (mm)' : 'Requiere calibración (mm)';
     this.calibEl.classList.toggle('hidden', !g.requiresCalibration);
     this.subEl.textContent = g.fullName;
     this.svgEl.innerHTML = g.guideSvg;
@@ -1358,10 +2609,12 @@ export class ClinicalGuideModal {
       .join('');
 
     this.stepsEl.innerHTML = g.steps
-      .map((step) => `<li>${step.replace(/^Paso\s*\d+\/\d+:\s*/i, '')}</li>`)
+      .map((step) => `<li>${step}</li>`)
       .join('');
 
     this.normalEl.textContent = g.normalRange;
+    this.cancelBtn.textContent = isEn ? 'Close' : 'Cerrar';
+    this.startBtn.textContent = isEn ? 'Start this measurement' : 'Iniciar esta medición';
 
     if (g.reference) {
       this.refEl.textContent = g.reference;
