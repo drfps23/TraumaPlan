@@ -541,10 +541,19 @@ export class SettingsManager {
       const fontSize = Math.max(12, Math.round(barH * 0.34));
       const smallSize = Math.max(10, Math.round(barH * 0.26));
 
+      const isEn =
+        typeof window !== 'undefined' && window.TraumaPlanI18n?.getLang
+          ? window.TraumaPlanI18n.getLang() === 'en'
+          : typeof document !== 'undefined' && document.documentElement?.lang === 'en';
+      const tr = (txt) =>
+        isEn && typeof window !== 'undefined' && window.TraumaPlanI18n?.t
+          ? window.TraumaPlanI18n.t(txt, 'en')
+          : txt;
+
       const leftTitle = [
         'TraumaPlan',
-        meta.regionName || '',
-        meta.caseName ? `Caso: ${meta.caseName}` : ''
+        meta.regionName ? tr(meta.regionName) : '',
+        meta.caseName ? `${isEn ? 'Case' : 'Caso'}: ${meta.caseName}` : ''
       ]
         .filter(Boolean)
         .join('  ·  ');
@@ -552,8 +561,8 @@ export class SettingsManager {
       const rightInfo = [
         s.surgeonName || '',
         s.institution || '',
-        meta.calibrationText || '',
-        new Date().toLocaleDateString('es-ES')
+        meta.calibrationText ? tr(meta.calibrationText) : '',
+        new Date().toLocaleDateString(isEn ? 'en-US' : 'es-ES')
       ]
         .filter(Boolean)
         .join('  |  ');

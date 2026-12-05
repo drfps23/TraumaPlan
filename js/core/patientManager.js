@@ -234,10 +234,10 @@ const PATIENT_STYLES = `
 
 export function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 export function formatUnitString(text, unit = 'mm') {
@@ -419,6 +419,7 @@ export class PatientManager {
       regionName: meta.regionName || '',
       unit: meta.unit === 'cm' ? 'cm' : 'mm',
       activePhase: this.activePhase,
+      activeProjection: meta.activeProjection || 'ap',
       patient: this.getPatient(),
       phases: {
         preop: this.phases.preop,
@@ -558,8 +559,8 @@ export class PatientManager {
           </div>
 
           <div class="tp-pat-field">
-            <label for="tp-pat-dx">Diagnóstico clínico / Clasificación (AO / Schatzker / Neer / etc.)</label>
-            <input type="text" id="tp-pat-dx" placeholder="Ej. Fractura de radio distal AO 2R3-C2 con pérdida de inclinación palmar" maxlength="160" />
+            <label for="tp-pat-dx">Referencia clínica / Motivo de planificación</label>
+            <input type="text" id="tp-pat-dx" placeholder="Ej. Fractura de radio distal izquierda · Planificación preoperatoria" maxlength="160" />
           </div>
 
           <div class="tp-pat-field">
@@ -687,6 +688,12 @@ export class PatientManager {
         if (this.isCompareModalOpen()) this.closeCompareModal();
       }
     });
+
+    window.addEventListener('traumaplan:langchange', () => {
+      if (this.isCompareModalOpen()) {
+        this.openCompareModal(this._lastCompareUnit || 'mm');
+      }
+    });
   }
 
   openPatientModal() {
@@ -711,6 +718,7 @@ export class PatientManager {
   }
 
   openCompareModal(unit = 'mm') {
+    this._lastCompareUnit = unit;
     const pre = this.phases.preop;
     const post = this.phases.postop;
     const rows = buildComparisonRows(pre, post, unit);

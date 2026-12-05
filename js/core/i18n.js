@@ -19,7 +19,8 @@ const origAttrMap = new WeakMap();
 const lastEnAttrMap = new WeakMap();
 
 const TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label'];
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
+const SKIP_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
+const SKIP_ATTR_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE']);
 
 const I18N_STYLES = `
   .tp-lang-btn {
@@ -654,7 +655,23 @@ const EXACT_ES_TO_EN = {
 
   // Modales auxiliares frecuentes (Paciente, Guardar/Exportar, Perfiles, Config, Comparar)
   'Datos del Paciente': 'Patient Details',
+  'Datos del Paciente y Planteamiento Quirúrgico': 'Patient Details & Surgical Plan',
+  'Se guardan localmente en el caso (.trauma) y se completan automáticamente en el Informe': 'Saved locally in the .trauma case file and auto-filled into the Report',
+  'Nombre completo del paciente': 'Patient full name',
+  'Ej. Carlos Mendoza': 'e.g., John Smith',
+  'Cédula / Documento / Historia': 'ID / Record Number',
+  'Ej. V-18.450.210': 'e.g., MRN-184502',
+  'Edad (años)': 'Age (years)',
+  'Ej. 42 años': 'e.g., 42 yrs',
+  'Otro': 'Other',
+  'No aplica': 'Not applicable',
+  'Referencia clínica / Motivo de planificación': 'Clinical reference / Planning reason',
+  'Ej. Fractura de radio distal izquierda · Planificación preoperatoria': 'e.g., Left distal radius fracture · Preoperative planning',
+  'Ej. Reducción abierta y osteosíntesis mediante abordaje volar de Henry con placa bloqueada DVR 2.4 mm de ángulo variable + control fluoroscópico...': 'e.g., Open reduction and internal fixation via volar Henry approach with 2.4 mm variable-angle DVR plate + fluoroscopic check...',
+  'Limpiar ficha': 'Clear form',
+  'Guardar datos': 'Save details',
   'Guardar Datos': 'Save Details',
+  'Datos de la ficha clínica guardados.': 'Patient details saved.',
   'Cédula / Historia': 'ID / Record',
   'Edad': 'Age',
   'Sexo': 'Sex',
@@ -665,10 +682,91 @@ const EXACT_ES_TO_EN = {
   'Derecha': 'Right',
   'Izquierda': 'Left',
   'Bilateral': 'Bilateral',
+  // Modal Comparativa Pre-Op vs Post-Op (patientManager.js)
+  'Comparativa Prequirúrgica vs. Posquirúrgica': 'Preoperative vs. Postoperative Comparison',
+  'Evaluación objetiva de la corrección angular y lineal obtenida': 'Objective evaluation of angular and linear correction achieved',
+  '📄 Generar Informe': '📄 Generate Report',
+  'Aún no hay radiografías cargadas en Pre-Op ni en Post-Op.': 'No radiographs loaded in Pre-Op or Post-Op yet.',
+  'Falta radiografía Posquirúrgica:': 'Postoperative radiograph missing:',
+  'cambie al botón': 'switch to the',
+  'en la barra superior, cargue la Rx postoperatoria y trace las mismas mediciones para calcular la corrección exacta (Δ).': 'button on the top bar, load the post-op X-ray, and trace the same measurements to calculate exact correction (Δ).',
+  'Solo hay datos en': 'Only',
+  '. Cambie a': 'data available. Switch to',
+  'si desea registrar las mediciones preoperatorias.': 'if you wish to record preoperative measurements.',
+  'Comparando': 'Comparing',
+  'contra': 'vs.',
+  '. Los parámetros se emparejan automáticamente por herramienta.': '. Parameters are automatically paired by tool.',
+  'Leve': 'Mild',
+  'Severo': 'Severe',
+  'No hay mediciones trazadas todavía para comparar.': 'No measurements traced yet to compare.',
+  'Parámetro Radiográfico': 'Radiographic Parameter',
+  'Corrección (Δ)': 'Correction (Δ)',
+  // Modal Perfiles Locales (profilesManager.js)
+  'Perfiles y Casos Clínicos': 'Profiles & Clinical Cases',
+  'Guardado 100% local en su dispositivo (IndexedDB) · Respaldo portátil .json': 'Saved 100% locally on your device (IndexedDB) · Portable .json backup',
+  'Guardar planificación actual': 'Save current planning',
+  'Ej. Caso 01 — Fx Radio Distal (sin datos sensibles)': 'e.g., Case 01 — Distal Radius Fx (de-identified)',
+  'Lado: Derecha': 'Side: Right',
+  'Lado: Izquierda': 'Side: Left',
+  'Lado: Bilateral': 'Side: Bilateral',
+  'Lado: No aplica': 'Side: N/A',
+  'Notas quirúrgicas breves (ej. abordaje volar Henry, placa DVR 2.4 mm, cuña 8 mm)...': 'Brief surgical notes (e.g., volar Henry approach, 2.4 mm DVR plate, 8 mm wedge)...',
+  'Actualizar caso': 'Update case',
+  'Guardar como nuevo': 'Save as new',
+  'Buscar por nombre, región o notas...': 'Search by name, region, or notes...',
+  'Importar .json': 'Import .json',
+  '0 casos guardados localmente': '0 cases saved locally',
+  'Abra un módulo y cargue una radiografía para guardar un caso.': 'Open a module and load a radiograph to save a case.',
+  'Cargue una radiografía en un módulo anatómico antes de guardar un caso.': 'Load a radiograph in an anatomical module before saving a case.',
+  'No se pudo serializar la imagen radiográfica para el perfil.': 'Could not serialize the radiograph image for this profile.',
+  'Archivo no válido: no corresponde a un caso exportado de TraumaPlan.': 'Invalid file: not an exported TraumaPlan case.',
+  'Error al leer el archivo .json. Verifique que no esté dañado.': 'Error reading .json file. Verify it is not corrupted.',
+  'Aún no tiene perfiles guardados. Cargue una radiografía, realice su planificación y pulse "Guardar como nuevo".': 'No saved profiles yet. Load a radiograph, complete your planning, and click "Save as new".',
+  'No se encontraron casos que coincidan con su búsqueda.': 'No cases matched your search.',
+  'Abierto': 'Open',
+  'Abrir caso': 'Open case',
+  'Exportar .json': 'Export .json',
+  // Modal Configuraciones (settingsManager.js)
+  'Configuraciones — TraumaPlan': 'Settings — TraumaPlan',
+  'Preferencias guardadas 100% localmente en este dispositivo': 'Preferences saved 100% locally on this device',
+  '1. Perfil del Especialista (Exportación PNG)': '1. Specialist Profile (PNG Export)',
+  'Nombre del cirujano': 'Surgeon name',
+  'Ej. Dr. Juan Pérez': 'e.g., Dr. John Smith',
+  'Hospital / Clínica / Servicio': 'Hospital / Clinic / Department',
+  'Ej. Servicio de Traumatología': 'e.g., Orthopedic Surgery Dept.',
+  'Incluir sello clínico al exportar imagen PNG': 'Include clinical stamp on PNG image export',
+  'Añade barra inferior con nombre del especialista, región, fecha y calibración': 'Adds a bottom bar with specialist name, region, date, and calibration',
+  '2. Mediciones y Guías Anatómicas': '2. Measurements & Anatomical Guides',
+  'Grosor de trazo': 'Stroke width',
+  'Tamaño de texto': 'Text size',
+  'Referencia de calibración predeterminada': 'Default calibration reference',
+  'Esfera radiopaca estándar (25 mm)': 'Standard radiopaque marker ball (25 mm)',
+  'Esfera radiopaca (30 mm)': 'Radiopaque marker ball (30 mm)',
+  'Regla radiográfica (100 mm)': 'Radiographic ruler (100 mm)',
+  'Mostrar mini-guía visual paso a paso automáticamente': 'Automatically show visual step-by-step mini-guide',
+  'Despliega el diagrama SVG numerado y el paso activo al iniciar cada medición': 'Displays numbered SVG diagram and active step when starting each measurement',
+  '3. Plantillas de Osteosíntesis': '3. Osteosynthesis Templates',
+  'Opacidad inicial de placas y clavos': 'Default plate & nail opacity',
+  'Mostrar longitudes (mm) en puntas de tornillos': 'Show lengths (mm) at screw tips',
+  'Etiqueta cada tornillo calibrable al seleccionar una placa, clavo o fijador': 'Labels each adjustable screw when selecting a plate, nail, or fixator',
+  '4. Privacidad y Aviso Legal': '4. Privacy & Legal Notice',
+  'Recordar aceptación del aviso legal en este dispositivo': 'Remember legal notice acceptance on this device',
+  'Evita repetir la lectura obligatoria en futuras sesiones del mismo navegador': 'Skips mandatory re-reading in future sessions on this browser',
+  'Ver Aviso Legal nuevamente': 'View Legal Notice again',
+  'Restablecer': 'Reset',
+  'Guardar cambios': 'Save changes',
+  // Placeholders de ReportGenerator y OrderListManager
+  'Ej. Dr. Fausto Paniagua': 'e.g., Dr. Fausto Paniagua',
+  'Hospital / Clínica': 'Hospital / Clinic',
+  'Ej. Fractura de tibia distal izquierda · Planificación preoperatoria': 'e.g., Left distal tibia fracture · Preoperative planning',
+  'Describa abordaje, reducción planificada, secuencia de fijación y consideraciones...': 'Describe approach, planned reduction, fixation sequence, and considerations...',
+  'Ej.: Paciente osteoporótico, confirmar disponibilidad de tornillos de bloqueo largos y cemento con gentamicina...': 'e.g., Osteoporotic bone, confirm availability of long locking screws and antibiotic cement...',
+  // Modal Guardar / Exportar Estudio y extras
   'Guardar y Exportar Estudio': 'Save & Export Study',
   'Abrir archivo .trauma': 'Open .trauma file',
   'Guardar archivo editable .trauma': 'Save editable .trauma file',
   'Exportar imagen PNG': 'Export PNG image',
+  'Exportar Comparativa Pre/Post (PNG)': 'Export Pre/Post Comparison (PNG)',
   'Perfiles Locales': 'Local Profiles',
   'Guardar Perfil Actual': 'Save Current Profile',
   'Configuraciones': 'Settings',
@@ -741,6 +839,20 @@ const PATTERN_ES_TO_EN = [
   [/^Módulo\s+(.+?)\s+listo\.\s*Cargue\s+una\s+radiografía\/DICOM\s+o\s+abra\s+un\s+estudio\s+en\s+"Guardar"\.$/i, (_, m) => `${translateFragmentEn(m)} module ready. Load an X-ray/DICOM or open a saved study in "Save".`],
   [/^Fase Prequirúrgica\s*·\s*Proyección\s*(.+?):.+$/i, 'Pre-Op Phase · $1 View: load radiograph (JPG, PNG, or DICOM .dcm from CD) or open a saved study in "Save".'],
   [/^Fase Posquirúrgica\s*·\s*Proyección\s*(.+?):.+$/i, 'Post-Op Phase · $1 View: load radiograph (JPG, PNG, or DICOM .dcm) to measure and compare with Pre-Op.'],
+  [/^(\d+)\s+mediciones\s+(Pre-Op|Post-Op)$/i, '$1 $2 measurements'],
+  [/^(\d+)\s+parámetros?\s+en\s+tabla$/i, (_, n) => `${n} parameter${n === '1' ? '' : 's'} in table`],
+  [/^Paciente:\s*(.+?)\s*·\s*Unidad activa:\s*(mm|cm)$/i, 'Patient: $1 · Active unit: $2'],
+  [/^Evaluación comparativa Pre-Op vs\.\s*Post-Op\s*·\s*Unidad activa:\s*(mm|cm)$/i, 'Pre-Op vs. Post-Op comparison · Active unit: $1'],
+  [/^Ficha clínica actualizada:\s*(.+)\.$/i, 'Patient details updated: $1.'],
+  [/^(\d+)\s+casos?\s+guardados?\s+localmente$/i, (_, n) => `${n} case${n === '1' ? '' : 's'} saved locally`],
+  [/^Editando:\s*(.+)$/i, 'Editing: $1'],
+  [/^Caso\s+"(.+)"\s+guardado localmente en su dispositivo\.$/i, 'Case "$1" saved locally on your device.'],
+  [/^Caso\s+"(.+)"\s+exportado como archivo \.json\.$/i, 'Case "$1" exported as .json file.'],
+  [/^Caso\s+"(.+)"\s+eliminado\.$/i, 'Case "$1" deleted.'],
+  [/^No se pudo guardar el caso:\s*(.+)\.$/i, 'Could not save case: $1.'],
+  [/^(.+?)\s*·\s*(\d+)\s*med\.\s*·\s*(\d+)\s*frag\.\s*·\s*(\d+)\s*imp\.(\s*·\s*Calibrado)?$/i, (_, prefix, m, f, im, cal) => `${translateFragmentEn(prefix)} · ${m} meas. · ${f} frag. · ${im} imp.${cal ? ' · Calibrated' : ''}`],
+  [/^Sin calibrar$/i, 'Uncalibrated'],
+  [/^Escala:\s*([\d.]+)\s*px\/mm$/i, 'Scale: $1 px/mm'],
   [/^Ventana\/Nivel PACS\s*·\s*Brillo:\s*(\d+%)\s*·\s*Contraste:\s*(\d+%)$/i, 'PACS Window/Level · Brightness: $1 · Contrast: $2']
 ];
 
@@ -919,10 +1031,11 @@ export function getCurrentLang() {
    3. MOTOR DE TRADUCCIÓN DOM NO DESTRUCTIVO (WEAKMAP)
    ============================================================ */
 
-function isInsideSkippedElement(node) {
+function isInsideSkippedElement(node, forAttr = false) {
+  const skipSet = forAttr ? SKIP_ATTR_TAGS : SKIP_TEXT_TAGS;
   let el = node?.nodeType === 1 ? node : node?.parentElement;
   while (el) {
-    if (SKIP_TAGS.has(el.tagName)) return true;
+    if (skipSet.has(el.tagName)) return true;
     if (el.dataset?.noI18n === '1') return true;
     el = el.parentElement;
   }
@@ -963,7 +1076,7 @@ function processTextNode(node) {
 
 function processElementAttrs(el) {
   if (!el || el.nodeType !== 1) return;
-  if (SKIP_TAGS.has(el.tagName) || el.dataset?.noI18n === '1') return;
+  if (isInsideSkippedElement(el, true)) return;
 
   let origObj = origAttrMap.get(el);
   let lastEnObj = lastEnAttrMap.get(el);
@@ -1008,7 +1121,7 @@ function applyToSubtree(root) {
       return;
     }
     if (root.nodeType === 1) {
-      if (root.dataset?.noI18n === '1' || SKIP_TAGS.has(root.tagName)) return;
+      if (isInsideSkippedElement(root, true)) return;
       processElementAttrs(root);
       const walker = document.createTreeWalker(
         root,

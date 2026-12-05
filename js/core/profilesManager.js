@@ -407,10 +407,17 @@ async function dbDeleteCase(id) {
 
 function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function isUiEnglish() {
+  if (typeof window !== 'undefined' && window.TraumaPlanI18n?.getLang) {
+    return window.TraumaPlanI18n.getLang() === 'en';
+  }
+  return typeof document !== 'undefined' && document.documentElement?.lang === 'en';
 }
 
 /* ============================================================
@@ -558,6 +565,13 @@ export class ProfilesManager {
         this.close();
       }
     });
+
+    window.addEventListener('traumaplan:langchange', () => {
+      if (this.isOpen()) {
+        this._refreshSaveForm();
+        this._renderList();
+      }
+    });
   }
 
   async open() {
@@ -590,7 +604,8 @@ export class ProfilesManager {
     }
 
     this.el.saveHint.classList.remove('warn');
-    this.el.saveHint.textContent = `${snap.regionName} · ${snap.measurements.length} med. · ${snap.fragments.length} frag. · ${snap.implants.length} imp.`;
+    const totalImp = (snap.implants?.length || 0) + (snap.prostheses?.length || 0);
+    this.el.saveHint.textContent = `${snap.regionName} · ${snap.measurements.length} med. · ${snap.fragments.length} frag. · ${totalImp} imp.`;
 
     if (this.activeProfile) {
       this.el.activeLabel.textContent = `Editando: ${this.activeProfile.name}`;
@@ -657,6 +672,12 @@ export class ProfilesManager {
       measurements: snap.measurements || [],
       fragments: snap.fragments || [],
       implants: snap.implants || [],
+      prostheses: snap.prostheses || [],
+      unit: snap.unit || 'mm',
+      activePhase: snap.activePhase || 'preop',
+      activeProjection: snap.activeProjection || 'ap',
+      patient: snap.patient || null,
+      phases: snap.phases || null,
       createdAt: existing?.createdAt || now,
       updatedAt: now
     };
@@ -764,17 +785,22 @@ export class ProfilesManager {
 
     filtered.forEach((c) => {
       const isActive = this.activeProfile && this.activeProfile.id === c.id;
-      const dateStr = new Date(c.updatedAt || c.createdAt || Date.now()).toLocaleString('es-ES', {
-        day: '2-digit',
-        month: '2-digit',
-        year: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+      const dateStr = new Date(c.updatedAt || c.createdAt || Date.now()).toLocaleString(
+        isUiEnglish() ? 'en-US' : 'es-ES',
+        {
+          day: '2-digit',
+          month: '2-digit',
+          year: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        }
+      );
 
       const mCount = Array.isArray(c.measurements) ? c.measurements.length : 0;
       const fCount = Array.isArray(c.fragments) ? c.fragments.length : 0;
-      const iCount = Array.isArray(c.implants) ? c.implants.length : 0;
+      const iCount =
+        (Array.isArray(c.implants) ? c.implants.length : 0) +
+        (Array.isArray(c.prostheses) ? c.prostheses.length : 0);
 
       const card = document.createElement('div');
       card.className = `tp-prof-card ${isActive ? 'active' : ''}`;
@@ -810,7 +836,10 @@ export class ProfilesManager {
       });
 
       card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-        if (!window.confirm(`¿Eliminar el caso local "${c.name}"? Esta acción no se puede deshacer.`)) {
+        const confirmMsg = isUiEnglish()
+          ? `Delete local case "${c.name}"? This action cannot be undone.`
+          : `¿Eliminar el caso local "${c.name}"? Esta acción no se puede deshacer.`;
+        if (!window.confirm(confirmMsg)) {
           return;
         }
         await dbDeleteCase(c.id);
