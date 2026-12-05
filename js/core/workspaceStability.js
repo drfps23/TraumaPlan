@@ -431,7 +431,9 @@ export class WorkspaceStabilityManager {
       (this.implantManager.implants || []).map((i) => ({
         id: i.id, t: i.type, x: i.x, y: i.y, r: i.rotation, a: i.angleRad,
         h: i.holes, v: i.viewMode, rv: i.reconVariant, pv: i.pilonVariant,
-        var: i.variant, ps: i.proxScrews, ds: i.distScrews, f: i.flipped, s: i.sizeScale,
+        var: i.variant, drv: i.dorsalVariant, ppv: i.periprostheticVariant, tpv: i.plateauVariant,
+        fxv: i.fixatorVariant, cc: i.cableCount, wm: i.widthMm, sp: i.spacingMm, dm: i.diameterMm, lm: i.lengthMm,
+        ps: i.proxScrews, ds: i.distScrews, f: i.flipped, s: i.sizeScale,
         ws: i.widthScale, ls: i.lengthScale, c: i.color, lp: i.lowProfile,
         cp: i.ctrlPts, sc: (i.screws || []).map((s) => [s.id, s.active, s.lengthMm, s.angleOffsetDeg, s.lockType, s.color])
       }))
