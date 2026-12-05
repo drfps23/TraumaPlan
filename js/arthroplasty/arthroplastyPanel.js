@@ -1,8 +1,8 @@
 /**
  * TraumaPlan Pro — Panel Inyectable de Artroplastia (arthroplastyPanel.js)
- * Inserta dinámicamente la sección Artroplastia Pro (Cadera, Rodilla, Hombro)
- * dentro del panel Cirugía y traduce cada prótesis a solicitud de Set Completo
- * para la casa comercial.
+ * Inserta dinámicamente la sección plegable Prótesis / Artroplastia Pro (Cadera,
+ * Rodilla, Hombro) dentro del panel Cirugía y traduce cada prótesis a solicitud
+ * de Set Completo para la casa comercial.
  */
 
 import { HIP_SYSTEM_LIST } from './hipProsthesisCatalog.js';
@@ -34,8 +34,8 @@ function mapRegionToJoint(regionId) {
 }
 
 /**
- * Monta el bloque de Artroplastia Pro dentro de #surgical-tools-list
- * justo antes del botón de Solicitud a Casa Comercial.
+ * Monta el acordeón plegable de Prótesis (Artroplastia Pro) dentro de #surgical-tools-list
+ * justo antes del botón de Solicitud a Casa Comercial, alineado con el resto de categorías.
  */
 export function mountArthroplastyPanel(containerEl, callbacks = {}) {
   if (!containerEl) {
@@ -47,26 +47,38 @@ export function mountArthroplastyPanel(containerEl, callbacks = {}) {
 
   const onAddProsthesis = callbacks.onAddProsthesis || (() => {});
   let activeJoint = 'hip';
+  const totalCount =
+    (JOINT_META.hip.items?.length || 0) +
+    (JOINT_META.knee.items?.length || 0) +
+    (JOINT_META.shoulder.items?.length || 0);
 
-  const wrapper = document.createElement('div');
+  const wrapper = document.createElement('details');
   wrapper.id = 'arthroplasty-pro-section';
-  wrapper.style.cssText = 'display:flex;flex-direction:column;gap:5px;margin-top:9px;';
+  wrapper.className = 'tp-surg-cat';
+  wrapper.style.borderColor = 'rgba(245, 158, 11, 0.36)';
 
   wrapper.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px;">
-      <span style="font-size:10.5px;color:#fbbf24;text-transform:uppercase;letter-spacing:0.6px;font-weight:800;">
-        Artroplastia (Prótesis)
+    <summary>
+      <span class="tp-surg-cat-left">
+        <span>🦴</span>
+        <span style="color:#fde68a;">Prótesis (Artroplastia)</span>
       </span>
-      <span id="tp-art-pro-badge" style="padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:0.4px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.55);color:#fcd34d;">
-        PRO
+      <span class="tp-surg-cat-right">
+        <span id="tp-art-pro-badge" data-no-i18n="1" style="padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:0.35px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.55);color:#fcd34d;">
+          PRO
+        </span>
+        <span class="tp-surg-cat-count" style="color:#fcd34d;background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.35);">${totalCount}</span>
+        <span class="tp-surg-cat-chev">▸</span>
       </span>
+    </summary>
+    <div class="tp-surg-cat-body">
+      <div id="tp-art-joint-tabs" style="display:flex;gap:4px;background:#080d16;border:1px solid #24334a;border-radius:8px;padding:3px;">
+        <button type="button" data-art-joint="hip" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Cadera</button>
+        <button type="button" data-art-joint="knee" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Rodilla</button>
+        <button type="button" data-art-joint="shoulder" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Hombro</button>
+      </div>
+      <div id="tp-art-buttons" style="display:flex;flex-direction:column;gap:5px;"></div>
     </div>
-    <div id="tp-art-joint-tabs" style="display:flex;gap:4px;background:#080d16;border:1px solid #24334a;border-radius:8px;padding:3px;">
-      <button type="button" data-art-joint="hip" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Cadera</button>
-      <button type="button" data-art-joint="knee" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Rodilla</button>
-      <button type="button" data-art-joint="shoulder" style="flex:1;padding:5px 4px;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">Hombro</button>
-    </div>
-    <div id="tp-art-buttons" style="display:flex;flex-direction:column;gap:5px;"></div>
   `;
 
   const anchor = containerEl.querySelector('#btn-surgery-order-list');
