@@ -4,7 +4,10 @@
  * Clavo de Húmero, Placa Helicoidal de Húmero (MIPO 90°), Placas Condilares de
  * Húmero Distal (Medial y Dorsolateral), Placa Anatómica de Olécranon (con tornillo Home-Run),
  * Familia de Placas de Reconstrucción Maleables (7 formas), Familia Pilón Tibial y Tobillo
- * (Medial, Anterolateral/Chaput, Posterior/Sostén y Peroné Distal) y Clavo Femoral Retrógrado
+ * (Medial, Anterolateral/Chaput, Posterior/Sostén y Peroné Distal), Clavo Femoral Retrógrado,
+ * Tornillo Canulado/Herbert, Cerclaje/Cable Metálico, Placa Dorsal de Radio Distal,
+ * Placa Periprotésica de Fémur (con cables), Placa Platillo Tibial Medial/Posteromedial,
+ * Clavos Elásticos Pediátricos (TEN) y Fijador Externo Puente/Delta Transarticular
  * con muescas LC-DCP de bajo perfil, Combi-Holes, halo de contraste radiográfico y
  * gestión individual de tornillos (Bloqueado vs. Cortical, color, longitud y ángulo).
  */
@@ -150,6 +153,104 @@ export function getPilonLengthMm(variantId, holes) {
   const h = Number(holes || v.defaultHoles);
   const shaft = Math.max(2, h - v.distalCount);
   return v.baseHeadMm + shaft * v.pitchMm;
+}
+
+export const DORSAL_RADIUS_VARIANTS = [
+  {
+    id: 'dorsal_intermediate',
+    label: 'Columna Intermedia / Dorsal en T (2.4 mm)',
+    shortLabel: 'Dorsal Intermedia',
+    holeOptions: [5, 7, 9],
+    defaultHoles: 7,
+    distalCount: 3,
+    baseHeadMm: 26,
+    pitchMm: 9
+  },
+  {
+    id: 'dorsal_radial',
+    label: 'Columna Radial / Estiloides (2.4 mm)',
+    shortLabel: 'Columna Radial',
+    holeOptions: [5, 7, 9],
+    defaultHoles: 7,
+    distalCount: 2,
+    baseHeadMm: 24,
+    pitchMm: 9
+  }
+];
+
+export function getDorsalRadiusVariantSpec(id) {
+  return DORSAL_RADIUS_VARIANTS.find((v) => v.id === id) || DORSAL_RADIUS_VARIANTS[0];
+}
+
+export const PERIPROSTHETIC_VARIANTS = [
+  {
+    id: 'proximal_hook_cable',
+    label: 'Fémur Proximal / Trocantérica + Cables (4.5 mm)',
+    shortLabel: 'Periprost. Proximal',
+    holeOptions: [8, 10, 12, 14, 16],
+    defaultHoles: 10,
+    proxCount: 4,
+    pitchMm: 18
+  },
+  {
+    id: 'shaft_cable',
+    label: 'Diafisaria Periprotésica + Cables (4.5 mm)',
+    shortLabel: 'Periprost. Diáfisis',
+    holeOptions: [8, 10, 12, 14, 16],
+    defaultHoles: 10,
+    proxCount: 4,
+    pitchMm: 18
+  }
+];
+
+export function getPeriprostheticVariantSpec(id) {
+  return PERIPROSTHETIC_VARIANTS.find((v) => v.id === id) || PERIPROSTHETIC_VARIANTS[0];
+}
+
+export const TIBIAL_PLATEAU_VARIANTS = [
+  {
+    id: 'medial_rafting',
+    label: 'Platillo Tibial Medial (Sostén / Rafting 3.5 mm)',
+    shortLabel: 'Platillo Medial',
+    holeOptions: [5, 7, 9, 11],
+    defaultHoles: 7,
+    proxCount: 3,
+    baseHeadMm: 42,
+    pitchMm: 14
+  },
+  {
+    id: 'posteromedial_buttress',
+    label: 'Platillo Posteromedial Antideslizante (3.5 mm)',
+    shortLabel: 'Posteromedial',
+    holeOptions: [5, 7, 9, 11],
+    defaultHoles: 7,
+    proxCount: 3,
+    baseHeadMm: 38,
+    pitchMm: 14
+  }
+];
+
+export function getTibialPlateauVariantSpec(id) {
+  return TIBIAL_PLATEAU_VARIANTS.find((v) => v.id === id) || TIBIAL_PLATEAU_VARIANTS[0];
+}
+
+export const BRIDGING_FIXATOR_VARIANTS = [
+  {
+    id: 'knee_elbow_bridge',
+    label: 'Puente Articular (Rodilla / Codo)',
+    shortLabel: 'Puente Articular',
+    pinCount: 4
+  },
+  {
+    id: 'ankle_delta',
+    label: 'Marco Delta Tobillo / Pilón',
+    shortLabel: 'Delta Tobillo',
+    pinCount: 4
+  }
+];
+
+export function getBridgingFixatorVariantSpec(id) {
+  return BRIDGING_FIXATOR_VARIANTS.find((v) => v.id === id) || BRIDGING_FIXATOR_VARIANTS[0];
 }
 
 export function makeReconPresetCtrlPts(variantId = 'straight', holes = 8) {
@@ -372,6 +473,137 @@ export const ADVANCED_TRAUMA_CATALOG = {
       systemMm: 3.5,
       holes: 7,
       lengthMm: 102
+    }
+  },
+  screw_cannulated_herbert: {
+    id: 'screw_cannulated_herbert',
+    name: 'Tornillo Canulado / Herbert (Sin Cabeza)',
+    shortName: 'Canulado / Herbert',
+    category: 'Canulado c/ Arandela (4.0–7.3) · Herbert Sin Cabeza (2.4–4.5) · Lat/Axial',
+    menuGroup: 'screws',
+    viewLabels: { front: 'Lateral', profile: 'Axial' },
+    variants: [
+      { id: 'cannulated_washer', label: 'Canulado con Arandela (Rosca Parcial)' },
+      { id: 'herbert_headless', label: 'Herbert / Compresión Sin Cabeza' }
+    ],
+    diaOptionsMm: [2.4, 3.0, 4.0, 4.5, 6.5, 7.3],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#ffee00',
+      variant: 'cannulated_washer',
+      diameterMm: 6.5,
+      lengthMm: 75
+    }
+  },
+  cerclage_cable: {
+    id: 'cerclage_cable',
+    name: 'Cerclaje / Cable Metálico',
+    shortName: 'Cerclaje / Cable',
+    category: '1–3 Cables c/ Grapa Crimp o Alambre Torsión · Ancho libre · AP/Axial',
+    menuGroup: 'screws',
+    viewLabels: { front: 'AP / Lat', profile: 'Axial' },
+    variants: [
+      { id: 'cable_crimp', label: 'Cable Metálico + Grapa (Crimp)' },
+      { id: 'wire_twist', label: 'Alambre de Cerclaje (Torsión)' }
+    ],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#ffee00',
+      variant: 'cable_crimp',
+      cableCount: 2,
+      widthMm: 34,
+      spacingMm: 18,
+      lengthMm: 46
+    }
+  },
+  plate_dorsal_radius: {
+    id: 'plate_dorsal_radius',
+    name: 'Placa Dorsal de Radio Distal',
+    shortName: 'Dorsal Radio',
+    category: 'Columna Intermedia / Radial 2.4 mm · Bajo Perfil · AP/Lat',
+    menuGroup: 'plates',
+    viewLabels: { front: 'AP (Dorsal)', profile: 'Lateral' },
+    dorsalVariants: DORSAL_RADIUS_VARIANTS,
+    holeOptions: [5, 7, 9],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#00e5ff',
+      dorsalVariant: 'dorsal_intermediate',
+      systemMm: 2.4,
+      holes: 7,
+      lengthMm: 62
+    }
+  },
+  plate_periprosthetic_femur: {
+    id: 'plate_periprosthetic_femur',
+    name: 'Placa Periprotésica de Fémur (+ Cables)',
+    shortName: 'Periprotésica Fémur',
+    category: 'Proximal / Diáfisis 4.5 mm · Cables de Cerclaje + Bloqueos · AP/Lat',
+    menuGroup: 'plates',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    periprostheticVariants: PERIPROSTHETIC_VARIANTS,
+    holeOptions: [8, 10, 12, 14, 16],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#00e5ff',
+      periprostheticVariant: 'proximal_hook_cable',
+      systemMm: 4.5,
+      holes: 10,
+      cableCount: 2,
+      lengthMm: 210
+    }
+  },
+  plate_tibial_plateau_medial: {
+    id: 'plate_tibial_plateau_medial',
+    name: 'Placa Platillo Tibial Medial / Posteromedial',
+    shortName: 'Platillo Medial',
+    category: 'Sostén Medial / Posteromedial 3.5 mm + Rafting · AP/Lat',
+    menuGroup: 'plates',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    plateauVariants: TIBIAL_PLATEAU_VARIANTS,
+    holeOptions: [5, 7, 9, 11],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#22ff66',
+      plateauVariant: 'medial_rafting',
+      systemMm: 3.5,
+      holes: 7,
+      lengthMm: 98
+    }
+  },
+  nail_elastic_ten: {
+    id: 'nail_elastic_ten',
+    name: 'Clavos Elásticos Pediátricos (TEN / Nancy)',
+    shortName: 'Clavos TEN',
+    category: 'Doble C Opuesta · Ø2.0–4.0 mm · Arco calibrable · AP/Lat',
+    menuGroup: 'nails',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    diaOptionsMm: [2.0, 2.5, 3.0, 3.5, 4.0],
+    lenOptionsMm: [180, 220, 260, 300, 340, 380, 420],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#22ff66',
+      diameterMm: 3.0,
+      lengthMm: 280,
+      widthMm: 22
+    }
+  },
+  ext_fixator_bridging: {
+    id: 'ext_fixator_bridging',
+    name: 'Fijador Externo Puente / Delta Transarticular',
+    shortName: 'Fijador Puente/Delta',
+    category: 'Puente Rodilla/Codo · Marco Delta Tobillo/Pilón · Pines calibr. · AP/Lat',
+    menuGroup: 'fixators',
+    viewLabels: { front: 'AP', profile: 'Lateral' },
+    fixatorVariants: BRIDGING_FIXATOR_VARIANTS,
+    diaOptionsMm: [4.0, 5.0, 6.0],
+    lenOptionsMm: [220, 260, 300, 340, 380, 420],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#f59e0b',
+      fixatorVariant: 'knee_elbow_bridge',
+      pinDiameterMm: 5.0,
+      lengthMm: 300
     }
   }
 };
@@ -883,7 +1115,14 @@ function getAdvScrewMaxAngleDeg(screw) {
 }
 
 export function buildAdvancedImplantScrews(item, previousScrews = []) {
-  if (!item || !isAdvancedTraumaType(item.type) || item.type === 'tension_band') {
+  if (
+    !item ||
+    !isAdvancedTraumaType(item.type) ||
+    item.type === 'tension_band' ||
+    item.type === 'screw_cannulated_herbert' ||
+    item.type === 'cerclage_cable' ||
+    item.type === 'nail_elastic_ten'
+  ) {
     return [];
   }
 
@@ -1317,6 +1556,186 @@ export function buildAdvancedImplantScrews(item, previousScrews = []) {
     return out;
   }
 
+  if (item.type === 'plate_dorsal_radius') {
+    const dSpec = getDorsalRadiusVariantSpec(item.dorsalVariant || 'dorsal_intermediate');
+    const holes = Number(item.holes || dSpec.defaultHoles);
+    const shaftHoles = Math.max(2, holes - dSpec.distalCount);
+
+    for (let i = 0; i < dSpec.distalCount; i++) {
+      out.push(
+        mergePrev({
+          id: `dr_d${i}`,
+          shortLabel: `D${i + 1}`,
+          label: dSpec.id === 'dorsal_radial' ? `Estiloides Radial #${i + 1}` : `Subcondral Dorsal #${i + 1}`,
+          role: 'head',
+          active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 2.4,
+          lengthMm: 20,
+          minLenMm: 10,
+          maxLenMm: 34,
+          maxVarAngleDeg: 15,
+          color: '#00e5ff'
+        })
+      );
+    }
+    for (let i = 0; i < shaftHoles; i++) {
+      out.push(
+        mergePrev({
+          id: `dr_s${i}`,
+          shortLabel: `${i + 1}`,
+          label: `Diáfisis Radio #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === shaftHoles - 1 || i % 2 === 0,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 2.4,
+          lengthMm: 16,
+          minLenMm: 10,
+          maxLenMm: 30,
+          maxVarAngleDeg: 15,
+          color: '#ffee00'
+        })
+      );
+    }
+    return out;
+  }
+
+  if (item.type === 'plate_periprosthetic_femur') {
+    const ppSpec = getPeriprostheticVariantSpec(item.periprostheticVariant || 'proximal_hook_cable');
+    const holes = Number(item.holes || ppSpec.defaultHoles);
+    const proxCount = Math.min(ppSpec.proxCount, Math.max(2, Math.floor(holes * 0.4)));
+    const distCount = Math.max(2, holes - proxCount);
+
+    for (let i = 0; i < proxCount; i++) {
+      out.push(
+        mergePrev({
+          id: `pp_p${i}`,
+          shortLabel: `P${i + 1}`,
+          label: `Periprotésico Prox. #${i + 1} (Unicort./Vástago)`,
+          role: 'head',
+          active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: i === 0 && ppSpec.id === 'proximal_hook_cable' ? 32 : 18,
+          minLenMm: 12,
+          maxLenMm: 68,
+          maxVarAngleDeg: 15,
+          color: '#00e5ff'
+        })
+      );
+    }
+    for (let i = 0; i < distCount; i++) {
+      out.push(
+        mergePrev({
+          id: `pp_d${i}`,
+          shortLabel: `${i + 1}`,
+          label: `Diáfisis Femoral #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === distCount - 1 || i % 2 === 0,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 4.5,
+          lengthMm: 40,
+          minLenMm: 18,
+          maxLenMm: 80,
+          maxVarAngleDeg: 15,
+          color: '#ffee00'
+        })
+      );
+    }
+    return out;
+  }
+
+  if (item.type === 'plate_tibial_plateau_medial') {
+    const tpSpec = getTibialPlateauVariantSpec(item.plateauVariant || 'medial_rafting');
+    const holes = Number(item.holes || tpSpec.defaultHoles);
+    const shaftHoles = Math.max(2, holes - tpSpec.proxCount);
+    const isPM = tpSpec.id === 'posteromedial_buttress';
+
+    for (let i = 0; i < tpSpec.proxCount; i++) {
+      out.push(
+        mergePrev({
+          id: `tp_p${i}`,
+          shortLabel: `R${i + 1}`,
+          label: isPM ? `Posteromedial Subcondral #${i + 1}` : `Rafting Platillo Medial #${i + 1}`,
+          role: 'head',
+          active: true,
+          lockType: 'locking',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: isPM ? 48 : 56,
+          minLenMm: 22,
+          maxLenMm: 85,
+          maxVarAngleDeg: 15,
+          color: '#00e5ff'
+        })
+      );
+    }
+    for (let i = 0; i < shaftHoles; i++) {
+      const isAntiglide = isPM && i === 0;
+      out.push(
+        mergePrev({
+          id: `tp_s${i}`,
+          shortLabel: `${i + 1}`,
+          label: isAntiglide ? `Antideslizante #${i + 1}` : `Diáfisis Tibial #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === shaftHoles - 1 || i % 2 === 0,
+          lockType: isAntiglide ? 'cortical' : 'locking',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: 34,
+          minLenMm: 16,
+          maxLenMm: 64,
+          maxVarAngleDeg: 15,
+          color: isAntiglide ? '#ff6a00' : '#ffee00'
+        })
+      );
+    }
+    return out;
+  }
+
+  if (item.type === 'ext_fixator_bridging') {
+    const fxSpec = getBridgingFixatorVariantSpec(item.fixatorVariant || 'knee_elbow_bridge');
+    const pDia = Number(item.pinDiameterMm || 5.0);
+    const pinDefs =
+      fxSpec.id === 'ankle_delta'
+        ? [
+            { id: 'fx_0', sl: 'T1', lb: 'Pin Tibial Proximal #1', len: 52, col: '#00e5ff' },
+            { id: 'fx_1', sl: 'T2', lb: 'Pin Tibial Distal #2', len: 50, col: '#00e5ff' },
+            { id: 'fx_2', sl: 'C1', lb: 'Pin Transcalcáneo (Steinmann)', len: 68, col: '#22ff66' },
+            { id: 'fx_3', sl: 'M1', lb: 'Pin Antepié / Metatarsiano', len: 38, col: '#ffee00' }
+          ]
+        : [
+            { id: 'fx_0', sl: 'P1', lb: 'Pin Proximal #1', len: 58, col: '#00e5ff' },
+            { id: 'fx_1', sl: 'P2', lb: 'Pin Proximal #2', len: 58, col: '#00e5ff' },
+            { id: 'fx_2', sl: 'D1', lb: 'Pin Distal #1', len: 54, col: '#22ff66' },
+            { id: 'fx_3', sl: 'D2', lb: 'Pin Distal #2', len: 54, col: '#22ff66' }
+          ];
+    pinDefs.forEach((pd) => {
+      out.push(
+        mergePrev({
+          id: pd.id,
+          shortLabel: pd.sl,
+          label: pd.lb,
+          role: 'shaft',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: false,
+          diameterMm: pDia,
+          lengthMm: pd.len,
+          minLenMm: 20,
+          maxLenMm: 110,
+          maxVarAngleDeg: 18,
+          color: pd.col
+        })
+      );
+    });
+    return out;
+  }
+
   return out;
 }
 
@@ -1741,6 +2160,148 @@ export function getAdvancedScrewsLayoutLocalMm(item) {
     return res;
   }
 
+  if (item.type === 'plate_dorsal_radius') {
+    const dSpec = getDorsalRadiusVariantSpec(item.dorsalVariant || 'dorsal_intermediate');
+    const holes = Number(item.holes || dSpec.defaultHoles);
+    const shaftHoles = Math.max(2, holes - dSpec.distalCount);
+    const len = (dSpec.baseHeadMm + shaftHoles * dSpec.pitchMm) * ls;
+    const halfL = len / 2;
+    const halfT = 1.2 * ws;
+    const yStart = -halfL + 22;
+    const yEnd = halfL - 7;
+
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('dr_d')) {
+        const i = parseInt(sc.id.replace('dr_d', ''), 10) || 0;
+        if (isProfile) {
+          const dy = -halfL + 5 + i * 4.5;
+          pushEntry(sc, { x: -1.5, y: dy }, (185 - i * 4) * RAD_PER_DEG, true);
+        } else {
+          const xs = dSpec.distalCount === 2 ? [-3.4, 3.4] : [-5.5, 0, 5.5];
+          pushEntry(sc, { x: xs[i] ?? 0, y: -halfL + 7.5 }, Math.PI, false);
+        }
+      } else if (sc.id.startsWith('dr_s')) {
+        const i = parseInt(sc.id.replace('dr_s', ''), 10) || 0;
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yStart + (yEnd - yStart) * t;
+        pushEntry(sc, { x: isProfile ? halfT * 0.5 : 0, y: cy }, Math.PI, isProfile);
+      }
+    });
+    return res;
+  }
+
+  if (item.type === 'plate_periprosthetic_femur') {
+    const ppSpec = getPeriprostheticVariantSpec(item.periprostheticVariant || 'proximal_hook_cable');
+    const holes = Number(item.holes || ppSpec.defaultHoles);
+    const proxCount = Math.min(ppSpec.proxCount, Math.max(2, Math.floor(holes * 0.4)));
+    const distCount = Math.max(2, holes - proxCount);
+    const len = (36 + holes * ppSpec.pitchMm) * ls;
+    const halfL = len / 2;
+    const halfT = 2.4 * ws;
+    const yTop = -halfL + 16;
+    const ySplit = -halfL + len * 0.42;
+    const yBot = halfL - 14;
+
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('pp_p')) {
+        const i = parseInt(sc.id.replace('pp_p', ''), 10) || 0;
+        const t = proxCount > 1 ? i / (proxCount - 1) : 0.5;
+        const cy = yTop + (ySplit - yTop) * t;
+        const curveX = ppSpec.id === 'proximal_hook_cable' ? -4.5 * Math.pow(1 - t, 1.5) : 0;
+        const angDeg = i === 0 && ppSpec.id === 'proximal_hook_cable' ? 14 : 0;
+        pushEntry(sc, { x: !isProfile ? curveX - halfT * 0.5 : 0, y: cy }, angDeg * RAD_PER_DEG, !isProfile);
+      } else if (sc.id.startsWith('pp_d')) {
+        const i = parseInt(sc.id.replace('pp_d', ''), 10) || 0;
+        const t = distCount > 1 ? i / (distCount - 1) : 0.5;
+        const cy = ySplit + 14 + (yBot - (ySplit + 14)) * t;
+        pushEntry(sc, { x: !isProfile ? -halfT * 0.5 : 0, y: cy }, 0, !isProfile);
+      }
+    });
+    return res;
+  }
+
+  if (item.type === 'plate_tibial_plateau_medial') {
+    const tpSpec = getTibialPlateauVariantSpec(item.plateauVariant || 'medial_rafting');
+    const holes = Number(item.holes || tpSpec.defaultHoles);
+    const shaftHoles = Math.max(2, holes - tpSpec.proxCount);
+    const len = (tpSpec.baseHeadMm + shaftHoles * tpSpec.pitchMm) * ls;
+    const halfL = len / 2;
+    const halfT = 1.75 * ws;
+    const isPM = tpSpec.id === 'posteromedial_buttress';
+    const yShaftTop = -halfL + 38;
+    const yShaftBot = halfL - 10;
+
+    const showSide = isPM ? isProfile : !isProfile;
+    const baseDir = isPM ? Math.PI : 0;
+
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('tp_p')) {
+        const i = parseInt(sc.id.replace('tp_p', ''), 10) || 0;
+        if (showSide) {
+          const edgePts = isPM
+            ? [
+                { x: 5.5, y: -halfL + 7, ang: 178 },
+                { x: 4.5, y: -halfL + 15, ang: 182 },
+                { x: 2.5, y: -halfL + 23, ang: 186 }
+              ]
+            : [
+                { x: -7.5, y: -halfL + 7, ang: 2 },
+                { x: -6.2, y: -halfL + 16, ang: -2 },
+                { x: -3.5, y: -halfL + 25, ang: -6 }
+              ];
+          const ep = edgePts[i] || edgePts[0];
+          pushEntry(sc, { x: ep.x, y: ep.y }, ep.ang * RAD_PER_DEG, true);
+        } else {
+          const facePts = [
+            { x: -6.5, y: -halfL + 10 },
+            { x: 0, y: -halfL + 8 },
+            { x: 6.5, y: -halfL + 10 }
+          ];
+          const fp = facePts[i] || facePts[0];
+          pushEntry(sc, { x: fp.x, y: fp.y }, baseDir, false);
+        }
+      } else if (sc.id.startsWith('tp_s')) {
+        const i = parseInt(sc.id.replace('tp_s', ''), 10) || 0;
+        const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+        const cy = yShaftTop + (yShaftBot - yShaftTop) * t;
+        pushEntry(sc, { x: showSide ? (isPM ? halfT * 0.5 : -halfT * 0.5) : 0, y: cy }, baseDir, showSide);
+      }
+    });
+    return res;
+  }
+
+  if (item.type === 'ext_fixator_bridging') {
+    const fxSpec = getBridgingFixatorVariantSpec(item.fixatorVariant || 'knee_elbow_bridge');
+    const len = Number(item.lengthMm || 300) * ls;
+    const halfL = len / 2;
+
+    if (fxSpec.id === 'ankle_delta') {
+      const barX = isProfile ? -28 : -32;
+      const pinSpecs = [
+        { x: barX, y: -halfL + 26, ang: 0 },
+        { x: barX, y: -halfL + 66, ang: 0 },
+        { x: isProfile ? -26 : -34, y: halfL - 36, ang: 0 },
+        { x: isProfile ? 14 : -10, y: halfL - 8, ang: isProfile ? 195 : 15 }
+      ];
+      screws.forEach((sc, idx) => {
+        const i = parseInt(sc.id.replace('fx_', ''), 10);
+        const ps = pinSpecs[Number.isFinite(i) ? i : idx] || pinSpecs[0];
+        pushEntry(sc, { x: ps.x, y: ps.y }, ps.ang * RAD_PER_DEG, true);
+      });
+      return res;
+    }
+
+    // knee_elbow_bridge
+    const barX = -34;
+    const ys = [-halfL + 22, -halfL + 62, halfL - 62, halfL - 22];
+    screws.forEach((sc, idx) => {
+      const i = parseInt(sc.id.replace('fx_', ''), 10);
+      const cy = ys[Number.isFinite(i) ? i : idx] ?? ys[0];
+      pushEntry(sc, { x: barX, y: cy }, 0, true);
+    });
+    return res;
+  }
+
   return res;
 }
 
@@ -1787,10 +2348,28 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
     };
   }
 
+  if (item.type === 'cerclage_cable' || item.type === 'nail_elastic_ten') {
+    const showWidth = item.viewMode !== 'profile' || item.type === 'cerclage_cable';
+    const halfW = (Number(item.widthMm || 28) * Number(item.widthScale || 1)) / 2;
+    const effLen = item.type === 'cerclage_cable'
+      ? Math.max(36, (Number(item.cableCount || 2) - 1) * Number(item.spacingMm || 18) + 22) * lScale
+      : len;
+    return {
+      rotate: { x: 0, y: -effLen / 2 - 18 },
+      bendNodes: [],
+      widthNode: showWidth ? { x: halfW + 8, y: 0 } : null
+    };
+  }
+
   if (
     item.type === 'plate_pilon_ankle' ||
     item.type === 'nail_femur_retrograde' ||
-    item.type === 'plate_olecranon'
+    item.type === 'plate_olecranon' ||
+    item.type === 'screw_cannulated_herbert' ||
+    item.type === 'plate_dorsal_radius' ||
+    item.type === 'plate_periprosthetic_femur' ||
+    item.type === 'plate_tibial_plateau_medial' ||
+    item.type === 'ext_fixator_bridging'
   ) {
     return {
       rotate: { x: 0, y: -len / 2 - 18 },
@@ -1821,10 +2400,15 @@ export function getAdvancedTraumaBoundsMm(item) {
       handleLocalPt: handles.rotate
     };
   }
-  const len = (Number(item.lengthMm) || 120) * Number(item.lengthScale || 1);
+  const baseLen = item.type === 'cerclage_cable'
+    ? Math.max(36, (Number(item.cableCount || 2) - 1) * Number(item.spacingMm || 18) + 22)
+    : (Number(item.lengthMm) || 120);
+  const len = baseLen * Number(item.lengthScale || 1);
   const halfW =
-    item.type === 'tension_band' && item.viewMode !== 'profile'
-      ? Math.max(18, (Number(item.widthMm || 22) * Number(item.widthScale || 1)) / 2 + 10)
+    (item.type === 'tension_band' || item.type === 'cerclage_cable' || item.type === 'nail_elastic_ten')
+      ? Math.max(18, (Number(item.widthMm || 24) * Number(item.widthScale || 1)) / 2 + 10)
+      : item.type === 'ext_fixator_bridging'
+      ? 42 * Number(item.widthScale || 1)
       : 22 * Number(item.widthScale || 1);
   return {
     minX: -halfW,
@@ -3217,26 +3801,638 @@ function drawOlecranonPlate(ctx, px, item, stroke, fill, lw, opts) {
   renderAdvancedScrews(ctx, px, item, lw, opts);
 }
 
+/* ============================================================
+   9. TORNILLO CANULADO c/ ARANDELA Y HERBERT (SIN CABEZA)
+   ============================================================ */
+function drawCannulatedHerbertScrew(ctx, px, item, stroke, fill, lw) {
+  const isAxial = item.viewMode === 'profile';
+  const variant = item.variant || 'cannulated_washer';
+  const dia = Number(item.diameterMm || (variant === 'herbert_headless' ? 3.0 : 6.5)) * Number(item.widthScale || 1) * px;
+  const len = Number(item.lengthMm || (variant === 'herbert_headless' ? 28 : 75)) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+
+  if (isAxial) {
+    const rHead = Math.max(4.5, dia * (variant === 'herbert_headless' ? 0.65 : 0.85));
+    if (variant === 'cannulated_washer') {
+      ctx.beginPath();
+      ctx.arc(0, 0, rHead * 1.48, 0, Math.PI * 2);
+      fillAndStrokeWithHalo(ctx, stroke, hexToRgba(stroke, 0.16), lw * 0.9);
+    }
+    drawAxialScrewHead(ctx, 0, 0, rHead, stroke, variant === 'herbert_headless');
+    // Orificio central de canulación
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1.8, rHead * 0.28), 0, Math.PI * 2);
+    ctx.fillStyle = '#02060e';
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    return;
+  }
+
+  if (variant === 'herbert_headless') {
+    // Tornillo de compresión sin cabeza (doble rosca diferencial + cintura lisa + canulación)
+    const rCore = Math.max(1.6, dia * 0.34);
+    const rTrail = Math.max(2.6, dia * 0.58);
+    const rLead = Math.max(2.2, dia * 0.5);
+    const yTop = -halfL;
+    const yBot = halfL;
+    const trailEnd = yTop + len * 0.28;
+    const leadStart = yBot - len * 0.36;
+    const tipStart = yBot - Math.min(len * 0.12, Math.max(4, dia * 0.8));
+
+    const drawThreadSection = (y1, y2, rOut, pitch) => {
+      ctx.beginPath();
+      ctx.moveTo(-rCore, y1);
+      let y = y1;
+      while (y + pitch <= y2) {
+        ctx.lineTo(-rOut, y + pitch * 0.35);
+        ctx.lineTo(-rCore, y + pitch * 0.82);
+        y += pitch;
+      }
+      ctx.lineTo(-rCore, y2);
+      ctx.lineTo(rCore, y2);
+      while (y - pitch >= y1 - 0.05) {
+        const prev = y - pitch;
+        ctx.lineTo(rCore, prev + pitch * 0.82);
+        ctx.lineTo(rOut, prev + pitch * 0.35);
+        y = prev;
+      }
+      ctx.lineTo(rCore, y1);
+      ctx.closePath();
+      fillAndStrokeWithHalo(ctx, stroke, fill, lw * 0.9);
+    };
+
+    // Cuerpo liso central + punta roma
+    ctx.beginPath();
+    ctx.moveTo(-rCore, yTop);
+    ctx.lineTo(rCore, yTop);
+    ctx.lineTo(rCore, tipStart);
+    ctx.lineTo(0, yBot);
+    ctx.lineTo(-rCore, tipStart);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw * 0.9);
+
+    drawThreadSection(yTop + 1.5, trailEnd, rTrail, Math.max(2.6, dia * 0.42));
+    drawThreadSection(leadStart, tipStart, rLead, Math.max(2.2, dia * 0.34));
+
+    // Canal central canulado (guía Kirschner)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, yTop + 1);
+    ctx.lineTo(0, yBot - 1);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+    ctx.lineWidth = Math.max(1.0, dia * 0.14);
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // Tornillo canulado con arandela y rosca parcial esponjosa
+  const yTop = -halfL;
+  const yBot = halfL;
+  const washerY = yTop + Math.max(4.5, dia * 0.78);
+  const washerW = dia * 2.15;
+  const washerH = Math.max(2.2, dia * 0.34);
+
+  // Arandela radiopaca
+  ctx.beginPath();
+  ctx.rect(-washerW / 2, washerY, washerW, washerH);
+  fillAndStrokeWithHalo(ctx, '#e2e8f0', hexToRgba('#e2e8f0', 0.35), lw * 0.85);
+
+  drawAdvThreadedScrew(ctx, 0, yTop, 0, yBot, dia, {
+    stroke,
+    lockType: 'cortical',
+    lineWidth: lw,
+    partialThread: true
+  });
+
+  // Canal de canulación central (línea discontinua cian)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, yTop + 1.5);
+  ctx.lineTo(0, yBot - 2);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+  ctx.lineWidth = Math.max(1.1, dia * 0.14);
+  ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+   10. CERCLAJE / CABLE METÁLICO (CON GRAPA CRIMP O TORSIÓN)
+   ============================================================ */
+function drawSingleCerclageBandPx(ctx, cy, halfW, variant, stroke, fill, lw, px) {
+  const curveDrop = Math.min(5.5 * px, halfW * 0.22);
+
+  // Cara posterior (discontinua sutil)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-halfW, cy);
+  ctx.quadraticCurveTo(0, cy - curveDrop, halfW, cy);
+  ctx.strokeStyle = hexToRgba(stroke, 0.42);
+  ctx.lineWidth = Math.max(1.3, lw * 0.78);
+  ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.restore();
+
+  // Cara anterior (cable trenzado / alambre con halo)
+  ctx.beginPath();
+  ctx.moveTo(-halfW, cy);
+  ctx.quadraticCurveTo(0, cy + curveDrop, halfW, cy);
+  strokeLineWithHalo(ctx, stroke, Math.max(2.0, lw * 1.15));
+
+  if (variant === 'cable_crimp') {
+    // Grapa/manguito de bloqueo lateral (Crimp)
+    const cw = Math.max(5.5, 4.8 * px);
+    const ch = Math.max(4.4, 3.6 * px);
+    ctx.beginPath();
+    ctx.rect(halfW - cw * 0.45, cy - ch / 2, cw, ch);
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw * 0.9);
+  } else {
+    // Torsión de alambre clásico (pigtail)
+    const tx = halfW + 1.5 * px;
+    ctx.beginPath();
+    ctx.moveTo(tx, cy - 1.2 * px);
+    ctx.lineTo(tx + 7 * px, cy - 3.2 * px);
+    ctx.moveTo(tx, cy + 1.2 * px);
+    ctx.lineTo(tx + 6.5 * px, cy - 0.5 * px);
+    strokeLineWithHalo(ctx, stroke, Math.max(1.6, lw * 0.85));
+  }
+}
+
+function drawCerclageCable(ctx, px, item, stroke, fill, lw) {
+  const isAxial = item.viewMode === 'profile';
+  const variant = item.variant || 'cable_crimp';
+  const count = clamp(Number(item.cableCount || 2), 1, 3);
+  const halfW = (Number(item.widthMm || 34) * Number(item.widthScale || 1) * px) / 2;
+  const spacing = Number(item.spacingMm || 18) * Number(item.lengthScale || 1) * px;
+
+  if (isAxial) {
+    ctx.beginPath();
+    ctx.arc(0, 0, halfW, 0, Math.PI * 2);
+    strokeLineWithHalo(ctx, stroke, Math.max(2.1, lw * 1.15));
+    if (variant === 'cable_crimp') {
+      const cw = Math.max(5.5, 4.8 * px);
+      const ch = Math.max(4.4, 3.6 * px);
+      ctx.beginPath();
+      ctx.rect(halfW - cw * 0.4, -ch / 2, cw, ch);
+      fillAndStrokeWithHalo(ctx, stroke, fill, lw * 0.9);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(halfW, -1.5 * px);
+      ctx.lineTo(halfW + 7 * px, -3.5 * px);
+      ctx.moveTo(halfW, 1.5 * px);
+      ctx.lineTo(halfW + 6.5 * px, 0);
+      strokeLineWithHalo(ctx, stroke, Math.max(1.6, lw * 0.85));
+    }
+    return;
+  }
+
+  const startY = -((count - 1) * spacing) / 2;
+  for (let i = 0; i < count; i++) {
+    drawSingleCerclageBandPx(ctx, startY + i * spacing, halfW, variant, stroke, fill, lw, px);
+  }
+}
+
+/* ============================================================
+   11. PLACA DORSAL DE RADIO DISTAL (2.4 MM BAJO PERFIL)
+   ============================================================ */
+function drawDorsalRadiusPlate(ctx, px, item, stroke, fill, lw, opts) {
+  const dSpec = getDorsalRadiusVariantSpec(item.dorsalVariant || 'dorsal_intermediate');
+  const isProfile = item.viewMode === 'profile';
+  const isLowProfile = item.lowProfile !== false;
+  const holes = Number(item.holes || dSpec.defaultHoles);
+  const shaftHoles = Math.max(2, holes - dSpec.distalCount);
+  const len = (dSpec.baseHeadMm + shaftHoles * dSpec.pitchMm) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+  const yStart = -halfL + 22 * px;
+  const yEnd = halfL - 7 * px;
+
+  if (isProfile) {
+    // Lateral: perfil ultrafino dorsal (2.0 mm) con curvatura distal dorsal
+    const thick = 2.4 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+
+    ctx.beginPath();
+    ctx.moveTo(-2.5 * px - halfT, -halfL + 3 * px);
+    ctx.quadraticCurveTo(-2 * px, -halfL - 1.5 * px, -1.5 * px + halfT, -halfL + 3 * px);
+    ctx.quadraticCurveTo(halfT + 0.5 * px, -halfL + 13 * px, halfT, yStart - 2 * px);
+    ctx.lineTo(halfT, halfL - 4 * px);
+    ctx.quadraticCurveTo(0, halfL + 1.5 * px, -halfT, halfL - 4 * px);
+    if (isLowProfile && shaftHoles >= 2) {
+      const step = (yEnd - yStart) / (shaftHoles - 1);
+      const footHalf = Math.min(2.0 * px, step * 0.24);
+      for (let i = shaftHoles - 1; i >= 1; i--) {
+        const yLow = yStart + step * i - footHalf;
+        const yHigh = yStart + step * (i - 1) + footHalf;
+        ctx.lineTo(-halfT, yLow);
+        if (yLow > yHigh + 1) {
+          const span = yLow - yHigh;
+          ctx.bezierCurveTo(-halfT + notchD, yLow - span * 0.18, -halfT + notchD, yHigh + span * 0.18, -halfT, yHigh);
+        }
+      }
+    }
+    ctx.lineTo(-halfT, yStart - 2 * px);
+    ctx.quadraticCurveTo(-halfT - 1.5 * px, -halfL + 12 * px, -2.5 * px - halfT, -halfL + 3 * px);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // AP (Dorsal): placa en T (intermedia) o estiloides estrecha (radial)
+  const sw = (dSpec.id === 'dorsal_radial' ? 3.4 : 4.0) * ws * px;
+  const hw = (dSpec.id === 'dorsal_radial' ? 6.2 : 9.4) * ws * px;
+
+  ctx.beginPath();
+  ctx.moveTo(-hw + 2 * px, -halfL + 3 * px);
+  ctx.quadraticCurveTo(0, -halfL - 1.5 * px, hw - 2 * px, -halfL + 3 * px);
+  ctx.quadraticCurveTo(hw + 1 * px, -halfL + 8 * px, hw - 1.5 * px, -halfL + 13 * px);
+  ctx.quadraticCurveTo(sw + 1 * px, -halfL + 17 * px, sw, -halfL + 22 * px);
+  ctx.lineTo(sw, halfL - 4 * px);
+  ctx.quadraticCurveTo(0, halfL + 2 * px, -sw, halfL - 4 * px);
+  ctx.lineTo(-sw, -halfL + 22 * px);
+  ctx.quadraticCurveTo(-sw - 1 * px, -halfL + 17 * px, -hw + 1.5 * px, -halfL + 13 * px);
+  ctx.quadraticCurveTo(-hw - 1 * px, -halfL + 8 * px, -hw + 2 * px, -halfL + 3 * px);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  const distXs = dSpec.distalCount === 2 ? [-3.4 * px, 3.4 * px] : [-5.5 * px, 0, 5.5 * px];
+  distXs.forEach((dx, i) => {
+    const sc = screws.find((s) => s.id === `dr_d${i}`);
+    drawCombiHolePx(ctx, dx, -halfL + 7.5 * px, 1.45 * px, 1.45 * px, 0, stroke, sc, showAxial);
+  });
+  for (let i = 0; i < shaftHoles; i++) {
+    const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+    const cy = yStart + (yEnd - yStart) * t;
+    const sc = screws.find((s) => s.id === `dr_s${i}`);
+    drawCombiHolePx(ctx, 0, cy, 1.45 * px, 2.2 * px, 0, stroke, sc, showAxial);
+  }
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+/* ============================================================
+   12. PLACA PERIPROTÉSICA DE FÉMUR (4.5 MM + CABLES CERCLAJE)
+   ============================================================ */
+function drawPeriprostheticFemurPlate(ctx, px, item, stroke, fill, lw, opts) {
+  const ppSpec = getPeriprostheticVariantSpec(item.periprostheticVariant || 'proximal_hook_cable');
+  const isProfile = item.viewMode === 'profile';
+  const isLowProfile = item.lowProfile !== false;
+  const holes = Number(item.holes || ppSpec.defaultHoles);
+  const len = (36 + holes * ppSpec.pitchMm) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+  const cableCount = clamp(Number(item.cableCount ?? 2), 0, 4);
+
+  // 1. Cables de cerclaje integrados alrededor de la diáfisis femoral (zona proximal/media)
+  if (cableCount > 0) {
+    const cStart = -halfL + len * 0.16;
+    const cEnd = -halfL + len * 0.52;
+    const cableSpanW = (isProfile ? 17 : 34) * ws * px;
+    const cableXCenter = isProfile ? 0 : cableSpanW * 0.45;
+    for (let i = 0; i < cableCount; i++) {
+      const t = cableCount > 1 ? i / (cableCount - 1) : 0.5;
+      const cy = cStart + (cEnd - cStart) * t;
+      ctx.save();
+      ctx.translate(cableXCenter, 0);
+      drawSingleCerclageBandPx(ctx, cy, cableSpanW * 0.52, 'cable_crimp', '#ffee00', hexToRgba('#ffee00', 0.25), lw * 0.9, px);
+      ctx.restore();
+    }
+  }
+
+  if (!isProfile) {
+    // AP: placa ancha lateral de canto (+ gancho/curva trocantérica proximal si aplica)
+    const thick = 4.8 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.4;
+    const ySplit = -halfL + len * 0.42;
+    const yBot = halfL - 14 * px;
+    const proxOff = ppSpec.id === 'proximal_hook_cable' ? -4.5 * px : 0;
+
+    ctx.beginPath();
+    ctx.moveTo(proxOff - halfT, -halfL + 6 * px);
+    ctx.quadraticCurveTo(proxOff, -halfL - 2 * px, proxOff + halfT, -halfL + 6 * px);
+    ctx.quadraticCurveTo(halfT + proxOff * 0.35, -halfL + len * 0.22, halfT, ySplit);
+    if (isLowProfile) {
+      drawLcDcpSideEdge(ctx, halfT, ySplit + 10 * px, yBot, Math.max(2, holes - 4), notchD, -1, px);
+    } else {
+      ctx.lineTo(halfT, yBot);
+    }
+    ctx.lineTo(halfT, halfL - 6 * px);
+    ctx.quadraticCurveTo(0, halfL + 3 * px, -halfT, halfL - 6 * px);
+    ctx.lineTo(-halfT, ySplit);
+    ctx.quadraticCurveTo(-halfT + proxOff * 0.35, -halfL + len * 0.22, proxOff - halfT, -halfL + 6 * px);
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // Lateral: placa ancha 4.5 mm de frente con cabeza proximal trocantérica y combi-holes
+  const sw = 7.4 * ws * px;
+  const hw = (ppSpec.id === 'proximal_hook_cable' ? 11.5 : 8.2) * ws * px;
+  const yTop = -halfL + 16 * px;
+  const ySplit = -halfL + len * 0.42;
+  const yBot = halfL - 14 * px;
+
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.72, -halfL + 7 * px);
+  ctx.quadraticCurveTo(0, -halfL - 3 * px, hw * 0.72, -halfL + 7 * px);
+  ctx.quadraticCurveTo(hw, -halfL + 28 * px, sw, ySplit - 12 * px);
+  ctx.lineTo(sw, halfL - 8 * px);
+  ctx.quadraticCurveTo(0, halfL + 3.5 * px, -sw, halfL - 8 * px);
+  ctx.lineTo(-sw, ySplit - 12 * px);
+  ctx.quadraticCurveTo(-hw, -halfL + 28 * px, -hw * 0.72, -halfL + 7 * px);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  const proxCount = Math.min(ppSpec.proxCount, Math.max(2, Math.floor(holes * 0.4)));
+  const distCount = Math.max(2, holes - proxCount);
+  for (let i = 0; i < proxCount; i++) {
+    const t = proxCount > 1 ? i / (proxCount - 1) : 0.5;
+    const cy = yTop + (ySplit - yTop) * t;
+    const sc = screws.find((s) => s.id === `pp_p${i}`);
+    drawCombiHolePx(ctx, 0, cy, 2.2 * px, 3.1 * px, 0, stroke, sc, showAxial);
+  }
+  for (let i = 0; i < distCount; i++) {
+    const t = distCount > 1 ? i / (distCount - 1) : 0.5;
+    const cy = ySplit + 14 * px + (yBot - (ySplit + 14 * px)) * t;
+    const sc = screws.find((s) => s.id === `pp_d${i}`);
+    drawCombiHolePx(ctx, 0, cy, 2.2 * px, 3.1 * px, 0, stroke, sc, showAxial);
+  }
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+/* ============================================================
+   13. PLACA PLATILLO TIBIAL MEDIAL / POSTEROMEDIAL (3.5 MM)
+   ============================================================ */
+function drawTibialPlateauMedialPlate(ctx, px, item, stroke, fill, lw, opts) {
+  const tpSpec = getTibialPlateauVariantSpec(item.plateauVariant || 'medial_rafting');
+  const isProfile = item.viewMode === 'profile';
+  const isLowProfile = item.lowProfile !== false;
+  const holes = Number(item.holes || tpSpec.defaultHoles);
+  const shaftHoles = Math.max(2, holes - tpSpec.proxCount);
+  const len = (tpSpec.baseHeadMm + shaftHoles * tpSpec.pitchMm) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const screws = getResolvedScrews(item);
+  const showAxial = item.showScrews !== false;
+  const isPM = tpSpec.id === 'posteromedial_buttress';
+  const showSide = isPM ? isProfile : !isProfile;
+  const yShaftTop = -halfL + 38 * px;
+  const yShaftBot = halfL - 10 * px;
+
+  if (showSide) {
+    // Vista de perfil anatómico (AP para medial, Lateral para posteromedial)
+    const thick = 3.5 * ws * px;
+    const halfT = thick / 2;
+    const notchD = thick * 0.42;
+    const flareX = isPM ? 6.2 * px : -8.0 * px;
+    const boneSide = isPM ? -1 : 1;
+
+    ctx.beginPath();
+    ctx.moveTo(flareX - halfT * 0.85, -halfL + 4 * px);
+    ctx.quadraticCurveTo(flareX, -halfL - 2 * px, flareX + halfT * 0.85, -halfL + 4 * px);
+    ctx.bezierCurveTo(
+      flareX * 0.72 + halfT, -halfL + 18 * px,
+      halfT, -halfL + 28 * px,
+      halfT, yShaftTop
+    );
+    if (isLowProfile && boneSide === 1) {
+      drawLcDcpSideEdge(ctx, halfT, yShaftTop, yShaftBot, shaftHoles, notchD, -1, px);
+    } else {
+      ctx.lineTo(halfT, yShaftBot);
+    }
+    ctx.lineTo(halfT, halfL - 5 * px);
+    ctx.quadraticCurveTo(0, halfL + 2.5 * px, -halfT, halfL - 5 * px);
+    if (isLowProfile && boneSide === -1 && shaftHoles >= 2) {
+      const step = (yShaftBot - yShaftTop) / (shaftHoles - 1);
+      const footHalf = Math.min(2.4 * px, step * 0.24);
+      for (let i = shaftHoles - 1; i >= 1; i--) {
+        const yLow = yShaftTop + step * i - footHalf;
+        const yHigh = yShaftTop + step * (i - 1) + footHalf;
+        ctx.lineTo(-halfT, yLow);
+        if (yLow > yHigh + 1) {
+          const span = yLow - yHigh;
+          ctx.bezierCurveTo(-halfT + notchD, yLow - span * 0.18, -halfT + notchD, yHigh + span * 0.18, -halfT, yHigh);
+        }
+      }
+    }
+    ctx.lineTo(-halfT, yShaftTop);
+    ctx.bezierCurveTo(
+      -halfT, -halfL + 28 * px,
+      flareX * 0.72 - halfT, -halfL + 18 * px,
+      flareX - halfT * 0.85, -halfL + 4 * px
+    );
+    ctx.closePath();
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // Vista de frente (silueta en T anatómica sobre cóndilo medial / posteromedial)
+  const sw = 5.0 * ws * px;
+  const hw = 12.2 * ws * px;
+  ctx.beginPath();
+  ctx.moveTo(-hw + 3 * px, -halfL + 4 * px);
+  ctx.quadraticCurveTo(0, -halfL - 2.5 * px, hw - 3 * px, -halfL + 4 * px);
+  ctx.quadraticCurveTo(hw + 1.5 * px, -halfL + 12 * px, hw - 2 * px, -halfL + 20 * px);
+  ctx.bezierCurveTo(sw + 3 * px, -halfL + 26 * px, sw, -halfL + 32 * px, sw, yShaftTop);
+  ctx.lineTo(sw, halfL - 5 * px);
+  ctx.quadraticCurveTo(0, halfL + 2.5 * px, -sw, halfL - 5 * px);
+  ctx.lineTo(-sw, yShaftTop);
+  ctx.bezierCurveTo(-sw, -halfL + 32 * px, -sw - 3 * px, -halfL + 26 * px, -hw + 2 * px, -halfL + 20 * px);
+  ctx.quadraticCurveTo(-hw - 1.5 * px, -halfL + 12 * px, -hw + 3 * px, -halfL + 4 * px);
+  ctx.closePath();
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  const facePts = [
+    { x: -6.5 * px, y: -halfL + 10 * px },
+    { x: 0, y: -halfL + 8 * px },
+    { x: 6.5 * px, y: -halfL + 10 * px }
+  ];
+  facePts.forEach((pt, i) => {
+    const sc = screws.find((s) => s.id === `tp_p${i}`);
+    drawCombiHolePx(ctx, pt.x, pt.y, 1.85 * px, 1.85 * px, 0, stroke, sc, showAxial);
+  });
+  for (let i = 0; i < shaftHoles; i++) {
+    const t = shaftHoles > 1 ? i / (shaftHoles - 1) : 0.5;
+    const cy = yShaftTop + (yShaftBot - yShaftTop) * t;
+    const sc = screws.find((s) => s.id === `tp_s${i}`);
+    drawCombiHolePx(ctx, 0, cy, 1.8 * px, 2.75 * px, 0, stroke, sc, showAxial);
+  }
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+/* ============================================================
+   14. CLAVOS ELÁSTICOS PEDIÁTRICOS (TEN / NANCY — DOBLE C)
+   ============================================================ */
+function drawElasticTenNails(ctx, px, item, stroke, fill, lw) {
+  const isProfile = item.viewMode === 'profile';
+  const len = Number(item.lengthMm || 280) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const dia = Math.max(2.2, Number(item.diameterMm || 3.0) * px);
+  const spread = (Number(item.widthMm || 22) * Number(item.widthScale || 1) * px) / 2;
+  const bow = isProfile ? spread * 0.42 : spread;
+
+  const drawSingleTen = (side, col) => {
+    const entryX = side * (bow * 1.15);
+    const entryY = halfL - 6 * px;
+    const apexX = -side * bow;
+    const tipX = side * (bow * 0.85);
+    const tipY = -halfL + 6 * px;
+
+    ctx.beginPath();
+    // Cola distal doblada de inserción
+    ctx.moveTo(entryX + side * 6 * px, halfL + 4 * px);
+    ctx.lineTo(entryX, entryY);
+    // Curva elástica en C opuesta con ápex en el foco diafisario
+    ctx.bezierCurveTo(
+      entryX * 0.2, halfL * 0.45,
+      apexX * 1.18, halfL * 0.12,
+      apexX, 0
+    );
+    ctx.bezierCurveTo(
+      apexX * 1.18, -halfL * 0.16,
+      tipX * 0.2, -halfL * 0.55,
+      tipX, tipY
+    );
+    // Punta en esquí / palo de hockey metafisaria
+    ctx.quadraticCurveTo(tipX + side * 4.5 * px, tipY - 5 * px, tipX + side * 1.5 * px, -halfL);
+    strokeLineWithHalo(ctx, col, dia);
+  };
+
+  drawSingleTen(-1, stroke);
+  drawSingleTen(1, stroke === '#22ff66' ? '#00e5ff' : '#ffee00');
+}
+
+/* ============================================================
+   15. FIJADOR EXTERNO PUENTE / DELTA TRANSARTICULAR
+   ============================================================ */
+function drawBridgingExtFixator(ctx, px, item, stroke, fill, lw, opts) {
+  const fxSpec = getBridgingFixatorVariantSpec(item.fixatorVariant || 'knee_elbow_bridge');
+  const isProfile = item.viewMode === 'profile';
+  const len = Number(item.lengthMm || 300) * Number(item.lengthScale || 1) * px;
+  const halfL = len / 2;
+  const ws = Number(item.widthScale || 1);
+  const barW = Math.max(4.5, 6.2 * ws * px);
+
+  if (fxSpec.id === 'ankle_delta') {
+    const barX = (isProfile ? -28 : -32) * px;
+    const calcY = halfL - 36 * px;
+    const foreX = (isProfile ? 14 : -10) * px;
+    const foreY = halfL - 8 * px;
+    const oppX = isProfile ? 22 * px : 34 * px;
+
+    // Barra vertical tibial principal
+    ctx.beginPath();
+    ctx.rect(barX - barW / 2, -halfL + 10 * px, barW, len - 42 * px);
+    fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+    // Segundo puntal formando el marco Delta / triángulo sobre tobillo y calcáneo
+    ctx.beginPath();
+    ctx.moveTo(barX, -halfL + 72 * px);
+    ctx.lineTo(oppX, calcY);
+    ctx.lineTo(foreX, foreY);
+    ctx.lineTo(barX, calcY);
+    strokeLineWithHalo(ctx, stroke, Math.max(3.6, barW * 0.78));
+
+    // Rótulas / clamps en las uniones del marco Delta
+    [
+      { x: barX, y: -halfL + 26 * px },
+      { x: barX, y: -halfL + 66 * px },
+      { x: barX, y: calcY },
+      { x: oppX, y: calcY },
+      { x: foreX, y: foreY }
+    ].forEach((c) => {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, barW * 0.92, 0, Math.PI * 2);
+      fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.9)', lw * 0.8);
+    });
+
+    renderAdvancedScrews(ctx, px, item, lw, opts);
+    return;
+  }
+
+  // Puente Articular (Rodilla / Codo): 2 barras de carbono + rótula tubo-tubo central
+  const barX = -34 * px;
+  const barTopX = barX - 2.5 * px;
+  const barBotX = barX + 2.5 * px;
+
+  ctx.beginPath();
+  ctx.rect(barTopX - barW / 2, -halfL + 6 * px, barW, halfL + 10 * px);
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  ctx.beginPath();
+  ctx.rect(barBotX - barW / 2, -16 * px, barW, halfL + 10 * px);
+  fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  // Rótula central tubo-tubo (articulación puente)
+  ctx.beginPath();
+  ctx.rect(barX - barW * 1.15, -10 * px, barW * 2.3, 20 * px);
+  fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.92)', lw * 0.9);
+
+  // Rótulas pin-barra
+  [-halfL + 22 * px, -halfL + 62 * px, halfL - 62 * px, halfL - 22 * px].forEach((py, idx) => {
+    const cx = idx < 2 ? barTopX : barBotX;
+    ctx.beginPath();
+    ctx.arc(cx, py, barW * 0.85, 0, Math.PI * 2);
+    fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.9)', lw * 0.78);
+  });
+
+  renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
 export function describeAdvancedTraumaImplant(item) {
   const spec = ADVANCED_TRAUMA_CATALOG[item?.type];
   if (!spec) return 'Implante';
   const side = item.flipped === -1 ? 'Izq.' : 'Der.';
   const view = getAdvancedViewLabel(item);
-  const isNail = item.type === 'nail_humerus' || item.type === 'nail_femur_retrograde';
-  const lpTag = item.type !== 'tension_band' && !isNail && item.lowProfile !== false ? ' Bajo Perfil' : '';
+  const isNail =
+    item.type === 'nail_humerus' ||
+    item.type === 'nail_femur_retrograde' ||
+    item.type === 'nail_elastic_ten';
+  const noLp =
+    item.type === 'tension_band' ||
+    item.type === 'screw_cannulated_herbert' ||
+    item.type === 'cerclage_cable' ||
+    item.type === 'ext_fixator_bridging' ||
+    isNail;
+  const lpTag = !noLp && item.lowProfile !== false ? ' Bajo Perfil' : '';
 
   if (item.type === 'tension_band') {
     const v = spec.variants.find((x) => x.id === item.variant)?.label || 'Obenque';
     const wTxt = item.variant === 'patella_k' && item.viewMode !== 'profile' ? ` (ancho ${Math.round(item.widthMm || 22)} mm)` : '';
     return `${spec.name} · ${v}${wTxt} · ${view}`;
   }
+  if (item.type === 'screw_cannulated_herbert') {
+    const v = item.variant === 'herbert_headless' ? 'Herbert Sin Cabeza' : 'Canulado c/ Arandela';
+    return `Tornillo ${v} (${view}) · Ø${item.diameterMm || 6.5} × ${Math.round((item.lengthMm || 75) * (item.lengthScale || 1))} mm`;
+  }
+  if (item.type === 'cerclage_cable') {
+    const v = item.variant === 'wire_twist' ? 'Alambre Cerclaje' : 'Cable + Grapa';
+    const cnt = clamp(Number(item.cableCount || 2), 1, 3);
+    return `${cnt}× ${v} (${view}) · Ø hueso ~${Math.round((item.widthMm || 34) * (item.widthScale || 1))} mm`;
+  }
   if (isNail) {
-    const defDia = item.type === 'nail_femur_retrograde' ? 11 : 8;
-    return `${spec.name} (${side}, ${view}) · Ø${item.diameterMm || defDia} × ${Math.round((item.lengthMm || 240) * (item.lengthScale || 1))} mm`;
+    const defDia = item.type === 'nail_femur_retrograde' ? 11 : item.type === 'nail_elastic_ten' ? 3.0 : 8;
+    const defLen = item.type === 'nail_elastic_ten' ? 280 : 240;
+    return `${spec.name} (${side}, ${view}) · Ø${item.diameterMm || defDia} × ${Math.round((item.lengthMm || defLen) * (item.lengthScale || 1))} mm`;
   }
   const screws = Array.isArray(item.screws) ? item.screws : [];
   const active = screws.filter((s) => s.active);
-  const scTag = screws.length ? ` · ${active.length}/${screws.length} torn.` : '';
+  const scTag = screws.length ? ` · ${active.length}/${screws.length} ${item.type === 'ext_fixator_bridging' ? 'pines' : 'torn.'}` : '';
 
   if (item.type === 'plate_recon_malleable') {
     const vSpec = getReconVariantSpec(item.reconVariant || 'straight');
@@ -3245,6 +4441,23 @@ export function describeAdvancedTraumaImplant(item) {
   if (item.type === 'plate_pilon_ankle') {
     const pSpec = getPilonVariantSpec(item.pilonVariant || 'medial_distal_tibia');
     return `Placa ${pSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || pSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'plate_dorsal_radius') {
+    const dSpec = getDorsalRadiusVariantSpec(item.dorsalVariant || 'dorsal_intermediate');
+    return `Placa Radio ${dSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || dSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'plate_periprosthetic_femur') {
+    const ppSpec = getPeriprostheticVariantSpec(item.periprostheticVariant || 'proximal_hook_cable');
+    const cTag = Number(item.cableCount ?? 2) > 0 ? ` + ${item.cableCount ?? 2} cables` : '';
+    return `Placa ${ppSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || ppSpec.defaultHoles} orif.${cTag}${scTag}`;
+  }
+  if (item.type === 'plate_tibial_plateau_medial') {
+    const tpSpec = getTibialPlateauVariantSpec(item.plateauVariant || 'medial_rafting');
+    return `Placa ${tpSpec.shortLabel}${lpTag} (${side}, ${view}) · ${item.holes || tpSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'ext_fixator_bridging') {
+    const fxSpec = getBridgingFixatorVariantSpec(item.fixatorVariant || 'knee_elbow_bridge');
+    return `Fijador ${fxSpec.shortLabel} (${side}, ${view}) · Pines Ø${item.pinDiameterMm || 5} mm · ${Math.round((item.lengthMm || 300) * (item.lengthScale || 1))} mm${scTag}`;
   }
 
   return `${spec.name}${lpTag} (${side}, ${view}) · ${item.holes || 8} orif.${scTag}`;
@@ -3294,6 +4507,27 @@ export function drawAdvancedTraumaImplant(ctx, engine, calibration, item, opts =
       break;
     case 'plate_olecranon':
       drawOlecranonPlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'screw_cannulated_herbert':
+      drawCannulatedHerbertScrew(ctx, px, item, stroke, fill, lw);
+      break;
+    case 'cerclage_cable':
+      drawCerclageCable(ctx, px, item, stroke, fill, lw);
+      break;
+    case 'plate_dorsal_radius':
+      drawDorsalRadiusPlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'plate_periprosthetic_femur':
+      drawPeriprostheticFemurPlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'plate_tibial_plateau_medial':
+      drawTibialPlateauMedialPlate(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    case 'nail_elastic_ten':
+      drawElasticTenNails(ctx, px, item, stroke, fill, lw);
+      break;
+    case 'ext_fixator_bridging':
+      drawBridgingExtFixator(ctx, px, item, stroke, fill, lw, opts);
       break;
   }
 

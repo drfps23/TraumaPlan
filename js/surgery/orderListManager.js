@@ -10,34 +10,47 @@
 import { mapProsthesisToCommercialSet } from '../arthroplasty/arthroplastyPanel.js';
 import {
   getReconVariantSpec,
-  getPilonVariantSpec
+  getPilonVariantSpec,
+  getDorsalRadiusVariantSpec,
+  getPeriprostheticVariantSpec,
+  getTibialPlateauVariantSpec,
+  getBridgingFixatorVariantSpec
 } from './advancedTraumaImplants.js';
 import { getCurrentLang, translateText } from '../core/i18n.js';
 
 const PLAN_B_CATALOG = [
-  { group: 'Trauma · Placas y Tornillos', items: [
+  { group: 'Trauma · Tornillos y Cerclaje', items: [
+    'Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas + guías',
+    'Caja de Tornillos de Compresión Sin Cabeza / Herbert (2.4 / 3.0 / 4.5 mm)',
+    'Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)',
+    'Set de Cerclaje Metálico (cables multifilamento + grapas crimp + tensor / alambre 1.2–1.5 mm)'
+  ]},
+  { group: 'Trauma · Placas', items: [
     'Set completo Placas LCP 3.5 mm (pequeños fragmentos) + tornillos',
     'Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos',
-    'Set completo Placa Condilar / LISS (fémur distal / tibia proximal)',
-    'Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)',
+    'Set completo Placas de Reconstrucción Maleables 3.5 mm (Recta, Curva Pelvis R88, En J, En Y, Spring y Sínfisis) + grifas',
+    'Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm)',
     'Set completo Placa Húmero Proximal (PHILOS)',
     'Set completo Placa Helicoidal de Húmero (MIPO 90° Der./Izq.) + tornillos 3.5 mm',
     'Set completo Placas Condilares de Húmero Distal (Medial + Dorsolateral 3.5/2.7 mm)',
     'Set completo Placa Anatómica de Olécranon con Gancho Proximal (3.5/2.7 mm + tornillo Home-Run)',
-    'Set completo Placas de Reconstrucción Maleables 3.5 mm (Recta, Curva Pelvis R88, En J, En Y, Spring y Sínfisis) + grifas',
-    'Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm)',
-    'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
     'Set completo Placa Volar Radio Distal (DVR ángulo variable)',
-    'Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)',
-    'Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas'
+    'Set completo Placas Dorsales de Radio Distal (Columna Intermedia / Radial 2.4 mm)',
+    'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
+    'Set completo Placa Periprotésica de Fémur 4.5 mm + cables de cerclaje + tornillos unicorticales/bloqueados',
+    'Set completo Placa Condilar / LISS (fémur distal / tibia proximal lateral)',
+    'Set completo Placa Platillo Tibial Medial / Posteromedial (3.5 mm + tornillos rafting)',
+    'Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)'
   ]},
   { group: 'Trauma · Clavos y Fijación Externa', items: [
     'Set completo Clavo Endomedular de Húmero (Ø7–10 mm, todas las longitudes + bloqueos)',
+    'Set completo Clavo Cefalomedular corto y largo (Der./Izq.)',
     'Set completo Clavo Endomedular de Fémur Estándar (todos los Ø y longitudes)',
     'Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales)',
     'Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)',
-    'Set completo Clavo Cefalomedular corto y largo (Der./Izq.)',
-    'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)'
+    'Set completo Clavos Elásticos Pediátricos de Titanio (TEN / Nancy Ø2.0–4.0 mm)',
+    'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)',
+    'Set de Fijación Externa Transarticular / Marco Delta (puente rodilla/codo/tobillo + pines Schanz/Steinmann)'
   ]},
   { group: 'Artroplastia Pro (Prótesis)', items: [
     'Set completo Hemiartroplastia Monopolar Thompson (cementada)',
@@ -109,7 +122,7 @@ function buildScrewOrderSummary(imp) {
     imp.type === 'nail_cephalomedullary' ||
     imp.type === 'nail_humerus' ||
     imp.type === 'nail_femur_retrograde';
-  const isFixator = imp.type === 'ext_fixator';
+  const isFixator = imp.type === 'ext_fixator' || imp.type === 'ext_fixator_bridging';
 
   let lockCount = 0;
   let cortCount = 0;
@@ -266,8 +279,100 @@ function mapTraumaImplantToSet(imp) {
     return mapReconVariantToSet(imp, side, holes, len, screwSummary);
   }
 
+  if (imp.type === 'screw_cannulated_herbert') {
+    const isHerb = imp.variant === 'herbert_headless';
+    const dTxt = dia || (isHerb ? 'Ø3.0 mm' : 'Ø6.5 mm');
+    return {
+      key: `tr_cann_${imp.variant || 'cannulated_washer'}_${dTxt}`,
+      setName: isHerb
+        ? 'Caja de Tornillos de Compresión Sin Cabeza / Herbert (Ø2.4 / 3.0 / 4.5 mm + guías y brocas canuladas)'
+        : 'Caja de Tornillos Canulados con Arandelas (Ø4.0 / 6.5 / 7.3 mm + agujas guía y brocas canuladas)',
+      system: isHerb ? 'Herbert / Sin Cabeza' : 'Canulados c/ Arandela',
+      detail: `Ref. orientativa: ${[dTxt, len].filter(Boolean).join(' × ')}`
+    };
+  }
+
+  if (imp.type === 'cerclage_cable') {
+    const isWire = imp.variant === 'wire_twist';
+    const cnt = Math.max(1, Number(imp.cableCount || 2));
+    const wDia = Math.round((imp.widthMm || 34) * (imp.widthScale || 1) * (imp.sizeScale || 1));
+    return {
+      key: `tr_cerclage_${imp.variant || 'cable_crimp'}`,
+      setName: isWire
+        ? 'Set de Alambres de Cerclaje Quirúrgico (1.0 / 1.2 / 1.5 mm) + pasahilos y pinza tensora'
+        : 'Set de Cables Metálicos de Cerclaje + Grapas (Crimp) + tensor dinamométrico y pasacables',
+      system: isWire ? 'Cerclaje con Alambre' : 'Cerclaje con Cable + Crimp',
+      detail: `Ref. orientativa: ${cnt}× bandas · Ø óseo ~${wDia} mm`
+    };
+  }
+
   if (imp.type === 'plate_pilon_ankle') {
     return mapPilonVariantToSet(imp, side, holes, len, screwSummary);
+  }
+
+  if (imp.type === 'plate_dorsal_radius') {
+    const dSpec = getDorsalRadiusVariantSpec(imp.dorsalVariant || 'dorsal_intermediate');
+    const detDr = [side, dSpec.shortLabel, imp.lowProfile !== false ? 'Bajo Perfil' : '', holes, len, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_dorsal_radius_${dSpec.id}`,
+      setName: `Set completo Placas Dorsales de Radio Distal 2.4 mm (${dSpec.shortLabel}, Der./Izq.) + tornillos bloqueados/corticales`,
+      system: `Radio Distal Dorsal (${dSpec.shortLabel})`,
+      detail: detDr ? `Ref. orientativa: ${detDr}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_periprosthetic_femur') {
+    const ppSpec = getPeriprostheticVariantSpec(imp.periprostheticVariant || 'proximal_hook_cable');
+    const cCnt = Number(imp.cableCount ?? 2);
+    const detPp = [side, ppSpec.shortLabel, holes, len, cCnt > 0 ? `${cCnt} cables cerclaje` : '', screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_periprosthetic_${ppSpec.id}`,
+      setName: 'Set completo Placa Periprotésica de Fémur 4.5 mm (Der./Izq., todas las longitudes) + cables cerclaje, grapas y tornillos unicorticales/bloqueados',
+      system: `Fémur Periprotésico (${ppSpec.shortLabel})`,
+      detail: detPp ? `Ref. orientativa: ${detPp}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_tibial_plateau_medial') {
+    const tpSpec = getTibialPlateauVariantSpec(imp.plateauVariant || 'medial_rafting');
+    const detTp = [side, tpSpec.shortLabel, imp.lowProfile !== false ? 'Bajo Perfil' : '', holes, len, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_tibial_plateau_${tpSpec.id}`,
+      setName: `Set completo Placa Platillo Tibial ${tpSpec.shortLabel} 3.5 mm (Der./Izq.) + tornillos bloqueados rafting y antideslizantes`,
+      system: `Tibia Proximal · ${tpSpec.shortLabel} (3.5 mm)`,
+      detail: detTp ? `Ref. orientativa: ${detTp}` : ''
+    };
+  }
+
+  if (imp.type === 'nail_elastic_ten') {
+    const detTen = [side, dia || 'Ø3.0 mm', len, 'par de clavos en doble C'].filter(Boolean).join(' · ');
+    return {
+      key: 'tr_nail_elastic_ten',
+      setName: 'Set completo Clavos Elásticos Pediátricos de Titanio (TEN / Nancy, Ø2.0–4.0 mm) + impactor, doblador y cortador',
+      system: 'Clavos Elásticos TEN (Pediátrico)',
+      detail: detTen ? `Ref. orientativa: ${detTen}` : ''
+    };
+  }
+
+  if (imp.type === 'ext_fixator_bridging') {
+    const fxSpec = getBridgingFixatorVariantSpec(imp.fixatorVariant || 'knee_elbow_bridge');
+    const detFx = [side, fxSpec.shortLabel, `pines Ø${imp.pinDiameterMm || 5} mm`, len, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_fixator_bridge_${fxSpec.id}`,
+      setName: fxSpec.id === 'ankle_delta'
+        ? 'Set completo Fijador Externo Marco Delta de Tobillo / Pilón (barras carbono, rótulas, pines Schanz y pin transcalcáneo Steinmann)'
+        : 'Set completo Fijador Externo Puente Transarticular (barras carbono, rótulas tubo-tubo y pines Schanz 4–6 mm)',
+      system: `Fijación Externa · ${fxSpec.shortLabel}`,
+      detail: detFx ? `Ref. orientativa: ${detFx}` : ''
+    };
   }
 
   const cephTxt = imp.type === 'nail_cephalomedullary' ? `${imp.cephalicCount === 2 ? '2' : '1'} cefál.` : '';
@@ -680,7 +785,12 @@ export class OrderListManager {
       const cb = this.overlay.querySelector('input[data-extra-id="pmma"]');
       if (cb) cb.checked = true;
     }
-    const hasTension = (ctx.implants || []).some((i) => i.type === 'tension_band');
+    const hasTension = (ctx.implants || []).some(
+      (i) =>
+        i.type === 'tension_band' ||
+        i.type === 'cerclage_cable' ||
+        (i.type === 'plate_periprosthetic_femur' && Number(i.cableCount ?? 2) > 0)
+    );
     if (hasTension) {
       this.selectedExtras.add('cerclage');
       const cb = this.overlay.querySelector('input[data-extra-id="cerclage"]');
