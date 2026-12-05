@@ -316,274 +316,441 @@
               <p class="pane-desc">Anotaciones quirúrgicas, diámetro de canal, CORA/osteotomías, reducción de fragmentos y plantillas escalables con tornillos calibrables.</p>
 
               <div id="surgical-tools-list" class="tools-list">
-                <div style="margin:2px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Anotaciones y Canal Medular
-                </div>
+                <!-- 1. PLANIFICACIÓN, CORA Y REDUCCIÓN -->
+                <details class="tp-surg-cat" id="tp-cat-wrap-planning">
+                  <summary>
+                    <span class="tp-surg-cat-left"><span>📐</span><span>Planificación, CORA y Reducción</span></span>
+                    <span class="tp-surg-cat-right"><span class="tp-surg-cat-count">9</span><span class="tp-surg-cat-chev">▸</span></span>
+                  </summary>
+                  <div class="tp-surg-cat-body" id="tp-cat-planning">
+                    <div class="tp-surg-subhead">Anotaciones y Canal Medular</div>
 
-                <button type="button" class="tool-btn" data-surgery-annot="surg_canal_diameter">
-                  <span class="tool-icon">↔</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Diámetro de Canal (Istmo)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cortical a cortical interna · Ref. calibre clavo</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-surgery-annot="surg_canal_diameter">
+                      <span class="tool-icon">↔</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Diámetro de Canal (Istmo)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cortical a cortical interna · Ref. calibre clavo</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-surgery-annot="surg_osteotomy_line">
-                  <span class="tool-icon">✂</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Línea de Corte / Osteotomía</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Plano libre de corte · Longitud e inclinación</span>
-                  </span>
-                </button>
+                    <button type="button" class="tool-btn" data-surgery-annot="surg_osteotomy_line">
+                      <span class="tool-icon">✂</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Línea de Corte / Osteotomía</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Plano libre de corte · Longitud e inclinación</span>
+                      </span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-surgery-annot="surg_arrow">
-                  <span class="tool-icon">➔</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Flecha Quirúrgica + Texto</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Señalar fragmento, entrada o zona de riesgo</span>
-                  </span>
-                </button>
+                    <button type="button" class="tool-btn" data-surgery-annot="surg_arrow">
+                      <span class="tool-icon">➔</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Flecha Quirúrgica + Texto</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Señalar fragmento, entrada o zona de riesgo</span>
+                      </span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-surgery-annot="surg_text_note">
-                  <span class="tool-icon">🏷️</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Nota / Etiqueta Libre</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Texto movible y editable sobre la radiografía</span>
-                  </span>
-                </button>
+                    <button type="button" class="tool-btn" data-surgery-annot="surg_text_note">
+                      <span class="tool-icon">🏷️</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Nota / Etiqueta Libre</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Texto movible y editable sobre la radiografía</span>
+                      </span>
+                    </button>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  CORA y Osteotomías (Paley)
-                </div>
+                    <div class="tp-surg-subhead">CORA y Osteotomías (Paley)</div>
 
-                <div style="display:flex;align-items:stretch;gap:5px;">
-                  <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_opening" style="flex:1;min-width:0;">
-                    <span class="tool-icon">📐</span>
-                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Apertura</span>
-                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de apertura (Opening Wedge)</span>
-                    </span>
-                  </button>
-                  <button type="button" data-surgery-cora-info="surgery_cora_opening" title="Ver protocolo de CORA Apertura" aria-label="Protocolo CORA Apertura" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
-                </div>
+                    <div style="display:flex;align-items:stretch;gap:5px;">
+                      <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_opening" style="flex:1;min-width:0;">
+                        <span class="tool-icon">📐</span>
+                        <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                          <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Apertura</span>
+                          <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de apertura (Opening Wedge)</span>
+                        </span>
+                      </button>
+                      <button type="button" data-surgery-cora-info="surgery_cora_opening" title="Ver protocolo de CORA Apertura" aria-label="Protocolo CORA Apertura" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                    </div>
 
-                <div style="display:flex;align-items:stretch;gap:5px;">
-                  <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_closing" style="flex:1;min-width:0;">
-                    <span class="tool-icon">📐</span>
-                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Cierre</span>
-                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de resección (Closing Wedge)</span>
-                    </span>
-                  </button>
-                  <button type="button" data-surgery-cora-info="surgery_cora_closing" title="Ver protocolo de CORA Cierre" aria-label="Protocolo CORA Cierre" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
-                </div>
+                    <div style="display:flex;align-items:stretch;gap:5px;">
+                      <button type="button" class="tool-btn" data-surgery-cora="surgery_cora_closing" style="flex:1;min-width:0;">
+                        <span class="tool-icon">📐</span>
+                        <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                          <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">CORA · Cierre</span>
+                          <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Cuña de resección (Closing Wedge)</span>
+                        </span>
+                      </button>
+                      <button type="button" data-surgery-cora-info="surgery_cora_closing" title="Ver protocolo de CORA Cierre" aria-label="Protocolo CORA Cierre" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                    </div>
 
-                <button type="button" id="btn-simulate-osteotomy" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
-                  <span class="tool-icon">⚡</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Simular Osteotomía (CORA)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Corta y alinea el hueso automáticamente</span>
-                  </span>
-                </button>
+                    <button type="button" id="btn-simulate-osteotomy" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                      <span class="tool-icon">⚡</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Simular Osteotomía (CORA)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Corta y alinea el hueso automáticamente</span>
+                      </span>
+                    </button>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Reducción de la Fractura
-                </div>
+                    <div class="tp-surg-subhead">Reducción de la Fractura</div>
 
-                <div style="display:flex;align-items:stretch;gap:5px;">
-                  <button type="button" id="btn-cut-fragment" class="tool-btn" style="flex:1;min-width:0;">
-                    <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
-                      <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                        <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                      </svg>
-                    </span>
-                    <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                      <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
-                      <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rodear, cerrar y rotar sobre bisagra</span>
-                    </span>
-                  </button>
-                  <button type="button" id="btn-cut-fragment-info" title="Cómo recortar y reducir un fragmento óseo paso a paso" aria-label="Guía de Recortar Fragmento" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
-                </div>
+                    <div style="display:flex;align-items:stretch;gap:5px;">
+                      <button type="button" id="btn-cut-fragment" class="tool-btn" style="flex:1;min-width:0;">
+                        <span class="tool-icon" style="display:inline-flex;align-items:center;justify-content:center;">
+                          <svg viewBox="0 0 24 24" width="16" height="16" style="display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <path d="M12.6 10.2 L20.8 2.8 C21.2 5.2 19.4 8.5 16.2 10.7 L14.1 11.7 Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                            <path d="M12.3 9.9 L14.1 11.7 L5.7 20.5 C4.9 21.3 3.6 21.3 2.9 20.5 C2.2 19.8 2.2 18.6 3.0 17.8 Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                          </svg>
+                        </span>
+                        <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                          <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Recortar Fragmento</span>
+                          <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rodear, cerrar y rotar sobre bisagra</span>
+                        </span>
+                      </button>
+                      <button type="button" id="btn-cut-fragment-info" title="Cómo recortar y reducir un fragmento óseo paso a paso" aria-label="Guía de Recortar Fragmento" style="width:32px;flex-shrink:0;border-radius:6px;border:1px solid #253349;background:#111824;color:#38bdf8;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">ⓘ</button>
+                    </div>
 
-                <button type="button" id="btn-reduce-to-implant" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
-                  <span class="tool-icon">🎯</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Reducir al Implante</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Alinea el fragmento contra la placa o clavo</span>
-                  </span>
-                </button>
+                    <button type="button" id="btn-reduce-to-implant" class="tool-btn" style="border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.1);">
+                      <span class="tool-icon">🎯</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#6ee7b7;">Reducir al Implante</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Alinea el fragmento contra la placa o clavo</span>
+                      </span>
+                    </button>
+                  </div>
+                </details>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Placas Bloqueadas y Especiales
-                </div>
+                <!-- 2. TORNILLOS, AGUJAS Y CERCLAJE -->
+                <details class="tp-surg-cat" id="tp-cat-wrap-screws">
+                  <summary>
+                    <span class="tp-surg-cat-left"><span>🪛</span><span>Tornillos y Cerclaje</span></span>
+                    <span class="tp-surg-cat-right"><span class="tp-surg-cat-count">6</span><span class="tp-surg-cat-chev">▸</span></span>
+                  </summary>
+                  <div class="tp-surg-cat-body" id="tp-cat-screws">
+                    <button type="button" class="tool-btn" data-add-implant="screw_cortical">
+                      <span class="tool-icon">🪛</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rosca completa · Ø2.4–7.3 mm · Lat/Axial</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="lcp_straight">
-                  <span class="tool-icon">🔩</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="screw_cancellous_partial">
+                      <span class="tool-icon">🪛</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Parcial</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Compresión interfragmentaria · Ø2.4–7.3 mm</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_clavicle">
-                  <span class="tool-icon">🦴</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Anatómica Clavícula</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Curva en S · Der./Izq. · Superior / AP</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="screw_cancellous_full">
+                      <span class="tool-icon">🪛</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Completa</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Posición y sostén metafisario · Ø2.4–7.3 mm</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_hook">
-                  <span class="tool-icon">🪝</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Gancho Clavicular</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Gancho subacromial · Der./Izq. · AP/Sup</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="screw_cannulated_herbert">
+                      <span class="tool-icon">🪛</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Canulado / Herbert (Sin Cabeza)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Canulado c/ Arandela (4.0–7.3) · Herbert (2.4–4.5)</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_dhs">
-                  <span class="tool-icon">📐</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Sistema DHS (135°)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Tornillo deslizante 130–140° + Placa 4.5</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="tension_band">
+                      <span class="tool-icon">∞</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Banda de Tensión (Obenque)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rótula / Olécranon · 2 Agujas K o Tornillo Ø6.5</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_dvr">
-                  <span class="tool-icon">🦴</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Volar Muñeca (DVR)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ángulo variable · Doble fila distal · AP/Lat</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="cerclage_cable">
+                      <span class="tool-icon">➰</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Cerclaje / Cable Metálico</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1–3 Cables c/ Grapa Crimp o Alambre · AP/Axial</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+                  </div>
+                </details>
 
-                <button type="button" class="tool-btn" data-add-implant="lcp_t">
-                  <span class="tool-icon">🔩</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en T (LCP-T)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Radio distal / tibia · Frente/Perfil + Espejo</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                <!-- 3. PLACAS (TODAS LAS PLACAS ORGANIZADAS POR REGIÓN) -->
+                <details class="tp-surg-cat" id="tp-cat-wrap-plates">
+                  <summary>
+                    <span class="tp-surg-cat-left"><span>🔩</span><span>Placas</span></span>
+                    <span class="tp-surg-cat-right"><span class="tp-surg-cat-count">18</span><span class="tp-surg-cat-chev">▸</span></span>
+                  </summary>
+                  <div class="tp-surg-cat-body" id="tp-cat-plates">
+                    <div class="tp-surg-subhead">Básicas y Reconstrucción</div>
 
-                <button type="button" class="tool-btn" data-add-implant="lcp_l">
-                  <span class="tool-icon">🔩</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en L (LCP-L)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Soporte medial/lateral · Frente/Perfil + Espejo</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="lcp_straight">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Recta (LCP)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">2.4 / 2.7 / 3.5 / 4.5 mm · Frente o Perfil</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_philos">
-                  <span class="tool-icon">🦴</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Húmero Prox. (PHILOS)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Abanico cefálico + Calcar D/E · Frente/Perfil</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="lcp_t">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en T (LCP-T)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Radio distal / tibia · Frente/Perfil + Espejo</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="plate_liss">
-                  <span class="tool-icon">🦴</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar / LISS</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Fémur distal / tibia prox. · Frente/Perfil</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="lcp_l">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa en L (LCP-L)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Soporte medial/lateral · Frente/Perfil + Espejo</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Obenque y Tornillos
-                </div>
+                    <button type="button" class="tool-btn" data-add-implant="plate_recon_malleable">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placas de Reconstrucción Maleables</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recta · Curva Pelvis · En J · En Y · Spring · Sínfisis · Calcáneo</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="tension_band">
-                  <span class="tool-icon">∞</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Banda de Tensión (Obenque)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Patela / Olécranon · Agujas K o Tornillos + 8</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <div class="tp-surg-subhead">Miembro Superior</div>
 
-                <button type="button" class="tool-btn" data-add-implant="screw_cortical">
-                  <span class="tool-icon">🪛</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Tornillo Cortical</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Rosca completa · Ø2.4–7.3 mm · Lat/Axial</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_clavicle">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Anatómica Clavícula</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Curva en S · Der./Izq. · Superior / AP</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="screw_cancellous_partial">
-                  <span class="tool-icon">🪛</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Parcial</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Compresión interfragmentaria · Ø2.4–7.3 mm</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_hook">
+                      <span class="tool-icon">🪝</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Gancho Clavicular</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Gancho subacromial · Der./Izq. · AP/Sup</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="screw_cancellous_full">
-                  <span class="tool-icon">🪛</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Esponjoso Rosca Completa</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Posición y sostén metafisario · Ø2.4–7.3 mm</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_philos">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Húmero Prox. (PHILOS)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Abanico cefálico + Calcar D/E · Frente/Perfil</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Clavos Endomedulares (AP / Perfil)
-                </div>
+                    <button type="button" class="tool-btn" data-add-implant="plate_humeral_helical">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Helicoidal de Húmero (MIPO)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Torsión 90° (Lateral proximal → Anterior distal) · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="nail_tibia">
-                  <span class="tool-icon">📍</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo de Tibia</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto AP / Curva Herzog Perfil · Bloq. calibr.</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_humerus_distal_medial">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar Húmero Distal — Medial</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Columna Medial 3.5/2.7 mm (AP / Lateral)</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="nail_femur_std">
-                  <span class="tool-icon">📍</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Estándar</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">120° TM→tm + Transv. + Distales · 1ª/2ª Gen</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_humerus_distal_lateral">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar Húmero Distal — Dorsolateral</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Columna Lateral 3.5/2.7 mm (AP / Lateral)</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="nail_cephalomedullary">
-                  <span class="tool-icon">📍</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Cefalomedular (3ª/4ª)</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos calibrables · AP/Lat</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_olecranon">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Anatómica de Olécranon</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Gancho proximal + Tornillo Home-Run + Coronoideo (Lat / AP)</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <div style="margin:9px 0 3px;font-size:10.5px;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;font-weight:700;">
-                  Fijación Externa
-                </div>
+                    <button type="button" class="tool-btn" data-add-implant="plate_dvr">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Volar Muñeca (DVR)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Ángulo variable · Doble fila distal · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
-                <button type="button" class="tool-btn" data-add-implant="ext_fixator">
-                  <span class="tool-icon">🔧</span>
-                  <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
-                    <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Monolateral</span>
-                    <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz calibrables · AP/Lat</span>
-                  </span>
-                  <span class="soon-tag">mm</span>
-                </button>
+                    <button type="button" class="tool-btn" data-add-implant="plate_dorsal_radius">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Dorsal de Radio Distal</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Columna Intermedia / Radial 2.4 mm · Bajo Perfil · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
 
+                    <div class="tp-surg-subhead">Cadera, Fémur y Rodilla</div>
+
+                    <button type="button" class="tool-btn" data-add-implant="plate_dhs">
+                      <span class="tool-icon">📐</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Sistema DHS (135°)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Tornillo deslizante 130–140° + Placa 4.5</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="plate_periprosthetic_femur">
+                      <span class="tool-icon">🔩</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Periprotésica de Fémur (+ Cables)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Proximal / Diáfisis 4.5 mm · Cables de Cerclaje + Bloqueos</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="plate_liss">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Condilar / LISS</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Fémur distal / tibia prox. lateral · Frente/Perfil</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="plate_tibial_plateau_medial">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placa Platillo Tibial Medial / Posteromedial</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Sostén Medial / Posteromedial 3.5 mm + Rafting · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <div class="tp-surg-subhead">Pilón Tibial y Tobillo</div>
+
+                    <button type="button" class="tool-btn" data-add-implant="plate_pilon_ankle">
+                      <span class="tool-icon">🦴</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Placas Pilón Tibial y Tobillo</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Medial · Anterolateral (Chaput) · Posterior · Peroné Distal</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+                  </div>
+                </details>
+
+                <!-- 4. CLAVOS ENDOMEDULARES (TODOS LOS CLAVOS JUNTOS) -->
+                <details class="tp-surg-cat" id="tp-cat-wrap-nails">
+                  <summary>
+                    <span class="tp-surg-cat-left"><span>📍</span><span>Clavos Endomedulares</span></span>
+                    <span class="tp-surg-cat-right"><span class="tp-surg-cat-count">6</span><span class="tp-surg-cat-chev">▸</span></span>
+                  </summary>
+                  <div class="tp-surg-cat-body" id="tp-cat-nails">
+                    <button type="button" class="tool-btn" data-add-implant="nail_humerus">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Endomedular de Húmero</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Clavo Humeral Multibloqueo (AP / Lateral)</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="nail_cephalomedullary">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Cefalomedular (3ª/4ª)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">1 o 2 tornillos cefálicos calibrables · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="nail_femur_std">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Estándar</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">120° TM→tm + Transv. + Distales · 1ª/2ª Gen</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="nail_femur_retrograde">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo Femoral Retrógrado</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Fémur Distal / Diafisario · Bloq. Condilares + Prox.</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="nail_tibia">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavo de Tibia</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Recto AP / Curva Herzog Perfil · Bloq. calibr.</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="nail_elastic_ten">
+                      <span class="tool-icon">📍</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Clavos Elásticos Pediátricos (TEN / Nancy)</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Doble C Opuesta · Ø2.0–4.0 mm · Arco calibrable</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+                  </div>
+                </details>
+
+                <!-- 5. FIJACIÓN EXTERNA -->
+                <details class="tp-surg-cat" id="tp-cat-wrap-fixators">
+                  <summary>
+                    <span class="tp-surg-cat-left"><span>🔧</span><span>Fijación Externa</span></span>
+                    <span class="tp-surg-cat-right"><span class="tp-surg-cat-count">2</span><span class="tp-surg-cat-chev">▸</span></span>
+                  </summary>
+                  <div class="tp-surg-cat-body" id="tp-cat-fixators">
+                    <button type="button" class="tool-btn" data-add-implant="ext_fixator">
+                      <span class="tool-icon">🔧</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Monolateral</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Barra + 2–8 pines Schanz calibrables · AP/Lat</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+
+                    <button type="button" class="tool-btn" data-add-implant="ext_fixator_bridging">
+                      <span class="tool-icon">🔧</span>
+                      <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                        <span style="font-weight:700;font-size:12.5px;color:#f1f5f9;">Fijador Externo Puente / Delta Transarticular</span>
+                        <span style="font-size:10.5px;color:#94a3b8;font-weight:400;">Puente Rodilla/Codo · Marco Delta Tobillo/Pilón</span>
+                      </span>
+                      <span class="soon-tag">mm</span>
+                    </button>
+                  </div>
+                </details>
+
+                <!-- 6. PRÓTESIS (Artroplastia Pro se inserta aquí automáticamente antes de Solicitud a Casa Comercial) -->
                 <button type="button" id="btn-surgery-order-list" class="tool-btn" style="margin-top:8px;border-color:rgba(16,185,129,0.55);background:rgba(16,185,129,0.14);">
                   <span class="tool-icon">📋</span>
                   <span class="tool-label" style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
