@@ -52,6 +52,11 @@ import {
   MINI_FRAG_VARIANTS,
   getMiniFragVariantSpec,
   getMiniFragLengthMm,
+  PELVIS_QUAD_VARIANTS,
+  getPelvisQuadVariantSpec,
+  getPelvisQuadLengthMm,
+  PELVIC_FIXATOR_VARIANTS,
+  getPelvicFixatorVariantSpec,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   describeAdvancedTraumaImplant
@@ -75,7 +80,8 @@ export const ADV_PLATE_TYPES = new Set([
   'plate_osteotomy_tomofix',
   'plate_prox_femur_fns',
   'plate_patella_mesh',
-  'plate_mini_frag'
+  'plate_mini_frag',
+  'plate_pelvis_quadrilateral'
 ]);
 
 const ADV_NO_SCREW_TYPES = new Set([
@@ -878,6 +884,18 @@ export class ImplantToolbar {
         imp.holes = mHoles;
         fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(mSpec.holeOptions, mHoles, (v) => `${v} orif.`)}</select></div>`);
       }
+    } else if (imp.type === 'plate_pelvis_quadrilateral') {
+      const pqSpec = getPelvisQuadVariantSpec(imp.pelvisVariant || 'suprapectineal_quad');
+      const pqHoles = pqSpec.holeOptions.includes(imp.holes) ? imp.holes : pqSpec.defaultHoles;
+      imp.holes = pqHoles;
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Placa Acetábulo / Stoppa</span><select class="tp-imp-sel" id="tp-adv-pq-var">${PELVIS_QUAD_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === pqSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(pqSpec.holeOptions, pqHoles, (v) => `${v} orif.`)}</select></div>`);
+    } else if (imp.type === 'ext_fixator_pelvic') {
+      const pfSpec = getPelvicFixatorVariantSpec(imp.pelvicFixVariant || 'supraacetabular_anterior');
+      const wMm = Math.round(imp.widthMm || pfSpec.defaultWidthMm);
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Marco Pélvico</span><select class="tp-imp-sel" id="tp-adv-pf-var">${PELVIC_FIXATOR_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === pfSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Ø Pines</span><select class="tp-imp-sel" data-adv-num="pinDiameterMm">${buildOptions(spec.diaOptionsMm, imp.pinDiameterMm || 5, (v) => `Ø${v} mm`)}</select></div>`);
+      extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Ancho</span><input type="range" class="tp-imp-range" data-range="widthMm" min="110" max="320" step="2" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
     } else if (imp.type === 'ext_fixator_bridging') {
       const fxSpec = getBridgingFixatorVariantSpec(imp.fixatorVariant || 'knee_elbow_bridge');
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Marco Transarticular</span><select class="tp-imp-sel" id="tp-adv-fx-var">${BRIDGING_FIXATOR_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === fxSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
@@ -892,7 +910,7 @@ export class ImplantToolbar {
     }
     if (hasScrews) {
       const isAdvNail = imp.type === 'nail_humerus' || imp.type === 'nail_femur_retrograde' || imp.type === 'nail_ttc_hindfoot';
-      const isAdvFix = imp.type === 'ext_fixator_bridging';
+      const isAdvFix = imp.type === 'ext_fixator_bridging' || imp.type === 'ext_fixator_pelvic';
       topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${isAdvFix ? 'Pines' : isAdvNail ? 'Bloqueos' : 'Tornillos'}</button>`);
     }
     if (typeof m.onReduceToImplant === 'function' && (hasScrews || ADV_REDUCIBLE_NO_SCREW_TYPES.has(imp.type))) {
@@ -1077,6 +1095,27 @@ export class ImplantToolbar {
       m.onStatus(`Mini-Fragmento: ${mSpec.label}.`);
       m.onChange();
     });
+    this.bodyEl.querySelector('#tp-adv-pq-var')?.addEventListener('change', (e) => {
+      const pqSpec = getPelvisQuadVariantSpec(e.target.value);
+      imp.pelvisVariant = pqSpec.id;
+      imp.holes = pqSpec.defaultHoles;
+      imp.lengthMm = getPelvisQuadLengthMm(pqSpec.id, imp.holes);
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Placa Pélvica: ${pqSpec.label}. Ajuste los tornillos de Columna Posterior e Infraacetabular desde sus puntas.`);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-pf-var')?.addEventListener('change', (e) => {
+      const pfSpec = getPelvicFixatorVariantSpec(e.target.value);
+      imp.pelvicFixVariant = pfSpec.id;
+      imp.widthMm = pfSpec.defaultWidthMm;
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Fijador Pélvico: ${pfSpec.label}. Arrastre el nodo verde para ajustar el ancho pélvico o las puntas de los pines.`);
+      m.onChange();
+    });
     this.bodyEl.querySelector('#tp-adv-fx-var')?.addEventListener('change', (e) => {
       const fxSpec = getBridgingFixatorVariantSpec(e.target.value);
       imp.fixatorVariant = fxSpec.id;
@@ -1111,6 +1150,8 @@ export class ImplantToolbar {
         imp.lengthMm = getProxFemurFnsLengthMm(imp.fnsVariant || 'fns_130', h);
       } else if (imp.type === 'plate_mini_frag') {
         imp.lengthMm = getMiniFragLengthMm(imp.miniVariant || 'radial_head_t', h);
+      } else if (imp.type === 'plate_pelvis_quadrilateral') {
+        imp.lengthMm = getPelvisQuadLengthMm(imp.pelvisVariant || 'suprapectineal_quad', h);
       } else {
         imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
       }

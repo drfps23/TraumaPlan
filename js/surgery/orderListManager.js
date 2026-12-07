@@ -19,7 +19,9 @@ import {
   getOsteotomyVariantSpec,
   getProxFemurFnsVariantSpec,
   getPatellaMeshVariantSpec,
-  getMiniFragVariantSpec
+  getMiniFragVariantSpec,
+  getPelvisQuadVariantSpec,
+  getPelvicFixatorVariantSpec
 } from './advancedTraumaImplants.js';
 import { getCurrentLang, translateText } from '../core/i18n.js';
 
@@ -36,6 +38,7 @@ const PLAN_B_CATALOG = [
     'Set completo Placas LCP 3.5 mm (pequeños fragmentos) + tornillos',
     'Set completo Placas LCP 4.5 mm (grandes fragmentos) + tornillos',
     'Set completo Placas de Reconstrucción Maleables 3.5 mm (Recta, Curva Pelvis R88, En J, En Y, Spring y Sínfisis) + grifas',
+    'Set completo Placa Suprapectínea / Lámina Cuadrilátera de Acetábulo (Stoppa 3.5 mm, Der./Izq. + tornillos largos hasta 120 mm)',
     'Set completo Placa Perimetral de Calcáneo Bajo Perfil (2.7 / 3.5 mm)',
     'Set completo Placa Húmero Proximal (PHILOS)',
     'Set completo Placa Helicoidal de Húmero (MIPO 90° Der./Izq.) + tornillos 3.5 mm',
@@ -63,7 +66,8 @@ const PLAN_B_CATALOG = [
     'Set completo Clavo Tibiotalocalcáneo TTC Retropié (Ø10–13 mm, 150–300 mm + bloqueos tibiales, talar y calcáneos PA/ML)',
     'Set completo Clavos Elásticos Pediátricos de Titanio (TEN / Nancy Ø2.0–4.0 mm)',
     'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)',
-    'Set de Fijación Externa Transarticular / Marco Delta (puente rodilla/codo/tobillo + pines Schanz/Steinmann)'
+    'Set de Fijación Externa Transarticular / Marco Delta (puente rodilla/codo/tobillo + pines Schanz/Steinmann)',
+    'Set de Fijación Externa Pélvica (pines supraacetabulares/cresta ilíaca Ø5–6 mm largos + barras curvas carbono + rótulas)'
   ]},
   { group: 'Artroplastia Pro (Prótesis)', items: [
     'Set completo Hemiartroplastia Monopolar Thompson (cementada)',
@@ -136,7 +140,7 @@ function buildScrewOrderSummary(imp) {
     imp.type === 'nail_humerus' ||
     imp.type === 'nail_femur_retrograde' ||
     imp.type === 'nail_ttc_hindfoot';
-  const isFixator = imp.type === 'ext_fixator' || imp.type === 'ext_fixator_bridging';
+  const isFixator = imp.type === 'ext_fixator' || imp.type === 'ext_fixator_bridging' || imp.type === 'ext_fixator_pelvic';
 
   let lockCount = 0;
   let cortCount = 0;
@@ -434,6 +438,37 @@ function mapTraumaImplantToSet(imp) {
       setName: entry[0],
       system: entry[1],
       detail: detMf ? `Ref. orientativa: ${detMf}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_pelvis_quadrilateral') {
+    const pqSpec = getPelvisQuadVariantSpec(imp.pelvisVariant || 'suprapectineal_quad');
+    const detPq = [side, pqSpec.shortLabel, imp.lowProfile !== false ? 'Bajo Perfil' : '', holes, len, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_pelvis_quad_${pqSpec.id}`,
+      setName: pqSpec.id === 'infrapectineal_buttress'
+        ? 'Set completo Placa Infrapectínea / Sostén Lámina Cuadrilátera 3.5 mm (Stoppa, Der./Izq.) + tornillos largos de pelvis (30–120 mm) e instrumental intrapélvico'
+        : 'Set completo Placa Suprapectínea con Ala de Lámina Cuadrilátera 3.5 mm (Stoppa / Columna Anterior, Der./Izq.) + tornillos largos de columna/infraacetabulares (30–120 mm)',
+      system: `Pelvis / Acetábulo (${pqSpec.shortLabel} 3.5 mm)`,
+      detail: detPq ? `Ref. orientativa: ${detPq}` : ''
+    };
+  }
+
+  if (imp.type === 'ext_fixator_pelvic') {
+    const pfSpec = getPelvicFixatorVariantSpec(imp.pelvicFixVariant || 'supraacetabular_anterior');
+    const wMm = Math.round((imp.widthMm || pfSpec.defaultWidthMm) * (imp.widthScale || 1) * (imp.sizeScale || 1));
+    const detPf = [pfSpec.shortLabel, `pines Ø${imp.pinDiameterMm || 5} mm`, `ancho ~${wMm} mm`, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_fixator_pelvic_${pfSpec.id}`,
+      setName: pfSpec.id === 'iliac_crest_dual'
+        ? 'Set completo Fijador Externo Pélvico Cresta Ilíaca (4 pines Schanz Ø5–6 mm × 150–200 mm + barras de carbono + rótulas + compresor)'
+        : 'Set completo Fijador Externo Pélvico Supraacetabular (pines Schanz largos Ø5–6 mm × 180–250 mm + arco anterior de carbono + rótulas de compresión)',
+      system: `Fijación Externa Pélvica (${pfSpec.shortLabel})`,
+      detail: detPf ? `Ref. orientativa: ${detPf}` : ''
     };
   }
 

@@ -32,6 +32,11 @@ import {
   MINI_FRAG_VARIANTS,
   getMiniFragVariantSpec,
   getMiniFragLengthMm,
+  PELVIS_QUAD_VARIANTS,
+  getPelvisQuadVariantSpec,
+  getPelvisQuadLengthMm,
+  PELVIC_FIXATOR_VARIANTS,
+  getPelvicFixatorVariantSpec,
   isSpecialtyTraumaType,
   isSpecialtyNoScrewType,
   buildSpecialtyImplantScrews,
@@ -56,7 +61,12 @@ export {
   getPatellaMeshVariantSpec,
   MINI_FRAG_VARIANTS,
   getMiniFragVariantSpec,
-  getMiniFragLengthMm
+  getMiniFragLengthMm,
+  PELVIS_QUAD_VARIANTS,
+  getPelvisQuadVariantSpec,
+  getPelvisQuadLengthMm,
+  PELVIC_FIXATOR_VARIANTS,
+  getPelvicFixatorVariantSpec
 };
 
 const FALLBACK_PX_PER_MM = 4.0;

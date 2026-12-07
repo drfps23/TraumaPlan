@@ -12,6 +12,10 @@
  *  - Clavo Tibiotalocalcáneo (TTC / Retrógrado de Retropié · Bloqueos Tibiales, Astragalino y Calcáneo PA/ML)
  *  - Placa Anatómica de Rótula (Malla / Estrella 2.7 mm y Canasta / Polo Inferior · AP / Lateral)
  *  - Mini-Fragmentos Mano, Pie y Codo 2.0/2.4 mm (Cabeza Radial · Puente Lisfranc · Gancho 5º MTC · Metacarpiano · Grapa Compresión)
+ *
+ * Fase 3:
+ *  - Placa Suprapectínea / Lámina Cuadrilátera — Stoppa (Suprapectínea + Ala Cuadrilátera / Infrapectínea · 3.5 mm)
+ *  - Fijador Externo Pélvico Control de Daños (Supraacetabular Anterior 2 Pines / Cresta Ilíaca Bilateral 4 Pines)
  */
 
 import { hexToRgba } from '../arthroplasty/prosthesisPrimitives.js';
@@ -224,6 +228,60 @@ export function getMiniFragLengthMm(variantId, holes) {
   return Math.round(v.baseLenMm + (h - v.defaultHoles) * v.pitchMm);
 }
 
+/* --- FASE 3 VARIANTES (PELVIS Y CONTROL DE DAÑOS) --- */
+
+export const PELVIS_QUAD_VARIANTS = [
+  {
+    id: 'suprapectineal_quad',
+    label: 'Suprapectínea + Lámina Cuadrilátera (Stoppa · 3.5 mm)',
+    shortLabel: 'Suprapectínea Cuadrilát.',
+    holeOptions: [10, 12, 14],
+    defaultHoles: 12,
+    baseLenMm: 148,
+    pitchMm: 12
+  },
+  {
+    id: 'infrapectineal_buttress',
+    label: 'Infrapectínea / Sostén Lámina Cuadrilátera (3.5 mm)',
+    shortLabel: 'Infrapectínea Stoppa',
+    holeOptions: [8, 10, 12],
+    defaultHoles: 10,
+    baseLenMm: 132,
+    pitchMm: 12
+  }
+];
+
+export function getPelvisQuadVariantSpec(id) {
+  return PELVIS_QUAD_VARIANTS.find((v) => v.id === id) || PELVIS_QUAD_VARIANTS[0];
+}
+
+export function getPelvisQuadLengthMm(variantId, holes) {
+  const v = getPelvisQuadVariantSpec(variantId);
+  const h = Number(holes || v.defaultHoles);
+  return Math.round(v.baseLenMm + (h - v.defaultHoles) * v.pitchMm);
+}
+
+export const PELVIC_FIXATOR_VARIANTS = [
+  {
+    id: 'supraacetabular_anterior',
+    label: 'Supraacetabular Anterior (2 Pines AIIS + Arco)',
+    shortLabel: 'Supraacetabular',
+    defaultWidthMm: 210,
+    pinCount: 2
+  },
+  {
+    id: 'iliac_crest_dual',
+    label: 'Cresta Ilíaca Bilateral (4 Pines + Doble Barra)',
+    shortLabel: 'Cresta Ilíaca',
+    defaultWidthMm: 230,
+    pinCount: 4
+  }
+];
+
+export function getPelvicFixatorVariantSpec(id) {
+  return PELVIC_FIXATOR_VARIANTS.find((v) => v.id === id) || PELVIC_FIXATOR_VARIANTS[0];
+}
+
 /* ============================================================
    CATÁLOGO DE IMPLANTES ESPECIALIZADOS (FASE 1 + FASE 2)
    ============================================================ */
@@ -352,6 +410,42 @@ export const SPECIALTY_TRAUMA_CATALOG = {
       holes: 5,
       widthMm: 14,
       lengthMm: 34
+    }
+  },
+  plate_pelvis_quadrilateral: {
+    id: 'plate_pelvis_quadrilateral',
+    name: 'Placa Suprapectínea / Lámina Cuadrilátera (Stoppa)',
+    shortName: 'Lámina Cuadrilát.',
+    category: 'Acetábulo Columna Ant. · Ala Cuadrilátera · Infraacetabular · AP/Inlet',
+    menuGroup: 'plates',
+    viewLabels: { front: 'AP Pelvis', profile: 'Inlet / Obt.' },
+    pelvisVariants: PELVIS_QUAD_VARIANTS,
+    holeOptions: [10, 12, 14],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#00e5ff',
+      pelvisVariant: 'suprapectineal_quad',
+      systemMm: 3.5,
+      holes: 12,
+      lengthMm: 148
+    }
+  },
+  ext_fixator_pelvic: {
+    id: 'ext_fixator_pelvic',
+    name: 'Fijador Externo Pélvico (Supraacetabular / Cresta)',
+    shortName: 'Fijador Pélvico',
+    category: 'Control de Daños Pelvis · Pines AIIS / Cresta Ilíaca + Marco Anterior',
+    menuGroup: 'fixators',
+    viewLabels: { front: 'AP Pelvis', profile: 'Inlet / Outlet' },
+    pelvicFixVariants: PELVIC_FIXATOR_VARIANTS,
+    diaOptionsMm: [5.0, 6.0],
+    defaults: {
+      ...BASE_VISUAL,
+      color: '#f59e0b',
+      pelvicFixVariant: 'supraacetabular_anterior',
+      pinDiameterMm: 5.0,
+      widthMm: 210,
+      lengthMm: 140
     }
   }
 };
@@ -904,6 +998,146 @@ export function buildSpecialtyImplantScrews(item, previousScrews = []) {
     return out;
   }
 
+  /* --- FASE 3: PLACA SUPRAPECTÍNEA / LÁMINA CUADRILÁTERA (STOPPA) --- */
+  if (item.type === 'plate_pelvis_quadrilateral') {
+    const pSpec = getPelvisQuadVariantSpec(item.pelvisVariant || 'suprapectineal_quad');
+    const holes = Number(item.holes || pSpec.defaultHoles);
+    const isInfra = pSpec.id === 'infrapectineal_buttress';
+    const antCount = isInfra ? 2 : 3;
+    const colCount = 2; // Columna Posterior + Infraacetabular / Sostén
+    const iliacCount = Math.max(3, holes - antCount - colCount);
+
+    for (let i = 0; i < antCount; i++) {
+      out.push(
+        mergePrev({
+          id: `pq_a${i}`,
+          shortLabel: `R${i + 1}`,
+          label: `Rama Pubiana Anterior #${i + 1}`,
+          role: 'shaft',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: 34 + i * 6,
+          minLenMm: 18,
+          maxLenMm: 85,
+          maxVarAngleDeg: 22,
+          color: '#00e5ff'
+        })
+      );
+    }
+
+    const colDefs = isInfra
+      ? [
+          { id: 'pq_q0', sl: 'CP', lb: 'Columna Posterior / Contrafuerte (3.5 mm)', len: 76, col: '#22ff66' },
+          { id: 'pq_q1', sl: 'IA', lb: 'Tornillo Infraacetabular (3.5 mm)', len: 84, col: '#22ff66' }
+        ]
+      : [
+          { id: 'pq_q0', sl: 'CP', lb: 'Tornillo Columna Posterior (3.5 mm)', len: 86, col: '#22ff66' },
+          { id: 'pq_q1', sl: 'IA', lb: 'Tornillo Infraacetabular (3.5 mm)', len: 82, col: '#22ff66' }
+        ];
+    colDefs.forEach((cd) => {
+      out.push(
+        mergePrev({
+          id: cd.id,
+          shortLabel: cd.sl,
+          label: cd.lb,
+          role: 'head',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: cd.len,
+          minLenMm: 36,
+          maxLenMm: 120,
+          maxVarAngleDeg: 20,
+          color: cd.col
+        })
+      );
+    });
+
+    for (let i = 0; i < iliacCount; i++) {
+      out.push(
+        mergePrev({
+          id: `pq_i${i}`,
+          shortLabel: `I${i + 1}`,
+          label: `Ala Ilíaca / Línea Innominada #${i + 1}`,
+          role: 'shaft',
+          active: i === 0 || i === iliacCount - 1 || i % 2 === 0,
+          lockType: 'cortical',
+          supportsLockToggle: true,
+          diameterMm: 3.5,
+          lengthMm: 42 + (i % 2) * 10,
+          minLenMm: 20,
+          maxLenMm: 95,
+          maxVarAngleDeg: 22,
+          color: '#ffee00'
+        })
+      );
+    }
+    return out;
+  }
+
+  /* --- FASE 3: FIJADOR EXTERNO PÉLVICO (SUPRAACETABULAR / CRESTA) --- */
+  if (item.type === 'ext_fixator_pelvic') {
+    const fSpec = getPelvicFixatorVariantSpec(item.pelvicFixVariant || 'supraacetabular_anterior');
+    const pDia = Number(item.pinDiameterMm || 5.0);
+
+    if (fSpec.id === 'iliac_crest_dual') {
+      const defs = [
+        { id: 'pf_0', sl: 'D1', lb: 'Pin Cresta Ilíaca Der. #1 (Anterior)', len: 105, col: '#00e5ff' },
+        { id: 'pf_1', sl: 'D2', lb: 'Pin Cresta Ilíaca Der. #2 (Posterior)', len: 112, col: '#00e5ff' },
+        { id: 'pf_2', sl: 'I1', lb: 'Pin Cresta Ilíaca Izq. #1 (Anterior)', len: 105, col: '#22ff66' },
+        { id: 'pf_3', sl: 'I2', lb: 'Pin Cresta Ilíaca Izq. #2 (Posterior)', len: 112, col: '#22ff66' }
+      ];
+      defs.forEach((d) => {
+        out.push(
+          mergePrev({
+            id: d.id,
+            shortLabel: d.sl,
+            label: d.lb,
+            role: 'shaft',
+            active: true,
+            lockType: 'cortical',
+            supportsLockToggle: false,
+            diameterMm: pDia,
+            lengthMm: d.len,
+            minLenMm: 55,
+            maxLenMm: 180,
+            maxVarAngleDeg: 22,
+            color: d.col
+          })
+        );
+      });
+      return out;
+    }
+
+    // supraacetabular_anterior
+    [
+      { id: 'pf_0', sl: 'S1', lb: 'Pin Supraacetabular Der. (AIIS → Contrafuerte)', len: 125, col: '#00e5ff' },
+      { id: 'pf_1', sl: 'S2', lb: 'Pin Supraacetabular Izq. (AIIS → Contrafuerte)', len: 125, col: '#22ff66' }
+    ].forEach((d) => {
+      out.push(
+        mergePrev({
+          id: d.id,
+          shortLabel: d.sl,
+          label: d.lb,
+          role: 'head',
+          active: true,
+          lockType: 'cortical',
+          supportsLockToggle: false,
+          diameterMm: pDia,
+          lengthMm: d.len,
+          minLenMm: 65,
+          maxLenMm: 200,
+          maxVarAngleDeg: 22,
+          color: d.col
+        })
+      );
+    });
+    return out;
+  }
+
   return out;
 }
 
@@ -1263,6 +1497,110 @@ export function getSpecialtyScrewsLayoutLocalMm(item) {
     return res;
   }
 
+  /* --- FASE 3: PLACA SUPRAPECTÍNEA / LÁMINA CUADRILÁTERA (STOPPA) --- */
+  if (item.type === 'plate_pelvis_quadrilateral') {
+    const pSpec = getPelvisQuadVariantSpec(item.pelvisVariant || 'suprapectineal_quad');
+    const holes = Number(item.holes || pSpec.defaultHoles);
+    const isInfra = pSpec.id === 'infrapectineal_buttress';
+    const span = getPelvisQuadLengthMm(pSpec.id, holes) * ls;
+    const halfS = span / 2;
+    const antCount = isInfra ? 2 : 3;
+    const iliacCount = Math.max(3, holes - antCount - 2);
+
+    // Curva iliopectínea en mm locales: extremo medial/pubis (-x, +y) → techo acetabular (0, -y) → ala ilíaca (+x, -y)
+    const evalBrim = (t) => {
+      const p0 = isProfile
+        ? { x: -halfS * 0.86, y: 22 }
+        : { x: -halfS * 0.82, y: 34 };
+      const p1 = isProfile
+        ? { x: -halfS * 0.04, y: -36 }
+        : { x: 4, y: 12 };
+      const p2 = isProfile
+        ? { x: halfS * 0.86, y: 18 }
+        : { x: halfS * 0.78, y: -42 };
+      const u = 1 - t;
+      const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x;
+      const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y;
+      const tx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
+      const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
+      const mag = Math.hypot(tx, ty) || 1;
+      return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+    };
+
+    screws.forEach((sc) => {
+      if (sc.id.startsWith('pq_a')) {
+        const i = parseInt(sc.id.replace('pq_a', ''), 10) || 0;
+        const t = 0.08 + (i / Math.max(1, antCount)) * 0.24;
+        const pt = evalBrim(t);
+        const angDeg = isProfile ? (88 + i * 6) : (96 + i * 8);
+        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+      } else if (sc.id === 'pq_q0') {
+        // Tornillo largo Columna Posterior (cruza medial-posterior detrás de la cavidad acetabular)
+        const pt = evalBrim(isInfra ? 0.56 : 0.62);
+        const angDeg = isProfile ? 112 : 98;
+        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+      } else if (sc.id === 'pq_q1') {
+        // Tornillo Infraacetabular (paralelo a lámina cuadrilátera hacia tuberosidad isquiática)
+        const pt = evalBrim(isInfra ? 0.40 : 0.44);
+        const angDeg = isProfile ? 94 : 112;
+        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+      } else if (sc.id.startsWith('pq_i')) {
+        const i = parseInt(sc.id.replace('pq_i', ''), 10) || 0;
+        const t = 0.72 + (i / Math.max(1, iliacCount - 1)) * 0.24;
+        const pt = evalBrim(t);
+        const angDeg = isProfile ? (74 - i * 6) : (-42 - i * 8);
+        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+      }
+    });
+    return res;
+  }
+
+  /* --- FASE 3: FIJADOR EXTERNO PÉLVICO --- */
+  if (item.type === 'ext_fixator_pelvic') {
+    const fSpec = getPelvicFixatorVariantSpec(item.pelvicFixVariant || 'supraacetabular_anterior');
+    const halfW = (clamp(Number(item.widthMm || fSpec.defaultWidthMm), 110, 320) * ws) / 2;
+    const barY = isProfile ? -56 * ls : -38 * ls;
+
+    if (fSpec.id === 'iliac_crest_dual') {
+      const pinSpecs = isProfile
+        ? [
+            { x: -halfW * 0.86, y: barY + 8, ang: 72 },
+            { x: -halfW * 0.64, y: barY + 4, ang: 76 },
+            { x: halfW * 0.86, y: barY + 8, ang: 108 },
+            { x: halfW * 0.64, y: barY + 4, ang: 104 }
+          ]
+        : [
+            { x: -halfW * 0.92, y: barY + 4, ang: 74 },
+            { x: -halfW * 0.72, y: barY + 2, ang: 79 },
+            { x: halfW * 0.92, y: barY + 4, ang: 106 },
+            { x: halfW * 0.72, y: barY + 2, ang: 101 }
+          ];
+      screws.forEach((sc, idx) => {
+        const i = parseInt(sc.id.replace('pf_', ''), 10);
+        const ps = pinSpecs[Number.isFinite(i) ? i : idx] || pinSpecs[0];
+        pushEntry(sc, { x: ps.x, y: ps.y }, ps.ang * RAD_PER_DEG, true);
+      });
+      return res;
+    }
+
+    // supraacetabular_anterior (2 pines AIIS → contrafuerte ciático)
+    const pinSpecs = isProfile
+      ? [
+          { x: -halfW * 0.72, y: barY + 14, ang: 78 },
+          { x: halfW * 0.72, y: barY + 14, ang: 102 }
+        ]
+      : [
+          { x: -halfW * 0.78, y: barY + 12, ang: 80 },
+          { x: halfW * 0.78, y: barY + 12, ang: 100 }
+        ];
+    screws.forEach((sc, idx) => {
+      const i = parseInt(sc.id.replace('pf_', ''), 10);
+      const ps = pinSpecs[Number.isFinite(i) ? i : idx] || pinSpecs[0];
+      pushEntry(sc, { x: ps.x, y: ps.y }, ps.ang * RAD_PER_DEG, true);
+    });
+    return res;
+  }
+
   return res;
 }
 
@@ -1280,6 +1618,25 @@ export function getSpecialtyTraumaHandlesLocalMm(item) {
       rotate: { x: 0, y: -len / 2 - 14 },
       bendNodes: [],
       widthNode: item.viewMode !== 'profile' ? { x: halfW + 8, y: 0 } : null
+    };
+  }
+
+  if (item.type === 'plate_pelvis_quadrilateral') {
+    return {
+      rotate: { x: 0, y: -62 * lScale },
+      bendNodes: [],
+      widthNode: null
+    };
+  }
+
+  if (item.type === 'ext_fixator_pelvic') {
+    const fSpec = getPelvicFixatorVariantSpec(item.pelvicFixVariant || 'supraacetabular_anterior');
+    const halfW = (clamp(Number(item.widthMm || fSpec.defaultWidthMm), 110, 320) * Number(item.widthScale || 1)) / 2;
+    const barY = item.viewMode === 'profile' ? -56 * lScale : -38 * lScale;
+    return {
+      rotate: { x: 0, y: barY - 24 },
+      bendNodes: [],
+      widthNode: { x: halfW + 8, y: barY + 6 }
     };
   }
 
@@ -1303,12 +1660,22 @@ export function getSpecialtyTraumaBoundsMm(item) {
       ? (Number(item.widthMm || 38) * ws) / 2 + 10
       : item.type === 'plate_mini_frag'
       ? (item.miniVariant === 'compression_staple' ? (Number(item.widthMm || 14) * ws) / 2 + 10 : 16 * ws)
+      : item.type === 'plate_pelvis_quadrilateral'
+      ? (len * 0.48 + 14)
+      : item.type === 'ext_fixator_pelvic'
+      ? (clamp(Number(item.widthMm || 210), 110, 320) * ws) / 2 + 18
       : 26 * ws;
+  const halfH =
+    item.type === 'plate_pelvis_quadrilateral'
+      ? 62
+      : item.type === 'ext_fixator_pelvic'
+      ? 110
+      : len / 2 + 12;
   return {
     minX: -halfW,
     maxX: halfW,
-    minY: -len / 2 - 12,
-    maxY: len / 2 + 12,
+    minY: -halfH,
+    maxY: halfH,
     handleLocalPt: handles.rotate
   };
 }
@@ -2224,6 +2591,211 @@ function drawMiniFragImplant(ctx, px, item, stroke, fill, lw, opts, prims) {
   }
 }
 
+/* ============================================================
+   FUNCIONES DE DIBUJO EN LIENZO — FASE 3 (PELVIS Y CONTROL DE DAÑOS)
+   ============================================================ */
+
+function drawPelvisQuadrilateralPlate(ctx, px, item, stroke, fill, lw, opts, prims) {
+  const pSpec = getPelvisQuadVariantSpec(item.pelvisVariant || 'suprapectineal_quad');
+  const isProfile = item.viewMode === 'profile';
+  const isLowProfile = item.lowProfile !== false;
+  const isInfra = pSpec.id === 'infrapectineal_buttress';
+  const holes = Number(item.holes || pSpec.defaultHoles);
+  const span = getPelvisQuadLengthMm(pSpec.id, holes) * Number(item.lengthScale || 1) * px;
+  const halfS = span / 2;
+  const ws = Number(item.widthScale || 1);
+  const screws = Array.isArray(item.screws) && item.screws.length > 0 ? item.screws : buildSpecialtyImplantScrews(item, []);
+  const showAxial = item.showScrews !== false;
+
+  const p0 = isProfile ? { x: -halfS * 0.86, y: 22 * px } : { x: -halfS * 0.82, y: 34 * px };
+  const p1 = isProfile ? { x: -halfS * 0.04, y: -36 * px } : { x: 4 * px, y: 12 * px };
+  const p2 = isProfile ? { x: halfS * 0.86, y: 18 * px } : { x: halfS * 0.78, y: -42 * px };
+
+  const evalBrimPx = (t) => {
+    const u = 1 - t;
+    const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x;
+    const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y;
+    const tx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
+    const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
+    const mag = Math.hypot(tx, ty) || 1;
+    return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+  };
+
+  // 1. Ala / Lámina Cuadrilátera de sostén intrapélvico (baja medialmente sobre el trasfondo acetabular)
+  const wingT1 = isInfra ? 0.30 : 0.34;
+  const wingT2 = isInfra ? 0.68 : 0.64;
+  const wA = evalBrimPx(wingT1);
+  const wMid = evalBrimPx((wingT1 + wingT2) / 2);
+  const wB = evalBrimPx(wingT2);
+  const wingDrop = (isProfile ? (isInfra ? 24 : 20) : (isInfra ? 38 : 34)) * ws * px;
+
+  // Dirección descendente hacia el trasfondo cuadrilátero (+y en AP, hacia el interior del anillo en Inlet)
+  const downX = isProfile ? -wMid.nx * 0.25 : 4 * px * 0.08;
+  const downY = 1;
+
+  ctx.beginPath();
+  ctx.moveTo(wA.x, wA.y);
+  ctx.quadraticCurveTo(wMid.x, wMid.y, wB.x, wB.y);
+  ctx.bezierCurveTo(
+    wB.x + downX * wingDrop * 0.4 + 4 * px, wB.y + downY * wingDrop * 0.65,
+    wMid.x + 14 * px, wMid.y + downY * wingDrop * 1.06,
+    wMid.x - 1 * px, wMid.y + downY * wingDrop
+  );
+  ctx.bezierCurveTo(
+    wMid.x - 16 * px, wMid.y + downY * wingDrop * 0.98,
+    wA.x - 4 * px, wA.y + downY * wingDrop * 0.58,
+    wA.x, wA.y
+  );
+  ctx.closePath();
+  prims.fillAndStrokeWithHalo(ctx, stroke, hexToRgba(stroke, 0.24), lw * 0.95);
+
+  // Ventana fenestrada central del ala cuadrilátera (reduce peso y permite ver la congruencia articular)
+  const winCx = wMid.x - 1 * px;
+  const winCy = wMid.y + downY * wingDrop * 0.54;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(winCx, winCy, Math.max(4.5, 7.5 * ws * px), Math.max(4.0, (isProfile ? 4.2 : 8.2) * ws * px), 0.12, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(3, 8, 16, 0.68)';
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(stroke, 0.85);
+  ctx.lineWidth = 1.15;
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Placa principal curva sobre la línea innominada (suprapectínea o infrapectínea)
+  const halfW = (isInfra ? 4.6 : 5.2) * ws * px;
+  const steps = Math.max(64, holes * 8);
+  const topEdge = [];
+  const botEdge = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const s = evalBrimPx(t);
+    const tipT = t < 0.05 ? t / 0.05 : t > 0.95 ? (1 - t) / 0.05 : 1;
+    const wave = isLowProfile
+      ? 0.78 + 0.22 * Math.cos(t * holes * Math.PI * 2 - Math.PI)
+      : 0.92;
+    const w = halfW * wave * (0.6 + 0.4 * tipT);
+    topEdge.push({ x: s.x + s.nx * w, y: s.y + s.ny * w });
+    botEdge.push({ x: s.x - s.nx * w, y: s.y - s.ny * w });
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(topEdge[0].x, topEdge[0].y);
+  topEdge.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+  for (let i = botEdge.length - 1; i >= 0; i--) ctx.lineTo(botEdge[i].x, botEdge[i].y);
+  ctx.closePath();
+  prims.fillAndStrokeWithHalo(ctx, stroke, fill, lw);
+
+  // 3. Combi-Holes a lo largo de la curva pélvica
+  const layout = getSpecialtyScrewsLayoutLocalMm(item);
+  layout.forEach((entry) => {
+    const sc = entry.screw;
+    const ox = entry.origin.x * px;
+    const oy = entry.origin.y * px;
+    prims.drawCombiHolePx(ctx, ox, oy, 2.0 * px, 1.55 * px, 0, stroke, sc, showAxial && !entry.visibleLongitudinal);
+  });
+
+  // 4. Trayectorias de tornillos (Rama pubiana, Columna Posterior, Infraacetabular y Ala Ilíaca)
+  prims.renderAdvancedScrews(ctx, px, item, lw, opts);
+}
+
+function drawPelvicExternalFixator(ctx, px, item, stroke, fill, lw, opts, prims) {
+  const fSpec = getPelvicFixatorVariantSpec(item.pelvicFixVariant || 'supraacetabular_anterior');
+  const isProfile = item.viewMode === 'profile';
+  const ws = Number(item.widthScale || 1);
+  const ls = Number(item.lengthScale || 1);
+  const halfW = (clamp(Number(item.widthMm || fSpec.defaultWidthMm), 110, 320) * ws * px) / 2;
+  const barY = (isProfile ? -56 : -38) * ls * px;
+  const barThick = Math.max(4.8, 7.2 * ws * px);
+  const archDip = (isProfile ? -28 : -16) * ls * px;
+
+  // 1. Pines Schanz / Supraacetabulares primero (detrás de las rótulas)
+  prims.renderAdvancedScrews(ctx, px, item, lw, opts);
+
+  if (fSpec.id === 'iliac_crest_dual') {
+    // Doble barra anterior de control de daños (Cresta Ilíaca Bilateral)
+    const xL1 = -halfW * 0.92;
+    const xL2 = -halfW * 0.72;
+    const xR2 = halfW * 0.72;
+    const xR1 = halfW * 0.92;
+
+    // Barra superior principal
+    ctx.beginPath();
+    ctx.moveTo(xL1 - 8 * px, barY + 6 * px);
+    ctx.quadraticCurveTo(0, barY + archDip, xR1 + 8 * px, barY + 6 * px);
+    prims.strokeLineWithHalo(ctx, stroke, barThick);
+
+    // Segunda barra paralela de compresión/estabilidad rotacional
+    ctx.beginPath();
+    ctx.moveTo(xL2 - 6 * px, barY + 20 * px);
+    ctx.quadraticCurveTo(0, barY + archDip + 16 * px, xR2 + 6 * px, barY + 20 * px);
+    prims.strokeLineWithHalo(ctx, stroke, Math.max(3.6, barThick * 0.76));
+
+    // Barras cortas laterales uniendo ambos pines de cada cresta
+    [
+      [xL1, xL2],
+      [xR2, xR1]
+    ].forEach(([xa, xb]) => {
+      ctx.beginPath();
+      ctx.moveTo(xa, barY + 4 * px);
+      ctx.lineTo(xb, barY + 18 * px);
+      prims.strokeLineWithHalo(ctx, '#e2e8f0', Math.max(3.0, barThick * 0.58));
+    });
+
+    // Rótulas / clamps en cada pin + conector central
+    [
+      { x: xL1, y: barY + 4 * px },
+      { x: xL2, y: barY + 2 * px },
+      { x: xR2, y: barY + 2 * px },
+      { x: xR1, y: barY + 4 * px },
+      { x: 0, y: barY + archDip * 0.52 }
+    ].forEach((c) => {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, barThick * 0.85, 0, Math.PI * 2);
+      prims.fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.92)', lw * 0.85);
+    });
+    return;
+  }
+
+  // Supraacetabular Anterior: 2 postes cortos + arco de carbono anterior despejado del abdomen
+  const xL = -halfW * (isProfile ? 0.72 : 0.78);
+  const xR = halfW * (isProfile ? 0.72 : 0.78);
+  const pinTopY = barY + (isProfile ? 14 : 12) * px;
+
+  // Postes / barras laterales hacia adelante
+  ctx.beginPath();
+  ctx.moveTo(xL, pinTopY);
+  ctx.lineTo(xL - 6 * px, barY - 2 * px);
+  ctx.moveTo(xR, pinTopY);
+  ctx.lineTo(xR + 6 * px, barY - 2 * px);
+  prims.strokeLineWithHalo(ctx, stroke, Math.max(4.0, barThick * 0.8));
+
+  // Arco anterior de fibra de carbono (barra curva principal)
+  ctx.beginPath();
+  ctx.moveTo(xL - 12 * px, barY);
+  ctx.quadraticCurveTo(0, barY + archDip * 1.15, xR + 12 * px, barY);
+  prims.strokeLineWithHalo(ctx, stroke, barThick);
+
+  // Rótulas pin-barra bilaterales + bloque central de compresión pélvica
+  [
+    { x: xL, y: pinTopY, r: barThick * 0.92 },
+    { x: xR, y: pinTopY, r: barThick * 0.92 },
+    { x: xL - 6 * px, y: barY - 1 * px, r: barThick * 0.78 },
+    { x: xR + 6 * px, y: barY - 1 * px, r: barThick * 0.78 }
+  ].forEach((c) => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    prims.fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.92)', lw * 0.85);
+  });
+
+  // Conector central de cierre en "libro abierto"
+  const midY = barY + archDip * 0.58;
+  ctx.beginPath();
+  ctx.rect(-barThick * 1.15, midY - barThick * 0.85, barThick * 2.3, barThick * 1.7);
+  prims.fillAndStrokeWithHalo(ctx, '#e2e8f0', 'rgba(15,23,42,0.92)', lw * 0.85);
+}
+
 export function drawSpecialtyTraumaImplant(ctx, px, item, stroke, fill, lw, opts, prims) {
   switch (item.type) {
     case 'k_wire_free':
@@ -2247,6 +2819,12 @@ export function drawSpecialtyTraumaImplant(ctx, px, item, stroke, fill, lw, opts
     case 'plate_mini_frag':
       drawMiniFragImplant(ctx, px, item, stroke, fill, lw, opts, prims);
       return true;
+    case 'plate_pelvis_quadrilateral':
+      drawPelvisQuadrilateralPlate(ctx, px, item, stroke, fill, lw, opts, prims);
+      return true;
+    case 'ext_fixator_pelvic':
+      drawPelvicExternalFixator(ctx, px, item, stroke, fill, lw, opts, prims);
+      return true;
     default:
       return false;
   }
@@ -2257,7 +2835,13 @@ export function describeSpecialtyTraumaImplant(item, viewLabel) {
   const lpTag = item.lowProfile !== false ? ' Bajo Perfil' : '';
   const screws = Array.isArray(item.screws) ? item.screws : [];
   const active = screws.filter((s) => s.active);
-  const scTag = screws.length ? ` · ${active.length}/${screws.length} ${item.type === 'nail_ttc_hindfoot' ? 'bloq.' : 'torn.'}` : '';
+  const unitLbl =
+    item.type === 'nail_ttc_hindfoot'
+      ? 'bloq.'
+      : item.type === 'ext_fixator_pelvic'
+      ? 'pines'
+      : 'torn.';
+  const scTag = screws.length ? ` · ${active.length}/${screws.length} ${unitLbl}` : '';
 
   if (item.type === 'k_wire_free') {
     const v = item.variant === 'threaded_tip' ? 'Roscada' : 'Lisa';
@@ -2291,6 +2875,15 @@ export function describeSpecialtyTraumaImplant(item, viewLabel) {
       return `Grapa de Compresión (${viewLabel}) · puente ${w} × patas ${l} mm`;
     }
     return `Mini-Placa ${mSpec.shortLabel} ${mSpec.systemMm} mm (${side}, ${viewLabel}) · ${item.holes || mSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'plate_pelvis_quadrilateral') {
+    const pqSpec = getPelvisQuadVariantSpec(item.pelvisVariant || 'suprapectineal_quad');
+    return `Placa ${pqSpec.shortLabel}${lpTag} (${side}, ${viewLabel}) · ${item.holes || pqSpec.defaultHoles} orif.${scTag}`;
+  }
+  if (item.type === 'ext_fixator_pelvic') {
+    const pfSpec = getPelvicFixatorVariantSpec(item.pelvicFixVariant || 'supraacetabular_anterior');
+    const w = Math.round(clamp(Number(item.widthMm || pfSpec.defaultWidthMm), 110, 320) * (item.widthScale || 1));
+    return `Fijador Pélvico ${pfSpec.shortLabel} (${viewLabel}) · Ø${item.pinDiameterMm || 5} mm · ancho ${w} mm${scTag}`;
   }
   return null;
 }

@@ -770,7 +770,9 @@ export class ImplantManager {
     } else if (this.dragState.mode === 'adv_width') {
       const loc = this._advImgToLocal(imgPt, imp, this.lastCalibration);
       const newHalfW = Math.max(4, Math.abs(loc.x) - 8);
-      imp.widthMm = clamp(Math.round((newHalfW * 2) / (imp.widthScale || 1)), 8, 65);
+      const minW = imp.type === 'ext_fixator_pelvic' ? 110 : 8;
+      const maxW = imp.type === 'ext_fixator_pelvic' ? 320 : 65;
+      imp.widthMm = clamp(Math.round((newHalfW * 2) / (imp.widthScale || 1)), minW, maxW);
       this.toolbar.updateLiveRange('widthMm', imp.widthMm, `${imp.widthMm}mm`);
       this._updateStatText(imp);
     } else if (this.dragState.mode === 'adv_bend') {
