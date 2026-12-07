@@ -14,7 +14,10 @@ import {
   getDorsalRadiusVariantSpec,
   getPeriprostheticVariantSpec,
   getTibialPlateauVariantSpec,
-  getBridgingFixatorVariantSpec
+  getBridgingFixatorVariantSpec,
+  getCorticalButtonVariantSpec,
+  getOsteotomyVariantSpec,
+  getProxFemurFnsVariantSpec
 } from './advancedTraumaImplants.js';
 import { getCurrentLang, translateText } from '../core/i18n.js';
 
@@ -22,6 +25,8 @@ const PLAN_B_CATALOG = [
   { group: 'Trauma · Tornillos y Cerclaje', items: [
     'Caja de Tornillos Canulados 4.0 / 6.5 / 7.3 mm + arandelas + guías',
     'Caja de Tornillos de Compresión Sin Cabeza / Herbert (2.4 / 3.0 / 4.5 mm)',
+    'Set de Agujas de Kirschner Lisas y Roscadas (Ø1.2 / 1.4 / 1.6 / 2.0 / 2.5 mm) + motor',
+    'Set de Botón Cortical / Suspensión (TightRope Sindesmosis / Dog Bone AC + guías)',
     'Set de Banda de Tensión (agujas K 1.6/2.0 mm + tornillo esponjoso 6.5 mm/arandela + alambre 1.2 mm)',
     'Set de Cerclaje Metálico (cables multifilamento + grapas crimp + tensor / alambre 1.2–1.5 mm)'
   ]},
@@ -37,9 +42,12 @@ const PLAN_B_CATALOG = [
     'Set completo Placa Volar Radio Distal (DVR ángulo variable)',
     'Set completo Placas Dorsales de Radio Distal (Columna Intermedia / Radial 2.4 mm)',
     'Set completo Sistema DHS (130°–140°) + placa 4.5 mm',
+    'Set completo Sistema de Cuello Femoral (FNS 130°) — pernos, antirrotatorios y placas 1–2 orif.',
+    'Set completo Placa Bloqueada de Fémur Proximal (PFLCP 4.5 mm) / Sistema DCS 95°',
     'Set completo Placa Periprotésica de Fémur 4.5 mm + cables de cerclaje + tornillos unicorticales/bloqueados',
     'Set completo Placa Condilar / LISS (fémur distal / tibia proximal lateral)',
     'Set completo Placa Platillo Tibial Medial / Posteromedial (3.5 mm + tornillos rafting)',
+    'Set completo Placa de Osteotomía HTO / DFO (TomoFix 4.5 mm + separadores de cuña)',
     'Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)'
   ]},
   { group: 'Trauma · Clavos y Fijación Externa', items: [
@@ -289,6 +297,74 @@ function mapTraumaImplantToSet(imp) {
         : 'Caja de Tornillos Canulados con Arandelas (Ø4.0 / 6.5 / 7.3 mm + agujas guía y brocas canuladas)',
       system: isHerb ? 'Herbert / Sin Cabeza' : 'Canulados c/ Arandela',
       detail: `Ref. orientativa: ${[dTxt, len].filter(Boolean).join(' × ')}`
+    };
+  }
+
+  if (imp.type === 'k_wire_free') {
+    const isThr = imp.variant === 'threaded_tip';
+    const dTxt = dia || 'Ø1.6 mm';
+    return {
+      key: `tr_kwire_${imp.variant || 'trocar_smooth'}_${dTxt}`,
+      setName: isThr
+        ? 'Set de Agujas de Kirschner Punta Roscada (Ø1.2–2.5 mm, todas las longitudes) + motor y cortaalambres'
+        : 'Set de Agujas de Kirschner Punta Trocar Lisas (Ø1.2–2.5 mm, todas las longitudes) + motor y doblador',
+      system: isThr ? 'Agujas K Roscadas' : 'Agujas de Kirschner (K-Wires)',
+      detail: `Ref. orientativa: ${[dTxt, len, imp.bentTail !== false ? 'cola doblada' : 'recta'].filter(Boolean).join(' · ')}`
+    };
+  }
+
+  if (imp.type === 'cortical_button') {
+    const bSpec = getCorticalButtonVariantSpec(imp.buttonVariant || 'syndesmosis');
+    const cnt = Math.max(1, Number(imp.buttonCount || 1));
+    const isAc = bSpec.id === 'ac_coracoclavicular';
+    return {
+      key: `tr_cortical_btn_${bSpec.id}`,
+      setName: isAc
+        ? 'Set de Suspensión Coracoclavicular AC (Botón Cortical / Dog Bone + cintas de alta resistencia + guía broca canulada)'
+        : 'Set de Botón Cortical de Sindesmosis de Tobillo (TightRope + sutura de alta resistencia + guía broca canulada)',
+      system: `Suspensión Cortical (${bSpec.shortLabel})`,
+      detail: `Ref. orientativa: ${cnt}× haz · túnel ${len || `~${bSpec.defaultLenMm} mm`}`
+    };
+  }
+
+  if (imp.type === 'plate_osteotomy_tomofix') {
+    const oSpec = getOsteotomyVariantSpec(imp.osteotomyVariant || 'hto_medial_tibia');
+    const detOs = [side, oSpec.shortLabel, imp.lowProfile !== false ? 'Bajo Perfil' : '', holes, len, screwSummary]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      key: `tr_osteotomy_${oSpec.id}`,
+      setName: oSpec.id === 'hto_medial_tibia'
+        ? 'Set completo Placa de Osteotomía Tibial Medial HTO (tipo TomoFix 4.5/5.0 mm, Der./Izq.) + cinceles/separadores de cuña'
+        : 'Set completo Placa de Osteotomía Femoral Distal DFO (tipo TomoFix 4.5/5.0 mm, Der./Izq.) + instrumental de cuña',
+      system: `Osteotomía Rodilla (${oSpec.shortLabel})`,
+      detail: detOs ? `Ref. orientativa: ${detOs}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_prox_femur_fns') {
+    const fSpec = getProxFemurFnsVariantSpec(imp.fnsVariant || 'fns_130');
+    const detFn = [side, fSpec.shortLabel, holes, len, screwSummary].filter(Boolean).join(' · ');
+    const fnMap = {
+      fns_130: [
+        'Set completo Sistema de Cuello Femoral FNS 130° (pernos 75–130 mm, tornillos antirrotatorios y placas 1–2 orif. + guía)',
+        'Sistema Cuello Femoral (FNS 130°)'
+      ],
+      pflcp_prox_femur: [
+        'Set completo Placa Bloqueada de Fémur Proximal PFLCP 4.5 mm (Der./Izq.) + tornillos canulados cefálicos 7.3/5.0 mm y diafisarios',
+        'Fémur Proximal Bloqueada (PFLCP)'
+      ],
+      dcs_95: [
+        'Set completo Sistema DCS 95° (tornillo condilar dinámico 55–135 mm + placas 4.5 mm 6–14 orif. + tornillos corticales)',
+        'Sistema DCS 95°'
+      ]
+    };
+    const entry = fnMap[fSpec.id] || fnMap.fns_130;
+    return {
+      key: `tr_prox_femur_${fSpec.id}`,
+      setName: entry[0],
+      system: entry[1],
+      detail: detFn ? `Ref. orientativa: ${detFn}` : ''
     };
   }
 

@@ -39,6 +39,14 @@ import {
   getTibialPlateauVariantSpec,
   BRIDGING_FIXATOR_VARIANTS,
   getBridgingFixatorVariantSpec,
+  CORTICAL_BUTTON_VARIANTS,
+  getCorticalButtonVariantSpec,
+  OSTEOTOMY_VARIANTS,
+  getOsteotomyVariantSpec,
+  getOsteotomyLengthMm,
+  PROX_FEMUR_FNS_VARIANTS,
+  getProxFemurFnsVariantSpec,
+  getProxFemurFnsLengthMm,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   describeAdvancedTraumaImplant
@@ -58,14 +66,23 @@ export const ADV_PLATE_TYPES = new Set([
   'plate_olecranon',
   'plate_dorsal_radius',
   'plate_periprosthetic_femur',
-  'plate_tibial_plateau_medial'
+  'plate_tibial_plateau_medial',
+  'plate_osteotomy_tomofix',
+  'plate_prox_femur_fns'
 ]);
 
 const ADV_NO_SCREW_TYPES = new Set([
   'tension_band',
   'screw_cannulated_herbert',
   'cerclage_cable',
-  'nail_elastic_ten'
+  'nail_elastic_ten',
+  'k_wire_free',
+  'cortical_button'
+]);
+
+const ADV_REDUCIBLE_NO_SCREW_TYPES = new Set([
+  'nail_elastic_ten',
+  'k_wire_free'
 ]);
 
 export const NAIL_TYPES = new Set(['nail_tibia', 'nail_femur_std', 'nail_cephalomedullary']);
@@ -808,6 +825,30 @@ export class ImplantToolbar {
       fields.push(`<div class="tp-imp-field"><span>Diámetro</span><select class="tp-imp-sel" data-adv-num="diameterMm">${buildOptions(spec.diaOptionsMm, imp.diameterMm, (v) => `Ø${v} mm`)}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Longitud</span><select class="tp-imp-sel" data-adv-num="lengthMm">${buildOptions(spec.lenOptionsMm, imp.lengthMm, (v) => `${v} mm`)}</select></div>`);
       extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Arco</span><input type="range" class="tp-imp-range" data-range="widthMm" min="10" max="45" step="1" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
+    } else if (imp.type === 'k_wire_free') {
+      const curLen = Math.round(imp.lengthMm || 110);
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Tipo de Aguja K</span><select class="tp-imp-sel" data-adv-str="variant">${spec.variants.map((v) => `<option value="${v.id}" ${v.id === imp.variant ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Diámetro</span><select class="tp-imp-sel" data-adv-num="diameterMm">${buildOptions(spec.diaOptionsMm, imp.diameterMm || 1.6, (v) => `Ø${v} mm`)}</select></div>`);
+      extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Long.</span><input type="range" class="tp-imp-range" data-range="lengthMm" min="45" max="220" step="5" value="${curLen}" /><span class="tp-imp-val" data-val="lengthMm">${curLen}mm</span></div>`);
+      topBtns.push(`<button type="button" class="tp-imp-btn ${imp.bentTail !== false ? 'active' : ''}" id="tp-adv-kw-tail" title="Alternar cola proximal doblada antirretroceso">${imp.bentTail !== false ? 'Cola Doblada' : 'Cola Recta'}</button>`);
+    } else if (imp.type === 'cortical_button') {
+      const bSpec = getCorticalButtonVariantSpec(imp.buttonVariant || 'syndesmosis');
+      const curLen = Math.round(imp.lengthMm || bSpec.defaultLenMm);
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Sistema de Suspensión</span><select class="tp-imp-sel" id="tp-adv-btn-var">${CORTICAL_BUTTON_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === bSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Haces / Botones</span><select class="tp-imp-sel" data-adv-num="buttonCount">${buildOptions([1, 2], imp.buttonCount ?? 1, (v) => `${v}×`)}</select></div>`);
+      extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Túnel</span><input type="range" class="tp-imp-range" data-range="lengthMm" min="15" max="95" step="1" value="${curLen}" /><span class="tp-imp-val" data-val="lengthMm">${curLen}mm</span></div>`);
+    } else if (imp.type === 'plate_osteotomy_tomofix') {
+      const oSpec = getOsteotomyVariantSpec(imp.osteotomyVariant || 'hto_medial_tibia');
+      const oHoles = oSpec.holeOptions.includes(imp.holes) ? imp.holes : oSpec.defaultHoles;
+      imp.holes = oHoles;
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Placa de Osteotomía</span><select class="tp-imp-sel" id="tp-adv-ost-var">${OSTEOTOMY_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === oSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(oSpec.holeOptions, oHoles, (v) => `${v} orif.`)}</select></div>`);
+    } else if (imp.type === 'plate_prox_femur_fns') {
+      const fSpec = getProxFemurFnsVariantSpec(imp.fnsVariant || 'fns_130');
+      const fHoles = fSpec.holeOptions.includes(imp.holes) ? imp.holes : fSpec.defaultHoles;
+      imp.holes = fHoles;
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Sistema Fémur Proximal</span><select class="tp-imp-sel" id="tp-adv-fns-var">${PROX_FEMUR_FNS_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === fSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Orificios Placa</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(fSpec.holeOptions, fHoles, (v) => `${v} orif.`)}</select></div>`);
     } else if (imp.type === 'ext_fixator_bridging') {
       const fxSpec = getBridgingFixatorVariantSpec(imp.fixatorVariant || 'knee_elbow_bridge');
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Marco Transarticular</span><select class="tp-imp-sel" id="tp-adv-fx-var">${BRIDGING_FIXATOR_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === fxSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
@@ -825,7 +866,7 @@ export class ImplantToolbar {
       const isAdvFix = imp.type === 'ext_fixator_bridging';
       topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${isAdvFix ? 'Pines' : isAdvNail ? 'Bloqueos' : 'Tornillos'}</button>`);
     }
-    if (typeof m.onReduceToImplant === 'function' && hasScrews) {
+    if (typeof m.onReduceToImplant === 'function' && (hasScrews || ADV_REDUCIBLE_NO_SCREW_TYPES.has(imp.type))) {
       actions.push('<button type="button" class="tp-imp-btn reduce-btn" id="tp-imp-reduce">🎯 Reducir</button>');
     }
     actions.push(`<button type="button" class="tp-imp-btn" id="tp-imp-flip">${imp.flipped === -1 ? 'Izq ⇄' : 'Der ⇄'}</button>`);
@@ -874,7 +915,7 @@ export class ImplantToolbar {
         if (key === 'proxScrews' || key === 'distScrews' || key === 'pinDiameterMm') {
           m._syncImplantScrews(imp);
           this.sync();
-        } else if (key === 'cableCount') {
+        } else if (key === 'cableCount' || key === 'buttonCount') {
           this.sync();
         } else {
           this.updateStatText(imp);
@@ -948,6 +989,40 @@ export class ImplantToolbar {
       this.sync();
       m.onChange();
     });
+    this.bodyEl.querySelector('#tp-adv-kw-tail')?.addEventListener('click', () => {
+      imp.bentTail = imp.bentTail === false;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-btn-var')?.addEventListener('change', (e) => {
+      const bSpec = getCorticalButtonVariantSpec(e.target.value);
+      imp.buttonVariant = bSpec.id;
+      imp.lengthMm = bSpec.defaultLenMm;
+      this.sync();
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-ost-var')?.addEventListener('change', (e) => {
+      const oSpec = getOsteotomyVariantSpec(e.target.value);
+      imp.osteotomyVariant = oSpec.id;
+      imp.holes = oSpec.defaultHoles;
+      imp.lengthMm = getOsteotomyLengthMm(oSpec.id, imp.holes);
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Placa de Osteotomía: ${oSpec.label}. Alinee el puente sólido sobre el foco CORA.`);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-fns-var')?.addEventListener('change', (e) => {
+      const fSpec = getProxFemurFnsVariantSpec(e.target.value);
+      imp.fnsVariant = fSpec.id;
+      imp.holes = fSpec.defaultHoles;
+      imp.lengthMm = getProxFemurFnsLengthMm(fSpec.id, imp.holes);
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Sistema Fémur Proximal: ${fSpec.label}. Ajuste cada tornillo desde la punta o el mapa.`);
+      m.onChange();
+    });
     this.bodyEl.querySelector('#tp-adv-fx-var')?.addEventListener('change', (e) => {
       const fxSpec = getBridgingFixatorVariantSpec(e.target.value);
       imp.fixatorVariant = fxSpec.id;
@@ -976,6 +1051,10 @@ export class ImplantToolbar {
       } else if (imp.type === 'plate_tibial_plateau_medial') {
         const tpSpec = getTibialPlateauVariantSpec(imp.plateauVariant || 'medial_rafting');
         imp.lengthMm = tpSpec.baseHeadMm + Math.max(2, h - tpSpec.proxCount) * tpSpec.pitchMm;
+      } else if (imp.type === 'plate_osteotomy_tomofix') {
+        imp.lengthMm = getOsteotomyLengthMm(imp.osteotomyVariant || 'hto_medial_tibia', h);
+      } else if (imp.type === 'plate_prox_femur_fns') {
+        imp.lengthMm = getProxFemurFnsLengthMm(imp.fnsVariant || 'fns_130', h);
       } else {
         imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
       }

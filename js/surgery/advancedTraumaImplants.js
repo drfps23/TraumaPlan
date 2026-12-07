@@ -16,6 +16,38 @@ import {
   hexToRgba,
   drawHandleNode
 } from '../arthroplasty/prosthesisPrimitives.js';
+import {
+  SPECIALTY_TRAUMA_CATALOG,
+  KWIRE_VARIANTS,
+  CORTICAL_BUTTON_VARIANTS,
+  getCorticalButtonVariantSpec,
+  OSTEOTOMY_VARIANTS,
+  getOsteotomyVariantSpec,
+  getOsteotomyLengthMm,
+  PROX_FEMUR_FNS_VARIANTS,
+  getProxFemurFnsVariantSpec,
+  getProxFemurFnsLengthMm,
+  isSpecialtyTraumaType,
+  isSpecialtyNoScrewType,
+  buildSpecialtyImplantScrews,
+  getSpecialtyScrewsLayoutLocalMm,
+  getSpecialtyTraumaHandlesLocalMm,
+  getSpecialtyTraumaBoundsMm,
+  drawSpecialtyTraumaImplant,
+  describeSpecialtyTraumaImplant
+} from './specialtyTraumaImplants.js';
+
+export {
+  KWIRE_VARIANTS,
+  CORTICAL_BUTTON_VARIANTS,
+  getCorticalButtonVariantSpec,
+  OSTEOTOMY_VARIANTS,
+  getOsteotomyVariantSpec,
+  getOsteotomyLengthMm,
+  PROX_FEMUR_FNS_VARIANTS,
+  getProxFemurFnsVariantSpec,
+  getProxFemurFnsLengthMm
+};
 
 const FALLBACK_PX_PER_MM = 4.0;
 const DEG_PER_RAD = 180 / Math.PI;
@@ -605,7 +637,8 @@ export const ADVANCED_TRAUMA_CATALOG = {
       pinDiameterMm: 5.0,
       lengthMm: 300
     }
-  }
+  },
+  ...SPECIALTY_TRAUMA_CATALOG
 };
 
 export const ADVANCED_TRAUMA_LIST = Object.values(ADVANCED_TRAUMA_CATALOG);
@@ -1115,9 +1148,11 @@ function getAdvScrewMaxAngleDeg(screw) {
 }
 
 export function buildAdvancedImplantScrews(item, previousScrews = []) {
+  if (!item || !isAdvancedTraumaType(item.type)) return [];
+  if (isSpecialtyTraumaType(item.type)) {
+    return isSpecialtyNoScrewType(item.type) ? [] : buildSpecialtyImplantScrews(item, previousScrews);
+  }
   if (
-    !item ||
-    !isAdvancedTraumaType(item.type) ||
     item.type === 'tension_band' ||
     item.type === 'screw_cannulated_herbert' ||
     item.type === 'cerclage_cable' ||
@@ -1745,6 +1780,9 @@ function getResolvedScrews(item) {
 }
 
 export function getAdvancedScrewsLayoutLocalMm(item) {
+  if (isSpecialtyTraumaType(item?.type)) {
+    return getSpecialtyScrewsLayoutLocalMm(item);
+  }
   const screws = getResolvedScrews(item);
   if (screws.length === 0) return [];
 
@@ -2325,6 +2363,9 @@ export function updateAdvancedScrewFromTipLocalMm(item, screw, tipLocalMm) {
 }
 
 export function getAdvancedTraumaHandlesLocalMm(item) {
+  if (isSpecialtyTraumaType(item?.type)) {
+    return getSpecialtyTraumaHandlesLocalMm(item);
+  }
   const lScale = Number(item.lengthScale || 1.0);
   const len = (Number(item.lengthMm) || 120) * lScale;
 
@@ -2386,6 +2427,9 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
 }
 
 export function getAdvancedTraumaBoundsMm(item) {
+  if (isSpecialtyTraumaType(item?.type)) {
+    return getSpecialtyTraumaBoundsMm(item);
+  }
   const handles = getAdvancedTraumaHandlesLocalMm(item);
   if (item.type === 'plate_recon_malleable') {
     const pts = getReconCtrlPts(item);
@@ -4399,6 +4443,9 @@ export function describeAdvancedTraumaImplant(item) {
   if (!spec) return 'Implante';
   const side = item.flipped === -1 ? 'Izq.' : 'Der.';
   const view = getAdvancedViewLabel(item);
+  if (isSpecialtyTraumaType(item.type)) {
+    return describeSpecialtyTraumaImplant(item, view) || spec.name;
+  }
   const isNail =
     item.type === 'nail_humerus' ||
     item.type === 'nail_femur_retrograde' ||
@@ -4528,6 +4575,19 @@ export function drawAdvancedTraumaImplant(ctx, engine, calibration, item, opts =
       break;
     case 'ext_fixator_bridging':
       drawBridgingExtFixator(ctx, px, item, stroke, fill, lw, opts);
+      break;
+    default:
+      if (isSpecialtyTraumaType(item.type)) {
+        drawSpecialtyTraumaImplant(ctx, px, item, stroke, fill, lw, opts, {
+          fillAndStrokeWithHalo,
+          strokeLineWithHalo,
+          drawAxialScrewHead,
+          drawCombiHolePx,
+          drawAdvThreadedScrew,
+          drawLcDcpSideEdge,
+          renderAdvancedScrews
+        });
+      }
       break;
   }
 
