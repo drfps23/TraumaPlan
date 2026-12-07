@@ -27,6 +27,11 @@ import {
   PROX_FEMUR_FNS_VARIANTS,
   getProxFemurFnsVariantSpec,
   getProxFemurFnsLengthMm,
+  PATELLA_MESH_VARIANTS,
+  getPatellaMeshVariantSpec,
+  MINI_FRAG_VARIANTS,
+  getMiniFragVariantSpec,
+  getMiniFragLengthMm,
   isSpecialtyTraumaType,
   isSpecialtyNoScrewType,
   buildSpecialtyImplantScrews,
@@ -46,7 +51,12 @@ export {
   getOsteotomyLengthMm,
   PROX_FEMUR_FNS_VARIANTS,
   getProxFemurFnsVariantSpec,
-  getProxFemurFnsLengthMm
+  getProxFemurFnsLengthMm,
+  PATELLA_MESH_VARIANTS,
+  getPatellaMeshVariantSpec,
+  MINI_FRAG_VARIANTS,
+  getMiniFragVariantSpec,
+  getMiniFragLengthMm
 };
 
 const FALLBACK_PX_PER_MM = 4.0;
@@ -1150,7 +1160,7 @@ function getAdvScrewMaxAngleDeg(screw) {
 export function buildAdvancedImplantScrews(item, previousScrews = []) {
   if (!item || !isAdvancedTraumaType(item.type)) return [];
   if (isSpecialtyTraumaType(item.type)) {
-    return isSpecialtyNoScrewType(item.type) ? [] : buildSpecialtyImplantScrews(item, previousScrews);
+    return isSpecialtyNoScrewType(item.type, item) ? [] : buildSpecialtyImplantScrews(item, previousScrews);
   }
   if (
     item.type === 'tension_band' ||
@@ -2660,7 +2670,7 @@ function renderAdvancedScrews(ctx, px, item, lw, opts = {}) {
     }
 
     if (!visibleLongitudinal) {
-      if (item.type === 'nail_humerus' || item.type === 'nail_femur_retrograde' || (item.type === 'plate_humerus_distal_medial' && item.viewMode === 'profile' && screw.role === 'head')) {
+      if (item.type === 'nail_humerus' || item.type === 'nail_femur_retrograde' || item.type === 'nail_ttc_hindfoot' || (item.type === 'plate_humerus_distal_medial' && item.viewMode === 'profile' && screw.role === 'head')) {
         drawAxialScrewHead(ctx, origin.x * px, origin.y * px, Math.max(2.1 * px, 3.2), scCol, screw.lockType === 'locking');
       }
       return;

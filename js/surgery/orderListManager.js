@@ -17,7 +17,9 @@ import {
   getBridgingFixatorVariantSpec,
   getCorticalButtonVariantSpec,
   getOsteotomyVariantSpec,
-  getProxFemurFnsVariantSpec
+  getProxFemurFnsVariantSpec,
+  getPatellaMeshVariantSpec,
+  getMiniFragVariantSpec
 } from './advancedTraumaImplants.js';
 import { getCurrentLang, translateText } from '../core/i18n.js';
 
@@ -48,6 +50,8 @@ const PLAN_B_CATALOG = [
     'Set completo Placa Condilar / LISS (fémur distal / tibia proximal lateral)',
     'Set completo Placa Platillo Tibial Medial / Posteromedial (3.5 mm + tornillos rafting)',
     'Set completo Placa de Osteotomía HTO / DFO (TomoFix 4.5 mm + separadores de cuña)',
+    'Set completo Placa Anatómica de Rótula (Malla / Estrella / Canasta 2.7 mm + tornillos bloqueados)',
+    'Set completo Mini-Fragmentos Mano, Pie y Codo 2.0 / 2.4 mm (Cabeza Radial, Lisfranc, Gancho 5º MTC, Metacarpiano y Grapas)',
     'Set completo Placas Pilón Tibial y Tobillo (Medial, Anterolateral/Chaput, Posterior y Peroné Distal 3.5/2.7 mm)'
   ]},
   { group: 'Trauma · Clavos y Fijación Externa', items: [
@@ -56,6 +60,7 @@ const PLAN_B_CATALOG = [
     'Set completo Clavo Endomedular de Fémur Estándar (todos los Ø y longitudes)',
     'Set completo Clavo Femoral Retrógrado (Ø9–13 mm, 160–380 mm + bloqueos condilares y proximales)',
     'Set completo Clavo Endomedular de Tibia (todos los Ø y longitudes)',
+    'Set completo Clavo Tibiotalocalcáneo TTC Retropié (Ø10–13 mm, 150–300 mm + bloqueos tibiales, talar y calcáneos PA/ML)',
     'Set completo Clavos Elásticos Pediátricos de Titanio (TEN / Nancy Ø2.0–4.0 mm)',
     'Set de Fijación Externa Monolateral (barras carbono + pines Schanz)',
     'Set de Fijación Externa Transarticular / Marco Delta (puente rodilla/codo/tobillo + pines Schanz/Steinmann)'
@@ -129,7 +134,8 @@ function buildScrewOrderSummary(imp) {
     imp.type === 'nail_femur_std' ||
     imp.type === 'nail_cephalomedullary' ||
     imp.type === 'nail_humerus' ||
-    imp.type === 'nail_femur_retrograde';
+    imp.type === 'nail_femur_retrograde' ||
+    imp.type === 'nail_ttc_hindfoot';
   const isFixator = imp.type === 'ext_fixator' || imp.type === 'ext_fixator_bridging';
 
   let lockCount = 0;
@@ -365,6 +371,69 @@ function mapTraumaImplantToSet(imp) {
       setName: entry[0],
       system: entry[1],
       detail: detFn ? `Ref. orientativa: ${detFn}` : ''
+    };
+  }
+
+  if (imp.type === 'nail_ttc_hindfoot') {
+    const detTtc = [side, dia || 'Ø11 mm', len || '~180 mm', screwSummary].filter(Boolean).join(' · ');
+    return {
+      key: 'tr_nail_ttc_hindfoot',
+      setName: 'Set completo Clavo Tibiotalocalcáneo TTC Retrógrado de Retropié (Ø10–13 mm, 150–300 mm + bloqueos tibiales, talar y calcáneo PA/ML + fresas)',
+      system: 'Clavo Retropié TTC (Artrodesis / Rescate)',
+      detail: detTtc ? `Ref. orientativa: ${detTtc}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_patella_mesh') {
+    const pSpec = getPatellaMeshVariantSpec(imp.patellaVariant || 'patella_star');
+    const detPat = [pSpec.shortLabel, '2.7 mm', screwSummary].filter(Boolean).join(' · ');
+    return {
+      key: `tr_patella_${pSpec.id}`,
+      setName: pSpec.id === 'patella_basket'
+        ? 'Set completo Placa Canasta / Malla de Rótula con Ganchos Polo Inferior (2.7 mm + tornillos bloqueados/corticales)'
+        : 'Set completo Placa Anatómica en Estrella / Malla de Rótula (2.7 mm + tornillos bloqueados/corticales)',
+      system: `Rótula Anatómica (${pSpec.shortLabel} 2.7 mm)`,
+      detail: detPat ? `Ref. orientativa: ${detPat}` : ''
+    };
+  }
+
+  if (imp.type === 'plate_mini_frag') {
+    const mSpec = getMiniFragVariantSpec(imp.miniVariant || 'radial_head_t');
+    if (mSpec.id === 'compression_staple') {
+      const wMm = Math.round((imp.widthMm || 14) * (imp.widthScale || 1) * (imp.sizeScale || 1));
+      const lMm = Math.round((imp.lengthMm || 16) * (imp.lengthScale || 1) * (imp.sizeScale || 1));
+      return {
+        key: 'tr_mini_staple',
+        setName: 'Set de Grapas de Compresión Nitinol / Acero (puentes 8–22 mm, todas las longitudes de patas + guía de broca)',
+        system: 'Grapas de Compresión (Akin / Artrodesis)',
+        detail: `Ref. orientativa: puente ~${wMm} mm × patas ~${lMm} mm`
+      };
+    }
+    const detMf = [side, mSpec.shortLabel, `${mSpec.systemMm} mm`, holes, len, screwSummary].filter(Boolean).join(' · ');
+    const mfMap = {
+      radial_head_t: [
+        'Set completo Mini-Placas Anatómicas de Cabeza / Cuello Radial 2.0 mm (Zona Segura, Der./Izq.) + tornillos 2.0 mm',
+        'Mini-Frag. · Cabeza Radial (2.0 mm)'
+      ],
+      lisfranc_bridge: [
+        'Set completo Placas Puente Dorsales de Lisfranc 2.4 mm (C1–M2 / Mediopié, 4–6 orif.) + tornillos bloqueados/corticales',
+        'Mini-Frag. · Puente Lisfranc (2.4 mm)'
+      ],
+      fifth_mt_hook: [
+        'Set completo Placa Gancho Anatómica de 5º Metatarsiano 2.4 mm (Base / Jones) + tornillos 2.4 mm',
+        'Mini-Frag. · Gancho 5º MTC (2.4 mm)'
+      ],
+      metacarpal_mini: [
+        'Set completo Mini-Fragmentos de Mano y Falange 2.0 mm (placas rectas/T/L + tornillos bloqueados y corticales)',
+        'Mini-Frag. · Mano / Falange (2.0 mm)'
+      ]
+    };
+    const entry = mfMap[mSpec.id] || mfMap.metacarpal_mini;
+    return {
+      key: `tr_mini_${mSpec.id}`,
+      setName: entry[0],
+      system: entry[1],
+      detail: detMf ? `Ref. orientativa: ${detMf}` : ''
     };
   }
 

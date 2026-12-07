@@ -47,6 +47,11 @@ import {
   PROX_FEMUR_FNS_VARIANTS,
   getProxFemurFnsVariantSpec,
   getProxFemurFnsLengthMm,
+  PATELLA_MESH_VARIANTS,
+  getPatellaMeshVariantSpec,
+  MINI_FRAG_VARIANTS,
+  getMiniFragVariantSpec,
+  getMiniFragLengthMm,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   describeAdvancedTraumaImplant
@@ -68,7 +73,9 @@ export const ADV_PLATE_TYPES = new Set([
   'plate_periprosthetic_femur',
   'plate_tibial_plateau_medial',
   'plate_osteotomy_tomofix',
-  'plate_prox_femur_fns'
+  'plate_prox_femur_fns',
+  'plate_patella_mesh',
+  'plate_mini_frag'
 ]);
 
 const ADV_NO_SCREW_TYPES = new Set([
@@ -741,8 +748,9 @@ export class ImplantToolbar {
   _renderAdvanced(imp) {
     const m = this.mgr;
     const spec = ADVANCED_TRAUMA_CATALOG[imp.type];
-    const isAdvPlate = ADV_PLATE_TYPES.has(imp.type);
-    const hasScrews = !ADV_NO_SCREW_TYPES.has(imp.type);
+    const isCompressionStaple = imp.type === 'plate_mini_frag' && imp.miniVariant === 'compression_staple';
+    const isAdvPlate = ADV_PLATE_TYPES.has(imp.type) && !isCompressionStaple;
+    const hasScrews = !ADV_NO_SCREW_TYPES.has(imp.type) && !isCompressionStaple;
     this.titleEl.textContent = `⠿ ${spec.shortName}`;
 
     if (hasScrews && !Array.isArray(imp.screws)) m._syncImplantScrews(imp);
@@ -849,6 +857,27 @@ export class ImplantToolbar {
       imp.holes = fHoles;
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Sistema Fémur Proximal</span><select class="tp-imp-sel" id="tp-adv-fns-var">${PROX_FEMUR_FNS_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === fSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Orificios Placa</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(fSpec.holeOptions, fHoles, (v) => `${v} orif.`)}</select></div>`);
+    } else if (imp.type === 'nail_ttc_hindfoot') {
+      fields.push(`<div class="tp-imp-field"><span>Diámetro</span><select class="tp-imp-sel" data-adv-num="diameterMm">${buildOptions(spec.diaOptionsMm, imp.diameterMm || 11, (v) => `Ø${v} mm`)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Longitud</span><select class="tp-imp-sel" data-adv-num="lengthMm">${buildOptions(spec.lenOptionsMm, imp.lengthMm || 180, (v) => `${v} mm`)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Tibiales</span><select class="tp-imp-sel" data-adv-num="proxScrews">${buildOptions([1, 2], imp.proxScrews ?? 2)}</select></div>`);
+      fields.push(`<div class="tp-imp-field"><span>Bloq. Retropié</span><select class="tp-imp-sel" data-adv-num="distScrews">${buildOptions([2, 3], imp.distScrews ?? 3)}</select></div>`);
+    } else if (imp.type === 'plate_patella_mesh') {
+      const pSpec = getPatellaMeshVariantSpec(imp.patellaVariant || 'patella_star');
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Diseño Rótula (2.7 mm)</span><select class="tp-imp-sel" id="tp-adv-pat-var">${PATELLA_MESH_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === pSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+    } else if (imp.type === 'plate_mini_frag') {
+      const mSpec = getMiniFragVariantSpec(imp.miniVariant || 'radial_head_t');
+      fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Mini-Fragmento (2.0 / 2.4 mm)</span><select class="tp-imp-sel" id="tp-adv-mini-var">${MINI_FRAG_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === mSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
+      if (mSpec.id === 'compression_staple') {
+        const wMm = Math.round(imp.widthMm || 14);
+        const lMm = Math.round(imp.lengthMm || 16);
+        extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Puente</span><input type="range" class="tp-imp-range" data-range="widthMm" min="8" max="24" step="1" value="${wMm}" /><span class="tp-imp-val" data-val="widthMm">${wMm}mm</span></div>`);
+        extras.push(`<div class="tp-imp-slider-row"><span class="lbl">Patas</span><input type="range" class="tp-imp-range" data-range="lengthMm" min="10" max="26" step="1" value="${lMm}" /><span class="tp-imp-val" data-val="lengthMm">${lMm}mm</span></div>`);
+      } else {
+        const mHoles = mSpec.holeOptions.includes(imp.holes) ? imp.holes : mSpec.defaultHoles;
+        imp.holes = mHoles;
+        fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(mSpec.holeOptions, mHoles, (v) => `${v} orif.`)}</select></div>`);
+      }
     } else if (imp.type === 'ext_fixator_bridging') {
       const fxSpec = getBridgingFixatorVariantSpec(imp.fixatorVariant || 'knee_elbow_bridge');
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Marco Transarticular</span><select class="tp-imp-sel" id="tp-adv-fx-var">${BRIDGING_FIXATOR_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === fxSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
@@ -858,11 +887,11 @@ export class ImplantToolbar {
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(spec.holeOptions, imp.holes, (v) => `${v} orif.`)}</select></div>`);
     }
 
-    if (isAdvPlate) {
+    if (isAdvPlate && imp.type !== 'plate_patella_mesh') {
       topBtns.push(`<button type="button" class="tp-imp-btn ${imp.lowProfile !== false ? 'active' : ''}" id="tp-adv-lowprof" title="Alternar muescas LC-DCP de bajo perfil">${imp.lowProfile !== false ? 'Bajo Perfil' : 'Perfil Est.'}</button>`);
     }
     if (hasScrews) {
-      const isAdvNail = imp.type === 'nail_humerus' || imp.type === 'nail_femur_retrograde';
+      const isAdvNail = imp.type === 'nail_humerus' || imp.type === 'nail_femur_retrograde' || imp.type === 'nail_ttc_hindfoot';
       const isAdvFix = imp.type === 'ext_fixator_bridging';
       topBtns.push(`<button type="button" class="tp-imp-btn ${imp.showScrews !== false ? 'active' : ''}" id="tp-adv-screws">${isAdvFix ? 'Pines' : isAdvNail ? 'Bloqueos' : 'Tornillos'}</button>`);
     }
@@ -1023,6 +1052,31 @@ export class ImplantToolbar {
       m.onStatus(`Sistema Fémur Proximal: ${fSpec.label}. Ajuste cada tornillo desde la punta o el mapa.`);
       m.onChange();
     });
+    this.bodyEl.querySelector('#tp-adv-pat-var')?.addEventListener('change', (e) => {
+      const pSpec = getPatellaMeshVariantSpec(e.target.value);
+      imp.patellaVariant = pSpec.id;
+      imp.lengthMm = pSpec.defaultLenMm;
+      imp.widthMm = pSpec.defaultWidthMm;
+      imp.screws = [];
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Placa de Rótula: ${pSpec.label}. En vista Lateral ajuste el largo de los tornillos sin invadir la carilla articular.`);
+      m.onChange();
+    });
+    this.bodyEl.querySelector('#tp-adv-mini-var')?.addEventListener('change', (e) => {
+      const mSpec = getMiniFragVariantSpec(e.target.value);
+      imp.miniVariant = mSpec.id;
+      imp.systemMm = mSpec.systemMm;
+      imp.holes = mSpec.defaultHoles;
+      imp.lengthMm = getMiniFragLengthMm(mSpec.id, imp.holes);
+      if (mSpec.defaultWidthMm) imp.widthMm = mSpec.defaultWidthMm;
+      imp.screws = [];
+      m.selectedScrewId = null;
+      m._syncImplantScrews(imp);
+      this.sync();
+      m.onStatus(`Mini-Fragmento: ${mSpec.label}.`);
+      m.onChange();
+    });
     this.bodyEl.querySelector('#tp-adv-fx-var')?.addEventListener('change', (e) => {
       const fxSpec = getBridgingFixatorVariantSpec(e.target.value);
       imp.fixatorVariant = fxSpec.id;
@@ -1055,6 +1109,8 @@ export class ImplantToolbar {
         imp.lengthMm = getOsteotomyLengthMm(imp.osteotomyVariant || 'hto_medial_tibia', h);
       } else if (imp.type === 'plate_prox_femur_fns') {
         imp.lengthMm = getProxFemurFnsLengthMm(imp.fnsVariant || 'fns_130', h);
+      } else if (imp.type === 'plate_mini_frag') {
+        imp.lengthMm = getMiniFragLengthMm(imp.miniVariant || 'radial_head_t', h);
       } else {
         imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
       }
