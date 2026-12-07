@@ -1,28 +1,30 @@
 /**
  * TraumaPlan — Gestor de Guardado y Exportación de Estudios (exportManager.js)
- * Panel unificado "Guardar y Exportar Estudio" con soporte para PC, iOS, iPadOS y Android:
+ * Panel unificado "Guardar y Exportar Estudio" con soporte para PC, iOS, iPadOS y Android
+ * y exportación bilingüe automática (EN / ES):
  * 1. Exportar Imagen Final PNG:
- *    - Placa Actual Medida (PNG) con ficha del paciente y tabla de mediciones integrada
+ *    - Placa Actual Medida (PNG) con ficha del paciente, tabla de mediciones, osteosíntesis y artroplastia
  *    - Reporte Comparativo Pre/Post (PNG) con ambas placas y tabla de corrección (Δ)
  * 2. Proyecto Editable (.trauma):
- *    - Descargar Estudio Editable (.trauma)
+ *    - Descargar Estudio Editable (.trauma) con Pre-Op, Post-Op, proyecciones, mediciones e implantes
  *    - Abrir Estudio Guardado (.trauma)
  * 3. Reporte Quirúrgico (PDF)
  */
 
 import { buildComparisonRows, formatUnitString } from './patientManager.js';
+import { getCurrentLang, translateText } from './i18n.js';
 
 const EXPORT_STYLES = `
   .tp-exp-overlay {
     position: fixed;
     inset: 0;
     z-index: 1555;
-    background: rgba(4, 7, 12, 0.86);
-    backdrop-filter: blur(5px);
+    background: rgba(3, 6, 12, 0.85);
+    backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 14px;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   }
 
   .tp-exp-overlay.hidden {
@@ -30,108 +32,180 @@ const EXPORT_STYLES = `
   }
 
   .tp-exp-modal {
-    width: min(460px, 100%);
+    width: min(500px, 100%);
     max-height: 90dvh;
-    background: #101725;
-    border: 1px solid #2b3c57;
+    background: #0f1724;
+    border: 1px solid #354c6e;
     border-radius: 16px;
-    box-shadow: 0 26px 68px rgba(0, 0, 0, 0.82);
+    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(56, 189, 248, 0.08);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     color: #f1f5f9;
+    animation: tpExpPop 0.16s ease-out;
+  }
+
+  @keyframes tpExpPop {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .tp-exp-head {
-    padding: 16px 18px 12px;
+    padding: 15px 18px 12px;
+    background: rgba(11, 17, 28, 0.85);
+    border-bottom: 1px solid #22324a;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .tp-exp-head-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
 
   .tp-exp-head h3 {
     margin: 0;
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 800;
-    color: #c084fc;
+    color: #f8fafc;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+  }
+
+  .tp-exp-head-sub {
+    margin: 0;
+    font-size: 11.5px;
+    color: #94a3b8;
   }
 
   .tp-exp-close {
     border: 1px solid #2c3e58;
-    background: #1a2436;
+    background: #172234;
     color: #cbd5e1;
     border-radius: 8px;
-    padding: 5px 11px;
+    padding: 5px 10px;
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   }
 
   .tp-exp-close:hover {
-    background: #26354f;
+    background: #23334d;
+    border-color: #3f587d;
     color: #ffffff;
   }
 
+  .tp-exp-status-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 9px 18px;
+    background: #0b111d;
+    border-bottom: 1px solid #1e2c42;
+    flex-shrink: 0;
+  }
+
+  .tp-exp-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid #263650;
+    background: #131d2e;
+    color: #94a3b8;
+    white-space: nowrap;
+  }
+
+  .tp-exp-pill.ok {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.42);
+    color: #6ee7b7;
+  }
+
+  .tp-exp-pill.accent {
+    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #7dd3fc;
+  }
+
+  .tp-exp-pill.amber {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+  }
+
   .tp-exp-body {
-    padding: 4px 18px 18px;
+    padding: 14px 18px 18px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
 
   .tp-exp-card {
-    background: #131c2c;
-    border: 1px solid #25344d;
+    background: linear-gradient(180deg, rgba(20, 30, 47, 0.92) 0%, rgba(15, 23, 37, 0.96) 100%);
+    border: 1px solid #253650;
     border-radius: 12px;
-    padding: 14px;
+    padding: 13px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
   }
 
   .tp-exp-sec-title {
     margin: 0;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 800;
-    letter-spacing: 0.45px;
+    letter-spacing: 0.55px;
     text-transform: uppercase;
   }
 
-  .tp-exp-sec-title.green { color: #10b981; }
+  .tp-exp-sec-title.green { color: #34d399; }
   .tp-exp-sec-title.purple { color: #c084fc; }
+  .tp-exp-sec-title.sky { color: #38bdf8; }
 
   .tp-exp-desc {
     margin: 0;
-    font-size: 12.2px;
-    line-height: 1.45;
+    font-size: 12px;
+    line-height: 1.42;
     color: #94a3b8;
   }
 
   .tp-exp-btn {
     width: 100%;
-    border: none;
+    border: 1px solid transparent;
     border-radius: 10px;
-    padding: 12px 14px;
-    font-size: 13.5px;
-    font-weight: 800;
-    color: #ffffff;
+    padding: 10px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f8fafc;
     cursor: pointer;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    text-align: center;
-    transition: filter 0.15s ease, transform 0.08s ease;
+    gap: 11px;
+    text-align: left;
+    transition: filter 0.15s ease, transform 0.08s ease, border-color 0.15s ease, background-color 0.15s ease;
   }
 
   .tp-exp-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(1.09);
   }
 
   .tp-exp-btn:active:not(:disabled) {
@@ -139,15 +213,91 @@ const EXPORT_STYLES = `
   }
 
   .tp-exp-btn:disabled {
-    opacity: 0.48;
+    opacity: 0.42;
     cursor: not-allowed;
   }
 
-  .tp-exp-btn.emerald { background: #059669; }
-  .tp-exp-btn.amber { background: #d97706; }
-  .tp-exp-btn.violet { background: #9333ea; }
-  .tp-exp-btn.sky { background: #0284c7; }
-  .tp-exp-btn.teal { background: #047857; }
+  .tp-exp-btn-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(2, 6, 14, 0.28);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .tp-exp-btn-txt {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .tp-exp-btn-main {
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.25;
+  }
+
+  .tp-exp-btn-sub {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(241, 245, 249, 0.8);
+    line-height: 1.25;
+  }
+
+  .tp-exp-btn.emerald {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    border-color: rgba(52, 211, 153, 0.38);
+  }
+
+  .tp-exp-btn.amber {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    border-color: rgba(251, 191, 36, 0.36);
+  }
+
+  .tp-exp-btn.violet {
+    background: linear-gradient(135deg, #9333ea 0%, #7e22ce 100%);
+    border-color: rgba(192, 132, 252, 0.4);
+  }
+
+  .tp-exp-btn.sky {
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    border-color: rgba(56, 189, 248, 0.42);
+  }
+
+  .tp-exp-btn.teal {
+    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+    border-color: rgba(45, 212, 191, 0.36);
+  }
+
+  @media (max-width: 520px) {
+    .tp-exp-head {
+      padding: 13px 14px 10px;
+    }
+    .tp-exp-status-strip {
+      padding: 8px 14px;
+    }
+    .tp-exp-body {
+      padding: 12px 14px 14px;
+      gap: 10px;
+    }
+    .tp-exp-card {
+      padding: 11px;
+    }
+    .tp-exp-btn {
+      padding: 9px 11px;
+      gap: 9px;
+    }
+    .tp-exp-btn-main {
+      font-size: 12.5px;
+    }
+  }
 `;
 
 /* ============================================================
@@ -164,12 +314,12 @@ function isMobileOrTablet() {
 }
 
 function sanitizeFileSlug(text) {
-  return String(text || 'estudio')
+  return String(text || 'study')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/gi, '_')
-    .replace(/^_|_$/g, '') || 'estudio';
+    .replace(/^_|_$/g, '') || 'study';
 }
 
 function triggerAnchorDownload(blob, filename) {
@@ -280,10 +430,25 @@ function drawImageContain(ctx, img, x, y, w, h) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+function trExport(text, isEn) {
+  if (!text) return '';
+  return isEn ? translateText(String(text), 'en') : String(text);
+}
+
+function collectPlannedHardware(snap) {
+  const trauma = Array.isArray(snap?.implantsSummary)
+    ? snap.implantsSummary.map((item) => ({ ...item, kind: 'trauma' }))
+    : [];
+  const arthro = Array.isArray(snap?.prosthesesSummary)
+    ? snap.prosthesesSummary.map((item) => ({ ...item, kind: 'arthro' }))
+    : [];
+  return [...trauma, ...arthro];
+}
+
 function drawClinicalHeaderAndPatient(ctx, W, meta) {
-  const { regionName, phaseTitle, patient, settings, unit } = meta;
+  const { regionName, phaseTitle, patient, settings, unit, isEn } = meta;
   const pad = 28;
-  const dateStr = new Date().toLocaleDateString('es-ES');
+  const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'es-ES');
 
   // Cabecera superior
   ctx.fillStyle = '#0c1322';
@@ -297,12 +462,15 @@ function drawClinicalHeaderAndPatient(ctx, W, meta) {
   ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.fillText('TraumaPlan', pad, 28);
 
+  const regLbl = trExport(regionName || (isEn ? 'Orthopedic Surgical Planning' : 'Planificación Quirúrgica'), isEn);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText(`${regionName || 'Planificación Quirúrgica'}  ·  ${phaseTitle}`, pad, 53);
+  ctx.fillText(`${regLbl}  ·  ${phaseTitle}`, pad, 53);
 
-  const rightLine1 = [settings?.surgeonName, settings?.institution].filter(Boolean).join(' · ') || 'Planificación Local';
-  const rightLine2 = `${dateStr}  ·  Unidad: ${unit || 'mm'}`;
+  const rightLine1 =
+    [settings?.surgeonName, settings?.institution].filter(Boolean).join(' · ') ||
+    (isEn ? 'Local Surgical Planning' : 'Planificación Local');
+  const rightLine2 = `${dateStr}  ·  ${isEn ? 'Unit' : 'Unidad'}: ${unit || 'mm'}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -326,11 +494,11 @@ function drawClinicalHeaderAndPatient(ctx, W, meta) {
   ctx.stroke();
 
   const line1 = [
-    p.name ? `Paciente: ${p.name}` : null,
+    p.name ? `${isEn ? 'Patient' : 'Paciente'}: ${p.name}` : null,
     p.idNumber ? `ID: ${p.idNumber}` : null,
-    p.age ? `Edad: ${p.age}` : null,
-    p.sex && p.sex !== 'No especificado' ? `Sexo: ${p.sex}` : null,
-    p.laterality && p.laterality !== 'N/A' ? `Lado: ${p.laterality}` : null
+    p.age ? `${isEn ? 'Age' : 'Edad'}: ${p.age}` : null,
+    p.sex && p.sex !== 'No especificado' ? `${isEn ? 'Sex' : 'Sexo'}: ${trExport(p.sex, isEn)}` : null,
+    p.laterality && p.laterality !== 'N/A' ? `${isEn ? 'Side' : 'Lado'}: ${trExport(p.laterality, isEn)}` : null
   ]
     .filter(Boolean)
     .join('   |   ');
@@ -338,7 +506,11 @@ function drawClinicalHeaderAndPatient(ctx, W, meta) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f1f5f9';
   ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText(truncateText(ctx, line1 || 'Ficha clínica activa', W - pad * 2 - 24), pad + 14, boxY + 22);
+  ctx.fillText(
+    truncateText(ctx, line1 || (isEn ? 'Active clinical record' : 'Ficha clínica activa'), W - pad * 2 - 24),
+    pad + 14,
+    boxY + 22
+  );
 
   if (p.diagnosis) {
     ctx.fillStyle = '#93c5fd';
@@ -349,11 +521,73 @@ function drawClinicalHeaderAndPatient(ctx, W, meta) {
   return boxY + boxH + 14;
 }
 
+function drawHardwareSummaryBox(ctx, pad, y, W, hardware, isEn) {
+  if (!hardware || hardware.length === 0) return y;
+  const maxShow = 8;
+  const shown = hardware.slice(0, maxShow);
+  const extraCount = hardware.length - shown.length;
+  const boxH = 38 + shown.length * 24 + (extraCount > 0 ? 22 : 0) + 12;
+
+  drawRoundedBox(ctx, pad, y, W - pad * 2, boxH, 10);
+  ctx.fillStyle = '#0f1726';
+  ctx.fill();
+  ctx.strokeStyle = '#25354f';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  const hasTrauma = hardware.some((h) => h.kind === 'trauma');
+  const hasArthro = hardware.some((h) => h.kind === 'arthro');
+  const titleText =
+    hasTrauma && hasArthro
+      ? isEn
+        ? 'PLANNED OSTEOSYNTHESIS & ARTHROPLASTY'
+        : 'OSTEOSÍNTESIS Y ARTROPLASTIA PLANIFICADA'
+      : hasArthro
+      ? isEn
+        ? 'PLANNED ARTHROPLASTY PRO'
+        : 'ARTROPLASTIA PLANIFICADA'
+      : isEn
+      ? 'PLANNED OSTEOSYNTHESIS'
+      : 'OSTEOSÍNTESIS PLANIFICADA';
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText(titleText, pad + 16, y + 20);
+
+  let iy = y + 46;
+  shown.forEach((item) => {
+    const title = trExport(item.title, isEn);
+    const view = trExport(item.view || 'AP', isEn);
+    const detail = item.screwsDetail ? trExport(item.screwsDetail, isEn) : '';
+    const prefix = item.kind === 'arthro' ? '◆' : '•';
+    ctx.fillStyle = item.kind === 'arthro' ? '#fde68a' : '#e2e8f0';
+    ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const txt = `${prefix} ${title}${view ? ` (${view})` : ''}${detail ? ` — ${detail}` : ''}`;
+    ctx.fillText(truncateText(ctx, txt, W - pad * 2 - 32), pad + 16, iy);
+    iy += 24;
+  });
+
+  if (extraCount > 0) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(
+      isEn ? `+ ${extraCount} additional planned item(s)` : `+ ${extraCount} elemento(s) adicional(es) en el plan`,
+      pad + 16,
+      iy
+    );
+  }
+
+  return y + boxH + 12;
+}
+
 /* ============================================================
-   GENERADOR PNG 1: PLACA ACTUAL MEDIDA + FICHA + TABLA
+   GENERADOR PNG 1: PLACA ACTUAL MEDIDA + FICHA + TABLA + IMPLANTES/PRÓTESIS
    ============================================================ */
 
 async function buildSinglePlatePngBlob(ctxData) {
+  const isEn = getCurrentLang() === 'en';
   const { activePhase, preSnap, postSnap, patient, settings, regionName, unit } = ctxData;
   const snap = activePhase === 'postop' ? postSnap : preSnap;
   const imgSrc = snap?.renderedPreviewDataUrl || snap?.imageDataUrl;
@@ -361,28 +595,42 @@ async function buildSinglePlatePngBlob(ctxData) {
 
   const img = await loadImage(imgSrc);
   const meas = Array.isArray(snap.measurements) ? snap.measurements : [];
-  const implants = Array.isArray(snap.implantsSummary) ? snap.implantsSummary : [];
+  const hardware = collectPlannedHardware(snap);
 
   const W = 1360;
   const pad = 28;
   const imgBoxH = 740;
   const rowH = 34;
   const tableH = meas.length > 0 ? 44 + meas.length * rowH + 16 : 0;
-  const impH = implants.length > 0 ? 34 + Math.min(implants.length, 6) * 24 + 14 : 0;
+  const shownHw = Math.min(hardware.length, 8);
+  const hwH =
+    hardware.length > 0
+      ? 38 + shownHw * 24 + (hardware.length > shownHw ? 22 : 0) + 12
+      : 0;
 
-  // Calcular altura total
+  const phaseTitle =
+    activePhase === 'postop'
+      ? isEn
+        ? 'Postoperative (Post-Op)'
+        : 'Posquirúrgico (Post-Op)'
+      : isEn
+      ? 'Preoperative (Pre-Op)'
+      : 'Prequirúrgico (Pre-Op)';
+
+  // Calcular altura total exacta
   const tempCanvas = document.createElement('canvas');
   tempCanvas.width = W;
   tempCanvas.height = 200;
   const startY = drawClinicalHeaderAndPatient(tempCanvas.getContext('2d'), W, {
     regionName,
-    phaseTitle: activePhase === 'postop' ? 'Posquirúrgico (Post-Op)' : 'Prequirúrgico (Pre-Op)',
+    phaseTitle,
     patient,
     settings,
-    unit
+    unit,
+    isEn
   });
 
-  const H = startY + imgBoxH + (tableH ? tableH + 16 : 0) + (impH ? impH + 12 : 0) + 42;
+  const H = startY + imgBoxH + 16 + (tableH ? tableH + 12 : 0) + (hwH ? hwH + 12 : 0) + 34;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -393,10 +641,11 @@ async function buildSinglePlatePngBlob(ctxData) {
 
   let y = drawClinicalHeaderAndPatient(ctx, W, {
     regionName,
-    phaseTitle: activePhase === 'postop' ? 'Posquirúrgico (Post-Op)' : 'Prequirúrgico (Pre-Op)',
+    phaseTitle,
     patient,
     settings,
-    unit
+    unit,
+    isEn
   });
 
   // Marco de imagen radiográfica
@@ -432,10 +681,10 @@ async function buildSinglePlatePngBlob(ctxData) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
     ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('PARÁMETRO', col1, y + 19);
-    ctx.fillText('MEDIDO', col2, y + 19);
-    ctx.fillText('NORMAL', col3, y + 19);
-    ctx.fillText('INTERPRETACIÓN / DÉFICIT', col4, y + 19);
+    ctx.fillText(isEn ? 'PARAMETER' : 'PARÁMETRO', col1, y + 19);
+    ctx.fillText(isEn ? 'MEASURED' : 'MEDIDO', col2, y + 19);
+    ctx.fillText(isEn ? 'NORMAL' : 'NORMAL', col3, y + 19);
+    ctx.fillText(isEn ? 'INTERPRETATION / DEFICIT' : 'INTERPRETACIÓN / DÉFICIT', col4, y + 19);
 
     let ry = y + 38;
     meas.forEach((m, idx) => {
@@ -447,9 +696,10 @@ async function buildSinglePlatePngBlob(ctxData) {
         ctx.stroke();
       }
       const cy = ry + rowH / 2;
+      const paramName = m.customName || trExport(m.shortTitle || m.toolId, isEn);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(truncateText(ctx, m.customName || m.shortTitle || m.toolId, 385), col1, cy);
+      ctx.fillText(truncateText(ctx, paramName, 385), col1, cy);
 
       ctx.fillStyle = m.status === 'normal' ? '#34d399' : m.status === 'severe' ? '#f87171' : '#38bdf8';
       ctx.font = '800 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -457,39 +707,23 @@ async function buildSinglePlatePngBlob(ctxData) {
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(truncateText(ctx, formatUnitString(m.normalText || '—', unit), 205), col3, cy);
+      ctx.fillText(truncateText(ctx, trExport(formatUnitString(m.normalText || '—', unit), isEn), 205), col3, cy);
 
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(truncateText(ctx, formatUnitString(m.deficitText || '—', unit), W - pad - col4 - 16), col4, cy);
+      ctx.fillText(
+        truncateText(ctx, trExport(formatUnitString(m.deficitText || '—', unit), isEn), W - pad - col4 - 16),
+        col4,
+        cy
+      );
       ry += rowH;
     });
 
     y += tableH + 12;
   }
 
-  // Resumen de implantes
-  if (implants.length > 0) {
-    drawRoundedBox(ctx, pad, y, W - pad * 2, impH, 10);
-    ctx.fillStyle = '#0f1726';
-    ctx.fill();
-    ctx.strokeStyle = '#25354f';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('OSTEOSÍNTESIS PLANIFICADA', pad + 16, y + 20);
-
-    let iy = y + 44;
-    implants.slice(0, 6).forEach((item) => {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const txt = `• ${item.title} (${item.view || 'AP'})${item.screwsDetail ? ` — ${item.screwsDetail}` : ''}`;
-      ctx.fillText(truncateText(ctx, txt, W - pad * 2 - 32), pad + 16, iy);
-      iy += 24;
-    });
+  // Resumen unificado de Osteosíntesis y Artroplastia Pro
+  if (hardware.length > 0) {
+    y = drawHardwareSummaryBox(ctx, pad, y, W, hardware, isEn);
   }
 
   // Pie legal discreto
@@ -497,7 +731,13 @@ async function buildSinglePlatePngBlob(ctxData) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#64748b';
   ctx.font = '500 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText('Generado localmente con TraumaPlan · Planificación geométrica 2D de apoyo profesional (uso no diagnóstico).', W / 2, H - 18);
+  ctx.fillText(
+    isEn
+      ? 'Generated locally with TraumaPlan · 2D geometric planning support tool (non-diagnostic use).'
+      : 'Generado localmente con TraumaPlan · Planificación geométrica 2D de apoyo profesional (uso no diagnóstico).',
+    W / 2,
+    H - 18
+  );
 
   return canvasToPngBlob(canvas);
 }
@@ -507,6 +747,7 @@ async function buildSinglePlatePngBlob(ctxData) {
    ============================================================ */
 
 async function buildComparativePngBlob(ctxData) {
+  const isEn = getCurrentLang() === 'en';
   const { preSnap, postSnap, patient, settings, regionName, unit } = ctxData;
   const preSrc = preSnap?.renderedPreviewDataUrl || preSnap?.imageDataUrl || null;
   const postSrc = postSnap?.renderedPreviewDataUrl || postSnap?.imageDataUrl || null;
@@ -514,6 +755,10 @@ async function buildComparativePngBlob(ctxData) {
 
   const [preImg, postImg] = await Promise.all([loadImage(preSrc), loadImage(postSrc)]);
   const rows = buildComparisonRows(preSnap, postSnap, unit);
+  const hardware = [
+    ...collectPlannedHardware(preSnap),
+    ...collectPlannedHardware(postSnap)
+  ].filter((item, idx, arr) => arr.findIndex((x) => x.title === item.title && x.kind === item.kind) === idx);
 
   const W = 1520;
   const pad = 28;
@@ -522,19 +767,29 @@ async function buildComparativePngBlob(ctxData) {
   const imgBoxH = 620;
   const rowH = 34;
   const tableH = rows.length > 0 ? 44 + rows.length * rowH + 14 : 68;
+  const shownHw = Math.min(hardware.length, 8);
+  const hwH =
+    hardware.length > 0
+      ? 38 + shownHw * 24 + (hardware.length > shownHw ? 22 : 0) + 12
+      : 0;
+
+  const phaseTitle = isEn
+    ? 'Preoperative vs. Postoperative Comparison Report'
+    : 'Reporte Comparativo Prequirúrgico vs. Posquirúrgico';
 
   const tempCanvas = document.createElement('canvas');
   tempCanvas.width = W;
   tempCanvas.height = 200;
   const startY = drawClinicalHeaderAndPatient(tempCanvas.getContext('2d'), W, {
     regionName,
-    phaseTitle: 'Reporte Comparativo Prequirúrgico vs. Posquirúrgico',
+    phaseTitle,
     patient,
     settings,
-    unit
+    unit,
+    isEn
   });
 
-  const H = startY + 34 + imgBoxH + 18 + tableH + 42;
+  const H = startY + 34 + imgBoxH + 18 + tableH + (hwH ? hwH + 24 : 0) + 42;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -545,16 +800,29 @@ async function buildComparativePngBlob(ctxData) {
 
   let y = drawClinicalHeaderAndPatient(ctx, W, {
     regionName,
-    phaseTitle: 'Reporte Comparativo Prequirúrgico vs. Posquirúrgico',
+    phaseTitle,
     patient,
     settings,
-    unit
+    unit,
+    isEn
   });
 
   // Paneles Pre-Op (izq) y Post-Op (der)
   const panels = [
-    { x: pad, title: 'PREQUIRÚRGICO (PRE-OP)', color: '#fbbf24', img: preImg, empty: 'Sin radiografía Pre-Op cargada' },
-    { x: pad + colW + gap, title: 'POSQUIRÚRGICO (POST-OP)', color: '#34d399', img: postImg, empty: 'Sin radiografía Post-Op cargada' }
+    {
+      x: pad,
+      title: isEn ? 'PREOPERATIVE (PRE-OP)' : 'PREQUIRÚRGICO (PRE-OP)',
+      color: '#fbbf24',
+      img: preImg,
+      empty: isEn ? 'No Pre-Op radiograph loaded' : 'Sin radiografía Pre-Op cargada'
+    },
+    {
+      x: pad + colW + gap,
+      title: isEn ? 'POSTOPERATIVE (POST-OP)' : 'POSQUIRÚRGICO (POST-OP)',
+      color: '#34d399',
+      img: postImg,
+      empty: isEn ? 'No Post-Op radiograph loaded' : 'Sin radiografía Post-Op cargada'
+    }
   ];
 
   panels.forEach((p) => {
@@ -598,7 +866,13 @@ async function buildComparativePngBlob(ctxData) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('No hay mediciones registradas para tabla comparativa.', W / 2, y + tableH / 2);
+    ctx.fillText(
+      isEn
+        ? 'No measurements recorded for comparison table.'
+        : 'No hay mediciones registradas para tabla comparativa.',
+      W / 2,
+      y + tableH / 2
+    );
   } else {
     const c1 = pad + 18;
     const c2 = pad + 480;
@@ -612,11 +886,11 @@ async function buildComparativePngBlob(ctxData) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#94a3b8';
     ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('PARÁMETRO RADIOGRÁFICO', c1, y + 19);
+    ctx.fillText(isEn ? 'RADIOGRAPHIC PARAMETER' : 'PARÁMETRO RADIOGRÁFICO', c1, y + 19);
     ctx.fillText('PRE-OP', c2, y + 19);
     ctx.fillText('POST-OP', c3, y + 19);
-    ctx.fillText('CORRECCIÓN (Δ)', c4, y + 19);
-    ctx.fillText('REFERENCIA NORMAL', c5, y + 19);
+    ctx.fillText(isEn ? 'CORRECTION (Δ)' : 'CORRECCIÓN (Δ)', c4, y + 19);
+    ctx.fillText(isEn ? 'NORMAL REFERENCE' : 'REFERENCIA NORMAL', c5, y + 19);
 
     let ry = y + 38;
     rows.forEach((r, idx) => {
@@ -630,7 +904,7 @@ async function buildComparativePngBlob(ctxData) {
       const cy = ry + rowH / 2;
       ctx.fillStyle = '#f8fafc';
       ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(truncateText(ctx, r.title, 445), c1, cy);
+      ctx.fillText(truncateText(ctx, trExport(r.title, isEn), 445), c1, cy);
 
       ctx.fillStyle = '#fbbf24';
       ctx.font = '800 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -644,16 +918,27 @@ async function buildComparativePngBlob(ctxData) {
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(truncateText(ctx, r.normalText, W - pad - c5 - 16), c5, cy);
+      ctx.fillText(truncateText(ctx, trExport(r.normalText, isEn), W - pad - c5 - 16), c5, cy);
       ry += rowH;
     });
+  }
+
+  y += tableH + 14;
+  if (hardware.length > 0) {
+    y = drawHardwareSummaryBox(ctx, pad, y, W, hardware, isEn);
   }
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#64748b';
   ctx.font = '500 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText('Generado localmente con TraumaPlan · Reporte comparativo 2D de apoyo profesional.', W / 2, H - 18);
+  ctx.fillText(
+    isEn
+      ? 'Generated locally with TraumaPlan · 2D comparative report for professional surgical planning.'
+      : 'Generado localmente con TraumaPlan · Reporte comparativo 2D de apoyo profesional.',
+    W / 2,
+    H - 18
+  );
 
   return canvasToPngBlob(canvas);
 }
@@ -691,43 +976,71 @@ export class ExportManager {
     this.overlay.innerHTML = `
       <div class="tp-exp-modal">
         <div class="tp-exp-head">
-          <h3>💾 Guardar y Exportar Estudio</h3>
+          <div class="tp-exp-head-titles">
+            <h3>💾 Guardar y Exportar Estudio</h3>
+            <p class="tp-exp-head-sub">Exportación local sin nube para PC, teléfono y tablet</p>
+          </div>
           <button type="button" class="tp-exp-close" id="tp-exp-close">× Cerrar</button>
         </div>
+
+        <div class="tp-exp-status-strip" id="tp-exp-status-strip"></div>
 
         <div class="tp-exp-body">
           <!-- Bloque 1: Exportar Imagen Final (PNG) -->
           <div class="tp-exp-card">
-            <h4 class="tp-exp-sec-title green">1. Exportar Imagen Final (PNG para PC/Drive)</h4>
+            <h4 class="tp-exp-sec-title green">1. Imagen Final (PNG)</h4>
             <p class="tp-exp-desc">
-              Descarga una imagen con los trazos, ficha del paciente y tablas integradas.
+              Genera una lámina clínica en alta resolución con trazos, ficha del paciente, mediciones e implantes o prótesis.
             </p>
             <button type="button" class="tp-exp-btn emerald" id="tp-exp-png-current">
-              📷 Descargar Placa Actual Medida (PNG)
+              <span class="tp-exp-btn-ico">📷</span>
+              <span class="tp-exp-btn-txt">
+                <span class="tp-exp-btn-main">Descargar Placa Actual Medida (PNG)</span>
+                <span class="tp-exp-btn-sub">Radiografía activa + tabla de ángulos/longitudes + implantes</span>
+              </span>
             </button>
             <button type="button" class="tp-exp-btn amber" id="tp-exp-png-compare">
-              🖼️ Descargar Reporte Comparativo Pre/Post (PNG)
+              <span class="tp-exp-btn-ico">🖼️</span>
+              <span class="tp-exp-btn-txt">
+                <span class="tp-exp-btn-main">Descargar Reporte Comparativo Pre/Post (PNG)</span>
+                <span class="tp-exp-btn-sub">Placas Pre-Op y Post-Op lado a lado + tabla de corrección (Δ)</span>
+              </span>
             </button>
           </div>
 
           <!-- Bloque 2: Proyecto Editable (.trauma) -->
           <div class="tp-exp-card">
-            <h4 class="tp-exp-sec-title purple">2. Proyecto Editable (Para Remodelar Después)</h4>
+            <h4 class="tp-exp-sec-title purple">2. Proyecto Editable (.trauma)</h4>
             <p class="tp-exp-desc">
-              Guarda este archivo en tu PC, teléfono o Google Drive. Al abrirlo recuperarás las placas Pre y Post con todas las mediciones e implantes editables.
+              Guarda el estudio completo para reabrirlo después con placas Pre/Post, proyecciones, mediciones e implantes editables.
             </p>
             <button type="button" class="tp-exp-btn violet" id="tp-exp-save-trauma">
-              💾 Descargar Estudio Editable (.trauma)
+              <span class="tp-exp-btn-ico">💾</span>
+              <span class="tp-exp-btn-txt">
+                <span class="tp-exp-btn-main">Descargar Estudio Editable (.trauma)</span>
+                <span class="tp-exp-btn-sub">Respaldo portátil para PC, teléfono o Google Drive</span>
+              </span>
             </button>
             <button type="button" class="tp-exp-btn sky" id="tp-exp-open-trauma">
-              📁 Abrir Estudio Guardado (.trauma)
+              <span class="tp-exp-btn-ico">📁</span>
+              <span class="tp-exp-btn-txt">
+                <span class="tp-exp-btn-main">Abrir Estudio Guardado (.trauma)</span>
+                <span class="tp-exp-btn-sub">Carga un archivo .trauma o .json previamente exportado</span>
+              </span>
             </button>
           </div>
 
           <!-- Bloque 3: Reporte Quirúrgico PDF -->
-          <button type="button" class="tp-exp-btn teal" id="tp-exp-pdf-report">
-            📄 Reporte Quirúrgico (PDF)
-          </button>
+          <div class="tp-exp-card">
+            <h4 class="tp-exp-sec-title sky">3. Documento Clínico Imprimible</h4>
+            <button type="button" class="tp-exp-btn teal" id="tp-exp-pdf-report">
+              <span class="tp-exp-btn-ico">📄</span>
+              <span class="tp-exp-btn-txt">
+                <span class="tp-exp-btn-main">Reporte Quirúrgico (PDF)</span>
+                <span class="tp-exp-btn-sub">Informe clínico completo listo para imprimir o archivar</span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -736,6 +1049,7 @@ export class ExportManager {
 
     this.el = {
       close: this.overlay.querySelector('#tp-exp-close'),
+      statusStrip: this.overlay.querySelector('#tp-exp-status-strip'),
       pngCurrent: this.overlay.querySelector('#tp-exp-png-current'),
       pngCompare: this.overlay.querySelector('#tp-exp-png-compare'),
       saveTrauma: this.overlay.querySelector('#tp-exp-save-trauma'),
@@ -771,11 +1085,32 @@ export class ExportManager {
     });
   }
 
+  _renderStatusStrip(ctx) {
+    if (!this.el.statusStrip) return;
+    const hasPre = Boolean(ctx?.preSnap?.imageDataUrl);
+    const hasPost = Boolean(ctx?.postSnap?.imageDataUrl);
+    const activeSnap = ctx?.activePhase === 'postop' ? ctx?.postSnap : ctx?.preSnap;
+    const measCount = Array.isArray(activeSnap?.measurements) ? activeSnap.measurements.length : 0;
+    const hwCount = collectPlannedHardware(activeSnap).length;
+    const unit = ctx?.unit === 'cm' ? 'cm' : 'mm';
+
+    const pills = [
+      `<span class="tp-exp-pill ${hasPre ? 'ok' : ''}">${hasPre ? 'Pre-Op ✓' : 'Pre-Op: Sin Rx'}</span>`,
+      `<span class="tp-exp-pill ${hasPost ? 'ok' : ''}">${hasPost ? 'Post-Op ✓' : 'Post-Op: Sin Rx'}</span>`,
+      `<span class="tp-exp-pill accent">${measCount} mediciones</span>`,
+      hwCount > 0 ? `<span class="tp-exp-pill amber">Implantes / Prótesis: ${hwCount}</span>` : '',
+      `<span class="tp-exp-pill">Unidad: ${unit}</span>`
+    ].filter(Boolean);
+
+    this.el.statusStrip.innerHTML = pills.join('');
+  }
+
   open() {
     const ctx = this.getContext();
     const hasCurrent = Boolean(ctx?.hasCurrentImage);
     const hasAny = Boolean(ctx?.preSnap?.imageDataUrl || ctx?.postSnap?.imageDataUrl);
 
+    this._renderStatusStrip(ctx);
     this.el.pngCurrent.disabled = !hasCurrent;
     this.el.pngCompare.disabled = !hasAny;
     this.el.saveTrauma.disabled = !hasAny;
@@ -833,7 +1168,8 @@ export class ExportManager {
       }
       const slug = sanitizeFileSlug(ctx.patient?.name || ctx.regionName);
       const stamp = new Date().toISOString().slice(0, 10);
-      const res = await saveBlobCrossPlatform(blob, `TraumaPlan_${slug}_Comparativo_${stamp}.png`, 'image/png');
+      const suffix = getCurrentLang() === 'en' ? 'Comparison' : 'Comparativo';
+      const res = await saveBlobCrossPlatform(blob, `TraumaPlan_${slug}_${suffix}_${stamp}.png`, 'image/png');
       if (res.ok) {
         this.close();
         this.onStatus('Reporte comparativo Pre/Post exportado como imagen PNG.');
@@ -852,6 +1188,7 @@ export class ExportManager {
 
     this.el.saveTrauma.disabled = true;
     try {
+      const activeSnap = ctx.activePhase === 'postop' ? ctx.postSnap : ctx.preSnap;
       const payload = {
         app: 'TraumaPlan',
         format: 'TraumaPlanEditable',
@@ -861,6 +1198,7 @@ export class ExportManager {
         regionName: ctx.regionName || '',
         unit: ctx.unit === 'cm' ? 'cm' : 'mm',
         activePhase: ctx.activePhase || 'preop',
+        activeProjection: activeSnap?.activeProjection || 'ap',
         patient: ctx.patient || {},
         phases: {
           preop: ctx.preSnap || null,
