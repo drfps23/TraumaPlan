@@ -440,7 +440,12 @@ export class WorkspaceStabilityManager {
     );
     const aSig = JSON.stringify(
       (this.arthroplastyManager.prostheses || []).map((p) => ({
-        id: p.id, t: p.type, x: p.x, y: p.y, a: p.angleRad, f: p.flipped, s: p.sizeScale, c: p.color, sz: p.size
+        id: p.id, t: p.type, x: p.x, y: p.y, a: p.angleRad, f: p.flipped,
+        s: p.sizeScale, ws: p.widthScale, ls: p.lengthScale, c: p.color, op: p.opacity,
+        vm: p.viewMode, sz: p.size, pm: p.polyMm, cm: p.cupMm, hm: p.headMm, ss: p.stemSize,
+        cdx: p.cupDx, cdy: p.cupDy, ci: p.cupInclinationDeg,
+        sdx: p.secDx, sdy: p.secDy, sa: p.secAngleDeg,
+        cs: p.cupScrewsList, scs: p.secScrewsList
       }))
     );
     const fSig = (this.fragmentManager.fragments || [])
