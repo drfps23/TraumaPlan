@@ -1,8 +1,9 @@
 /**
  * TraumaPlan Pro — Motor Interactivo de Artroplastia (arthroplastyEngine.js)
- * Gestiona inserción con escala proporcional, detección exacta sobre silueta,
- * arrastre, rotación, tirador directo de tamaño (⤢), copa/tibia/glenoide independientes,
- * tornillos orientables en mm, color libre y serialización (.trauma / Deshacer).
+ * Gestiona inserción con escala proporcional, detección exacta sobre silueta
+ * (incluso con copa/tibia/glenoide desplazadas), arrastre, rotación, duplicado,
+ * tirador directo de tamaño (⤢), lecturas flotantes en vivo (inclinación acetabular,
+ * longitud de tornillos en mm/cm y %) y serialización (.trauma / Deshacer).
  */
 
 import {
@@ -75,6 +76,26 @@ function drawPillRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function drawHudPill(ctx, x, y, text, borderColor = '#38bdf8', textColor = '#e0f2fe') {
+  ctx.save();
+  ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const bw = ctx.measureText(text).width + 12;
+  const bh = 18;
+  const px = x + 14;
+  const py = y - bh / 2;
+  drawPillRect(ctx, px, py, bw, bh, 5);
+  ctx.fillStyle = 'rgba(9, 13, 20, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, px + bw / 2, py + bh / 2 + 0.5);
+  ctx.restore();
+}
+
 function cloneItem(item) {
   return {
     ...item,
@@ -130,6 +151,8 @@ export class ArthroplastyManager {
     this.hoveredId = null;
     this.hoverZone = null;
     this.dragState = null;
+    this.lastEngine = null;
+    this.lastCalibration = null;
 
     this._hitCanvas = null;
     this._hitCtx = null;
@@ -137,6 +160,8 @@ export class ArthroplastyManager {
     this.toolbar = new ArthroplastyToolbar(stageEl, {
       onPatch: (patch, opts) => this._patchSelected(patch, opts),
       onDelete: () => this.deleteSelected(),
+      onDuplicate: () => this.duplicateSelected(),
+      getCalibration: () => this.lastCalibration,
       onUnlockChange: () => {
         this.onStatus('Acceso Pro (Artroplastia) activado localmente.');
       }
@@ -149,7 +174,15 @@ export class ArthroplastyManager {
   isProModalOpen() { return this.toolbar.isProModalOpen(); }
   closeProModal() { this.toolbar.closeProModal(); }
 
+  _formatLenMm(mmVal) {
+    if (this.lastCalibration?.unit === 'cm') return `${(mmVal / 10).toFixed(1)} cm`;
+    return `${Math.round(mmVal)} mm`;
+  }
+
   addProsthesis(type, engine, calibration, opts = {}) {
+    this.lastEngine = engine;
+    this.lastCalibration = calibration;
+
     const spec = getSpec(type);
     if (!spec) return null;
 
@@ -202,6 +235,29 @@ export class ArthroplastyManager {
     );
     this.onChange();
     return item;
+  }
+
+  duplicateSelected() {
+    const src = this.getSelected();
+    if (!src) return null;
+    const basePxPerMm =
+      this.lastCalibration?.isCalibrated?.() && this.lastCalibration.pixelsPerMm > 0
+        ? this.lastCalibration.pixelsPerMm
+        : FALLBACK_PX_PER_MM;
+    const offsetPx = 18 * basePxPerMm * (src.sizeScale || 1.0);
+
+    const copy = cloneItem({
+      ...src,
+      id: this.nextId++,
+      x: src.x + offsetPx,
+      y: src.y + offsetPx
+    });
+    this.prostheses.push(copy);
+    this.selectedId = copy.id;
+    this.toolbar.sync(copy);
+    this.onStatus('Prótesis duplicada.');
+    this.onChange();
+    return copy;
   }
 
   _patchSelected(patch, opts = {}) {
@@ -311,8 +367,8 @@ export class ArthroplastyManager {
      ============================================================ */
 
   _hitTest(screenPt, engine, calibration, pointerType = 'mouse') {
-    const rad = pointerType === 'touch' ? 24 : 13;
-    const padMm = pointerType === 'touch' ? 10 : 5;
+    const rad = pointerType === 'touch' ? 26 : 15;
+    const padMm = pointerType === 'touch' ? 12 : 6;
     const near = (pt, tf) => {
       if (!pt) return false;
       const scr = localMmToScreen(pt, tf);
@@ -344,18 +400,22 @@ export class ArthroplastyManager {
       if (near(scaleH.handle, tf)) return { item: sel, zone: 'scale' };
     }
 
-    // 2. Probar cuerpos reales de arriba hacia abajo (descarte rápido por bounds + verificación exacta de silueta)
+    // 2. Probar cuerpos reales de arriba hacia abajo (envolvente segura + verificación exacta de silueta)
     for (let i = this.prostheses.length - 1; i >= 0; i--) {
       const item = this.prostheses[i];
       const tf = getHipScreenTransform(engine, calibration, item);
       const loc = screenToLocalMm(screenPt, tf);
       const b = getBoundsMm(item);
 
+      // Expandir el filtro rápido con cualquier desplazamiento independiente de copa/tibia/glenoide
+      const extraX = Math.max(Math.abs(item.cupDx || 0), Math.abs(item.secDx || 0)) + 20;
+      const extraY = Math.max(Math.abs(item.cupDy || 0), Math.abs(item.secDy || 0)) + 20;
+
       if (
-        loc.x >= b.minX - padMm &&
-        loc.x <= b.maxX + padMm &&
-        loc.y >= b.minY - padMm &&
-        loc.y <= b.maxY + padMm
+        loc.x >= b.minX - padMm - extraX &&
+        loc.x <= b.maxX + padMm + extraX &&
+        loc.y >= b.minY - padMm - extraY &&
+        loc.y <= b.maxY + padMm + extraY
       ) {
         if (this._hitTestSilhouette(item, screenPt, engine, calibration, pointerType)) {
           return { item, zone: 'body' };
@@ -366,6 +426,9 @@ export class ArthroplastyManager {
   }
 
   tryStartDrag(screenPt, imgPt, engine, calibration, pointerType = 'mouse') {
+    this.lastEngine = engine;
+    this.lastCalibration = calibration;
+
     const hit = this._hitTest(screenPt, engine, calibration, pointerType);
     if (!hit) {
       if (this.selectedId !== null) {
@@ -458,6 +521,7 @@ export class ArthroplastyManager {
     } else if (d.mode === 'rotate') {
       const cur = Math.atan2(imgPt.y - item.y, imgPt.x - item.x);
       item.angleRad = d.startItemAngle + (cur - d.startMouseAngle);
+      this.toolbar.updateLiveReadouts(item);
     } else if (d.mode === 'scale') {
       const curDist = Math.max(6, Math.hypot(imgPt.x - item.x, imgPt.y - item.y));
       const ratio = curDist / Math.max(12, d.startDist);
@@ -466,16 +530,7 @@ export class ArthroplastyManager {
         MIN_SIZE_SCALE,
         MAX_SIZE_SCALE
       );
-      if (typeof this.toolbar.updateLiveReadouts === 'function') {
-        this.toolbar.updateLiveReadouts(item);
-      }
-      const panel = this.stageEl?.querySelector?.('.tp-art-panel');
-      if (panel) {
-        const rng = panel.querySelector('input[data-prop="sizeScale"], input[data-range="sizeScale"]');
-        if (rng) rng.value = String(item.sizeScale);
-        const valEl = panel.querySelector('[data-val="sizeScale"]');
-        if (valEl) valEl.textContent = `${Math.round(item.sizeScale * 100)}%`;
-      }
+      this.toolbar.updateLiveReadouts(item);
     } else {
       const loc = imgToLocalMm(imgPt, item, d.imgPxPerMm);
       if (d.mode === 'cupMove') {
@@ -524,7 +579,7 @@ export class ArthroplastyManager {
     const { moved, mode, itemId } = this.dragState;
     this.dragState = null;
     if (moved) {
-      if (mode === 'scale') {
+      if (mode === 'scale' || mode === 'rotate' || mode === 'cupRotate') {
         const item = this.prostheses.find((p) => p.id === itemId);
         if (item) this.toolbar.sync(item);
       }
@@ -534,6 +589,8 @@ export class ArthroplastyManager {
   }
 
   updateHover(screenPt, engine, calibration, pointerType = 'mouse') {
+    this.lastEngine = engine;
+    this.lastCalibration = calibration;
     const hit = this._hitTest(screenPt, engine, calibration, pointerType);
     const nextId = hit ? hit.item.id : null;
     const nextZone = hit ? hit.zone : null;
@@ -555,8 +612,38 @@ export class ArthroplastyManager {
   }
 
   /* ============================================================
-     RENDERIZADO Y SERIALIZACIÓN (.TRAUMA / PERFILES / PEDIDOS)
+     RENDERIZADO, LECTURAS EN VIVO Y SERIALIZACIÓN
      ============================================================ */
+
+  _drawActiveDragHud(ctx, engine, calibration, item) {
+    if (!this.dragState || this.dragState.itemId !== item.id) return;
+    const d = this.dragState;
+    const tf = getHipScreenTransform(engine, calibration, item);
+    const h = getHandlesMm(item);
+
+    if (d.mode === 'cupRotate' && h.cupRotate) {
+      const scr = localMmToScreen(h.cupRotate, tf);
+      const inc = Math.round(item.cupInclinationDeg ?? 45);
+      const inSafeZone = Math.abs(inc) >= 35 && Math.abs(inc) <= 50;
+      drawHudPill(ctx, scr.x, scr.y, `${inc}°`, inSafeZone ? '#10b981' : '#fbbf24', inSafeZone ? '#6ee7b7' : '#fde68a');
+    } else if (d.mode === 'rotate' && h.stemRotate) {
+      const scr = localMmToScreen(h.stemRotate, tf);
+      const deg = Math.round(((item.angleRad || 0) * 180) / Math.PI);
+      drawHudPill(ctx, scr.x, scr.y, `${deg}°`, '#fbbf24', '#fde68a');
+    } else if (d.mode === 'secRotate' && h.secRotate) {
+      const scr = localMmToScreen(h.secRotate, tf);
+      const deg = Math.round(item.secAngleDeg || 0);
+      drawHudPill(ctx, scr.x, scr.y, `${deg > 0 ? '+' : ''}${deg}°`, '#fbbf24', '#fde68a');
+    } else if ((d.mode === 'hipScrew' || d.mode === 'shoulderScrew') && Array.isArray(h.screws)) {
+      const scHandle = h.screws.find((s) => s.index === d.screwIndex);
+      const scList = d.mode === 'hipScrew' ? item.cupScrewsList : item.secScrewsList;
+      const scData = scList?.[d.screwIndex];
+      if (scHandle && scData) {
+        const scr = localMmToScreen(scHandle, tf);
+        drawHudPill(ctx, scr.x, scr.y, this._formatLenMm((scData.lengthMm || 25) * (item.sizeScale || 1)), '#00e5ff', '#7dd3fc');
+      }
+    }
+  }
 
   _drawScaleHandle(ctx, engine, calibration, item) {
     const tf = getHipScreenTransform(engine, calibration, item);
@@ -593,27 +680,14 @@ export class ArthroplastyManager {
     ctx.fillText('⤢', handleScr.x, handleScr.y + 0.5);
 
     if (isDraggingThis) {
-      const pctText = `${Math.round((item.sizeScale || 1) * 100)}%`;
-      ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const bw = ctx.measureText(pctText).width + 12;
-      const bh = 18;
-      const px = handleScr.x + 16;
-      const py = handleScr.y - bh / 2;
-      drawPillRect(ctx, px, py, bw, bh, 5);
-      ctx.fillStyle = 'rgba(9, 13, 20, 0.92)';
-      ctx.fill();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pctText, px + bw / 2, py + bh / 2 + 0.5);
+      drawHudPill(ctx, handleScr.x, handleScr.y, `${Math.round((item.sizeScale || 1) * 100)}%`, '#38bdf8', '#e0f2fe');
     }
     ctx.restore();
   }
 
   draw(ctx, engine, calibration) {
+    this.lastEngine = engine;
+    this.lastCalibration = calibration;
     this.prostheses.forEach((item) => {
       const opts = {
         isSelected: item.id === this.selectedId,
@@ -624,6 +698,7 @@ export class ArthroplastyManager {
 
       if (opts.isSelected) {
         this._drawScaleHandle(ctx, engine, calibration, item);
+        this._drawActiveDragHud(ctx, engine, calibration, item);
       }
     });
   }
