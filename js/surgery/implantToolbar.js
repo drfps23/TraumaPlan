@@ -55,6 +55,7 @@ import {
   PELVIS_QUAD_VARIANTS,
   getPelvisQuadVariantSpec,
   getPelvisQuadLengthMm,
+  makePelvisQuadPresetCtrlPts,
   PELVIC_FIXATOR_VARIANTS,
   getPelvicFixatorVariantSpec,
   isAdvancedTraumaType,
@@ -890,6 +891,7 @@ export class ImplantToolbar {
       imp.holes = pqHoles;
       fields.push(`<div class="tp-imp-field" style="grid-column:1/-1;"><span>Placa Acetábulo / Stoppa</span><select class="tp-imp-sel" id="tp-adv-pq-var">${PELVIS_QUAD_VARIANTS.map((v) => `<option value="${v.id}" ${v.id === pqSpec.id ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>`);
       fields.push(`<div class="tp-imp-field"><span>Orificios</span><select class="tp-imp-sel" data-adv-holes>${buildOptions(pqSpec.holeOptions, pqHoles, (v) => `${v} orif.`)}</select></div>`);
+      topBtns.push('<button type="button" class="tp-imp-btn" id="tp-adv-straight" title="Restaurar curvatura iliopectínea anatómica">Reset forma</button>');
     } else if (imp.type === 'ext_fixator_pelvic') {
       const pfSpec = getPelvicFixatorVariantSpec(imp.pelvicFixVariant || 'supraacetabular_anterior');
       const wMm = Math.round(imp.widthMm || pfSpec.defaultWidthMm);
@@ -938,6 +940,9 @@ export class ImplantToolbar {
 
     this.bodyEl.querySelector('#tp-adv-view')?.addEventListener('click', () => {
       imp.viewMode = imp.viewMode === 'profile' ? 'front' : 'profile';
+      if (imp.type === 'plate_pelvis_quadrilateral') {
+        imp.ctrlPts = makePelvisQuadPresetCtrlPts(imp.pelvisVariant || 'suprapectineal_quad', imp.holes || 12, imp.viewMode);
+      }
       this.sync();
       m.onStatus(`${spec.shortName}: vista cambiada a ${getAdvancedViewLabel(imp)}.`);
       m.onChange();
@@ -1100,10 +1105,11 @@ export class ImplantToolbar {
       imp.pelvisVariant = pqSpec.id;
       imp.holes = pqSpec.defaultHoles;
       imp.lengthMm = getPelvisQuadLengthMm(pqSpec.id, imp.holes);
+      imp.ctrlPts = makePelvisQuadPresetCtrlPts(pqSpec.id, imp.holes, imp.viewMode || 'front');
       imp.screws = [];
       m._syncImplantScrews(imp);
       this.sync();
-      m.onStatus(`Placa Pélvica: ${pqSpec.label}. Ajuste los tornillos de Columna Posterior e Infraacetabular desde sus puntas.`);
+      m.onStatus(`Placa Pélvica: ${pqSpec.label}. Moldee los 3 nodos verdes y ajuste los tornillos de Columna Posterior e Infraacetabular.`);
       m.onChange();
     });
     this.bodyEl.querySelector('#tp-adv-pf-var')?.addEventListener('change', (e) => {
@@ -1152,6 +1158,7 @@ export class ImplantToolbar {
         imp.lengthMm = getMiniFragLengthMm(imp.miniVariant || 'radial_head_t', h);
       } else if (imp.type === 'plate_pelvis_quadrilateral') {
         imp.lengthMm = getPelvisQuadLengthMm(imp.pelvisVariant || 'suprapectineal_quad', h);
+        imp.ctrlPts = makePelvisQuadPresetCtrlPts(imp.pelvisVariant || 'suprapectineal_quad', h, imp.viewMode || 'front');
       } else {
         imp.lengthMm = imp.type === 'plate_humeral_helical' ? 80 + h * 12 : 58 + h * 10;
       }
@@ -1160,7 +1167,11 @@ export class ImplantToolbar {
       m.onChange();
     });
     this.bodyEl.querySelector('#tp-adv-straight')?.addEventListener('click', () => {
-      imp.ctrlPts = makeReconPresetCtrlPts(imp.reconVariant || 'straight', imp.holes || 8);
+      if (imp.type === 'plate_pelvis_quadrilateral') {
+        imp.ctrlPts = makePelvisQuadPresetCtrlPts(imp.pelvisVariant || 'suprapectineal_quad', imp.holes || 12, imp.viewMode || 'front');
+      } else {
+        imp.ctrlPts = makeReconPresetCtrlPts(imp.reconVariant || 'straight', imp.holes || 8);
+      }
       m.onStatus('Curvatura anatómica restaurada.');
       m.onChange();
     });

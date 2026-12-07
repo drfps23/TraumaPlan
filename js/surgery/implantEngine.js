@@ -21,6 +21,7 @@ import {
 } from './implantCatalog.js';
 import {
   ADVANCED_TRAUMA_CATALOG,
+  makePelvisQuadPresetCtrlPts,
   isAdvancedTraumaType,
   getAdvancedViewLabel,
   getAdvancedTraumaHandlesLocalMm,
@@ -333,6 +334,8 @@ export class ImplantManager {
     let hint = 'Arrastre ↻ para rotar, ⤢ para tamaño y use el mapa de orificios para quitar/poner tornillos y cambiar su color.';
     if (type === 'tension_band') hint = 'Obenque: alterne AP/Lateral, use ⤢ para tamaño y el nodo lateral para ancho.';
     else if (type === 'plate_recon_malleable') hint = 'Placa Maleable: moldee con los 3 nodos verdes, use el mapa de orificios para tornillos y ⤢ para tamaño.';
+    else if (type === 'plate_pelvis_quadrilateral') hint = 'Placa Pélvica Stoppa: moldee los 3 nodos verdes sobre la línea innominada y ajuste cada tornillo desde su punta.';
+    else if (type === 'ext_fixator_pelvic') hint = 'Fijador Pélvico: arrastre el nodo verde para el ancho pélvico y las puntas de los pines para profundidad y ángulo.';
 
     this.onStatus(`Plantilla insertada. ${hint}`);
     this.onChange();
@@ -770,15 +773,18 @@ export class ImplantManager {
     } else if (this.dragState.mode === 'adv_width') {
       const loc = this._advImgToLocal(imgPt, imp, this.lastCalibration);
       const newHalfW = Math.max(4, Math.abs(loc.x) - 8);
-      const minW = imp.type === 'ext_fixator_pelvic' ? 110 : 8;
-      const maxW = imp.type === 'ext_fixator_pelvic' ? 320 : 65;
+      const isStaple = imp.type === 'plate_mini_frag' && imp.miniVariant === 'compression_staple';
+      const minW = imp.type === 'ext_fixator_pelvic' ? 110 : imp.type === 'nail_elastic_ten' ? 10 : 8;
+      const maxW = imp.type === 'ext_fixator_pelvic' ? 320 : isStaple ? 24 : imp.type === 'nail_elastic_ten' ? 45 : 65;
       imp.widthMm = clamp(Math.round((newHalfW * 2) / (imp.widthScale || 1)), minW, maxW);
       this.toolbar.updateLiveRange('widthMm', imp.widthMm, `${imp.widthMm}mm`);
       this._updateStatText(imp);
     } else if (this.dragState.mode === 'adv_bend') {
       const loc = this._advImgToLocal(imgPt, imp, this.lastCalibration);
       if (!Array.isArray(imp.ctrlPts) || imp.ctrlPts.length !== 3) {
-        imp.ctrlPts = makeStraightReconPts(imp.holes || 8);
+        imp.ctrlPts = imp.type === 'plate_pelvis_quadrilateral'
+          ? makePelvisQuadPresetCtrlPts(imp.pelvisVariant || 'suprapectineal_quad', imp.holes || 12, imp.viewMode || 'front')
+          : makeStraightReconPts(imp.holes || 8);
       }
       imp.ctrlPts[this.dragState.nodeIdx] = {
         x: Math.round(loc.x * 10) / 10,

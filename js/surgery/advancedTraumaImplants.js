@@ -35,6 +35,7 @@ import {
   PELVIS_QUAD_VARIANTS,
   getPelvisQuadVariantSpec,
   getPelvisQuadLengthMm,
+  makePelvisQuadPresetCtrlPts,
   PELVIC_FIXATOR_VARIANTS,
   getPelvicFixatorVariantSpec,
   isSpecialtyTraumaType,
@@ -65,6 +66,7 @@ export {
   PELVIS_QUAD_VARIANTS,
   getPelvisQuadVariantSpec,
   getPelvisQuadLengthMm,
+  makePelvisQuadPresetCtrlPts,
   PELVIC_FIXATOR_VARIANTS,
   getPelvicFixatorVariantSpec
 };
@@ -2391,9 +2393,9 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
 
   if (item.type === 'plate_recon_malleable') {
     const pts = getReconCtrlPts(item);
-    const endTan = evalQuadBezier(pts[0], pts[1], pts[2], 1);
+    const startTan = evalQuadBezier(pts[0], pts[1], pts[2], 0);
     return {
-      rotate: { x: pts[2].x + endTan.tx * 20, y: pts[2].y + endTan.ty * 20 },
+      rotate: { x: pts[0].x - startTan.tx * 20, y: pts[0].y - startTan.ty * 20 },
       bendNodes: pts.map((p, idx) => ({ idx, x: p.x, y: p.y })),
       widthNode: null
     };
@@ -2403,7 +2405,7 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
     const showWidth = item.viewMode !== 'profile' && item.variant !== 'olecranon_screw';
     const halfW = (Number(item.widthMm || 22) * Number(item.widthScale || 1)) / 2;
     return {
-      rotate: { x: 0, y: len / 2 + 18 },
+      rotate: { x: 0, y: -len / 2 - 18 },
       bendNodes: [],
       widthNode: showWidth ? { x: halfW + 8, y: 0 } : null
     };
@@ -2440,7 +2442,7 @@ export function getAdvancedTraumaHandlesLocalMm(item) {
   }
 
   return {
-    rotate: { x: 0, y: len / 2 + 18 },
+    rotate: { x: 0, y: -len / 2 - 18 },
     bendNodes: [],
     widthNode: null
   };

@@ -261,6 +261,45 @@ export function getPelvisQuadLengthMm(variantId, holes) {
   return Math.round(v.baseLenMm + (h - v.defaultHoles) * v.pitchMm);
 }
 
+export function makePelvisQuadPresetCtrlPts(variantId = 'suprapectineal_quad', holes = 12, viewMode = 'front') {
+  const span = getPelvisQuadLengthMm(variantId, holes);
+  const halfS = span / 2;
+  const isProfile = viewMode === 'profile';
+  if (isProfile) {
+    return [
+      { x: Math.round(-halfS * 0.86), y: 22 },
+      { x: Math.round(-halfS * 0.04), y: -36 },
+      { x: Math.round(halfS * 0.86), y: 18 }
+    ];
+  }
+  return [
+    { x: Math.round(-halfS * 0.82), y: 34 },
+    { x: 4, y: 12 },
+    { x: Math.round(halfS * 0.78), y: -42 }
+  ];
+}
+
+function getPelvisQuadCtrlPts(item) {
+  if (Array.isArray(item?.ctrlPts) && item.ctrlPts.length === 3) {
+    return item.ctrlPts.map((p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 }));
+  }
+  return makePelvisQuadPresetCtrlPts(
+    item?.pelvisVariant || 'suprapectineal_quad',
+    item?.holes || 12,
+    item?.viewMode || 'front'
+  );
+}
+
+function evalQuadBezierLocal(p0, p1, p2, t) {
+  const u = 1 - t;
+  const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x;
+  const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y;
+  const tx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
+  const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
+  const mag = Math.hypot(tx, ty) || 1;
+  return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+}
+
 export const PELVIC_FIXATOR_VARIANTS = [
   {
     id: 'supraacetabular_anterior',
@@ -427,7 +466,12 @@ export const SPECIALTY_TRAUMA_CATALOG = {
       pelvisVariant: 'suprapectineal_quad',
       systemMm: 3.5,
       holes: 12,
-      lengthMm: 148
+      lengthMm: 148,
+      ctrlPts: [
+        { x: -61, y: 34 },
+        { x: 4, y: 12 },
+        { x: 58, y: -42 }
+      ]
     }
   },
   ext_fixator_pelvic: {
@@ -1497,34 +1541,22 @@ export function getSpecialtyScrewsLayoutLocalMm(item) {
     return res;
   }
 
-  /* --- FASE 3: PLACA SUPRAPECTÍNEA / LÁMINA CUADRILÁTERA (STOPPA) --- */
+  /* --- FASE 3: PLACA SUPRAPECTÍNEA / LÁMINA CUADRILÁTERA (STOPPA · MALEABLE) --- */
   if (item.type === 'plate_pelvis_quadrilateral') {
     const pSpec = getPelvisQuadVariantSpec(item.pelvisVariant || 'suprapectineal_quad');
     const holes = Number(item.holes || pSpec.defaultHoles);
     const isInfra = pSpec.id === 'infrapectineal_buttress';
-    const span = getPelvisQuadLengthMm(pSpec.id, holes) * ls;
-    const halfS = span / 2;
     const antCount = isInfra ? 2 : 3;
     const iliacCount = Math.max(3, holes - antCount - 2);
+    const pts = getPelvisQuadCtrlPts(item);
+    const evalBrim = (t) => evalQuadBezierLocal(pts[0], pts[1], pts[2], t);
 
-    // Curva iliopectínea en mm locales: extremo medial/pubis (-x, +y) → techo acetabular (0, -y) → ala ilíaca (+x, -y)
-    const evalBrim = (t) => {
-      const p0 = isProfile
-        ? { x: -halfS * 0.86, y: 22 }
-        : { x: -halfS * 0.82, y: 34 };
-      const p1 = isProfile
-        ? { x: -halfS * 0.04, y: -36 }
-        : { x: 4, y: 12 };
-      const p2 = isProfile
-        ? { x: halfS * 0.86, y: 18 }
-        : { x: halfS * 0.78, y: -42 };
-      const u = 1 - t;
-      const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x;
-      const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y;
-      const tx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
-      const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
-      const mag = Math.hypot(tx, ty) || 1;
-      return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
+    // Orientación perpendicular hacia el interior pélvico (+y aprox.) que acompaña el moldeo de la placa
+    const inwardAngle = (pt, offsetDeg = 0) => {
+      let nx = pt.nx;
+      let ny = pt.ny;
+      if (ny < 0) { nx = -nx; ny = -ny; }
+      return Math.atan2(ny, nx) + offsetDeg * RAD_PER_DEG;
     };
 
     screws.forEach((sc) => {
@@ -1532,24 +1564,22 @@ export function getSpecialtyScrewsLayoutLocalMm(item) {
         const i = parseInt(sc.id.replace('pq_a', ''), 10) || 0;
         const t = 0.08 + (i / Math.max(1, antCount)) * 0.24;
         const pt = evalBrim(t);
-        const angDeg = isProfile ? (88 + i * 6) : (96 + i * 8);
-        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+        pushEntry(sc, { x: pt.x, y: pt.y }, inwardAngle(pt, isProfile ? (-6 + i * 5) : (-4 + i * 6)), true);
       } else if (sc.id === 'pq_q0') {
-        // Tornillo largo Columna Posterior (cruza medial-posterior detrás de la cavidad acetabular)
+        // Tornillo largo Columna Posterior (cruza detrás de la cavidad acetabular)
         const pt = evalBrim(isInfra ? 0.56 : 0.62);
-        const angDeg = isProfile ? 112 : 98;
-        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+        pushEntry(sc, { x: pt.x, y: pt.y }, inwardAngle(pt, isProfile ? 14 : 6), true);
       } else if (sc.id === 'pq_q1') {
         // Tornillo Infraacetabular (paralelo a lámina cuadrilátera hacia tuberosidad isquiática)
         const pt = evalBrim(isInfra ? 0.40 : 0.44);
-        const angDeg = isProfile ? 94 : 112;
-        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+        pushEntry(sc, { x: pt.x, y: pt.y }, inwardAngle(pt, isProfile ? 2 : 14), true);
       } else if (sc.id.startsWith('pq_i')) {
         const i = parseInt(sc.id.replace('pq_i', ''), 10) || 0;
         const t = 0.72 + (i / Math.max(1, iliacCount - 1)) * 0.24;
         const pt = evalBrim(t);
-        const angDeg = isProfile ? (74 - i * 6) : (-42 - i * 8);
-        pushEntry(sc, { x: pt.x, y: pt.y }, angDeg * RAD_PER_DEG, true);
+        const outBase = Math.atan2(-pt.ny, -pt.nx);
+        const baseRad = isProfile ? inwardAngle(pt, -16 - i * 5) : outBase + (-14 - i * 6) * RAD_PER_DEG;
+        pushEntry(sc, { x: pt.x, y: pt.y }, baseRad, true);
       }
     });
     return res;
@@ -1622,9 +1652,12 @@ export function getSpecialtyTraumaHandlesLocalMm(item) {
   }
 
   if (item.type === 'plate_pelvis_quadrilateral') {
+    const pts = getPelvisQuadCtrlPts(item);
+    const minY = Math.min(...pts.map((p) => p.y));
+    const cx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2;
     return {
-      rotate: { x: 0, y: -62 * lScale },
-      bendNodes: [],
+      rotate: { x: cx, y: minY - 22 },
+      bendNodes: pts.map((p, idx) => ({ idx, x: p.x, y: p.y })),
       widthNode: null
     };
   }
@@ -1649,6 +1682,19 @@ export function getSpecialtyTraumaHandlesLocalMm(item) {
 
 export function getSpecialtyTraumaBoundsMm(item) {
   const handles = getSpecialtyTraumaHandlesLocalMm(item);
+  if (item.type === 'plate_pelvis_quadrilateral') {
+    const pts = getPelvisQuadCtrlPts(item);
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const wingExtra = item.viewMode === 'profile' ? 28 : 42;
+    return {
+      minX: Math.min(...xs) - 16,
+      maxX: Math.max(...xs) + 16,
+      minY: Math.min(...ys) - 16,
+      maxY: Math.max(...ys) + wingExtra,
+      handleLocalPt: handles.rotate
+    };
+  }
   const len = (Number(item.lengthMm) || 100) * Number(item.lengthScale || 1);
   const ws = Number(item.widthScale || 1);
   const halfW =
@@ -2601,27 +2647,16 @@ function drawPelvisQuadrilateralPlate(ctx, px, item, stroke, fill, lw, opts, pri
   const isLowProfile = item.lowProfile !== false;
   const isInfra = pSpec.id === 'infrapectineal_buttress';
   const holes = Number(item.holes || pSpec.defaultHoles);
-  const span = getPelvisQuadLengthMm(pSpec.id, holes) * Number(item.lengthScale || 1) * px;
-  const halfS = span / 2;
   const ws = Number(item.widthScale || 1);
-  const screws = Array.isArray(item.screws) && item.screws.length > 0 ? item.screws : buildSpecialtyImplantScrews(item, []);
   const showAxial = item.showScrews !== false;
 
-  const p0 = isProfile ? { x: -halfS * 0.86, y: 22 * px } : { x: -halfS * 0.82, y: 34 * px };
-  const p1 = isProfile ? { x: -halfS * 0.04, y: -36 * px } : { x: 4 * px, y: 12 * px };
-  const p2 = isProfile ? { x: halfS * 0.86, y: 18 * px } : { x: halfS * 0.78, y: -42 * px };
+  const ctrl = getPelvisQuadCtrlPts(item);
+  const p0 = { x: ctrl[0].x * px, y: ctrl[0].y * px };
+  const p1 = { x: ctrl[1].x * px, y: ctrl[1].y * px };
+  const p2 = { x: ctrl[2].x * px, y: ctrl[2].y * px };
+  const evalBrimPx = (t) => evalQuadBezierLocal(p0, p1, p2, t);
 
-  const evalBrimPx = (t) => {
-    const u = 1 - t;
-    const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x;
-    const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y;
-    const tx = 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
-    const ty = 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
-    const mag = Math.hypot(tx, ty) || 1;
-    return { x, y, tx: tx / mag, ty: ty / mag, nx: -ty / mag, ny: tx / mag };
-  };
-
-  // 1. Ala / Lámina Cuadrilátera de sostén intrapélvico (baja medialmente sobre el trasfondo acetabular)
+  // 1. Ala / Lámina Cuadrilátera de sostén intrapélvico (acompaña el moldeo de los 3 nodos verdes)
   const wingT1 = isInfra ? 0.30 : 0.34;
   const wingT2 = isInfra ? 0.68 : 0.64;
   const wA = evalBrimPx(wingT1);
@@ -2629,32 +2664,41 @@ function drawPelvisQuadrilateralPlate(ctx, px, item, stroke, fill, lw, opts, pri
   const wB = evalBrimPx(wingT2);
   const wingDrop = (isProfile ? (isInfra ? 24 : 20) : (isInfra ? 38 : 34)) * ws * px;
 
-  // Dirección descendente hacia el trasfondo cuadrilátero (+y en AP, hacia el interior del anillo en Inlet)
-  const downX = isProfile ? -wMid.nx * 0.25 : 4 * px * 0.08;
-  const downY = 1;
+  let dxIn = wMid.nx;
+  let dyIn = wMid.ny;
+  if (dyIn < 0) { dxIn = -dxIn; dyIn = -dyIn; }
+  // Mezcla suave entre normal local y vertical pélvica para que el ala siempre caiga hacia el trasfondo acetabular
+  const vx = dxIn * 0.55;
+  const vy = dyIn * 0.55 + 0.45;
+  const vMag = Math.hypot(vx, vy) || 1;
+  const downX = vx / vMag;
+  const downY = vy / vMag;
+  const tanX = wMid.tx;
+  const tanY = wMid.ty;
 
   ctx.beginPath();
   ctx.moveTo(wA.x, wA.y);
   ctx.quadraticCurveTo(wMid.x, wMid.y, wB.x, wB.y);
   ctx.bezierCurveTo(
-    wB.x + downX * wingDrop * 0.4 + 4 * px, wB.y + downY * wingDrop * 0.65,
-    wMid.x + 14 * px, wMid.y + downY * wingDrop * 1.06,
-    wMid.x - 1 * px, wMid.y + downY * wingDrop
+    wB.x + downX * wingDrop * 0.62 + tanX * 4 * px, wB.y + downY * wingDrop * 0.62 + tanY * 4 * px,
+    wMid.x + downX * wingDrop * 1.05 + tanX * 14 * px, wMid.y + downY * wingDrop * 1.05 + tanY * 14 * px,
+    wMid.x + downX * wingDrop, wMid.y + downY * wingDrop
   );
   ctx.bezierCurveTo(
-    wMid.x - 16 * px, wMid.y + downY * wingDrop * 0.98,
-    wA.x - 4 * px, wA.y + downY * wingDrop * 0.58,
+    wMid.x + downX * wingDrop * 0.98 - tanX * 15 * px, wMid.y + downY * wingDrop * 0.98 - tanY * 15 * px,
+    wA.x + downX * wingDrop * 0.58 - tanX * 4 * px, wA.y + downY * wingDrop * 0.58 - tanY * 4 * px,
     wA.x, wA.y
   );
   ctx.closePath();
   prims.fillAndStrokeWithHalo(ctx, stroke, hexToRgba(stroke, 0.24), lw * 0.95);
 
   // Ventana fenestrada central del ala cuadrilátera (reduce peso y permite ver la congruencia articular)
-  const winCx = wMid.x - 1 * px;
+  const winCx = wMid.x + downX * wingDrop * 0.54;
   const winCy = wMid.y + downY * wingDrop * 0.54;
+  const winAngle = Math.atan2(tanY, tanX);
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(winCx, winCy, Math.max(4.5, 7.5 * ws * px), Math.max(4.0, (isProfile ? 4.2 : 8.2) * ws * px), 0.12, 0, Math.PI * 2);
+  ctx.ellipse(winCx, winCy, Math.max(4.5, 7.5 * ws * px), Math.max(4.0, (isProfile ? 4.2 : 8.2) * ws * px), winAngle, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(3, 8, 16, 0.68)';
   ctx.fill();
   ctx.strokeStyle = hexToRgba(stroke, 0.85);
