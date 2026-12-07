@@ -1,12 +1,17 @@
 /**
- * TraumaPlan — Adaptación Móvil, Barras Deslizables, Cajón Compacto y
- * Modo Fantasma (mobileFix.js)
- * Módulo autocontenido: mantiene intacta la experiencia en PC y optimiza
- * pantallas táctiles (iPhone / Android) sin bloquear el hilo principal.
+ * TraumaPlan — Adaptación PC, Tablet y Teléfono (mobileFix.js)
+ * Módulo autocontenido para ergonomía multidispositivo de nivel clínico:
+ *  - PC (> 1180px): mantiene intacta la experiencia completa de escritorio.
+ *  - Tablet (768px – 1180px o táctil >= 768px): barras deslizables limpias,
+ *    paneles flotantes de osteosíntesis/prótesis anclados a la derecha (sin ocupar
+ *    todo el ancho inferior), objetivos táctiles cómodos y Modo Fantasma al arrastrar.
+ *  - Teléfono (<= 767px o horizontal bajo táctil): cajón inferior compacto plegable
+ *    con botones rápidos bilingües (EN | ES), autocierre inteligente del cajón de
+ *    herramientas al insertar un implante y Modo Fantasma automático sobre la Rx.
  */
 
 const MOBILE_FIX_CSS = `
-  /* En PC la barra móvil rápida permanece oculta */
+  /* En PC y Tablet la barra rápida de teléfono permanece oculta */
   .tp-mob-sheet-bar {
     display: none;
   }
@@ -43,22 +48,31 @@ const MOBILE_FIX_CSS = `
     padding-bottom: 56px !important;
   }
 
-  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
-    /* Recorta cualquier panel flotante dentro del área de la radiografía */
+  /* Efecto fantasma automático al arrastrar sobre la radiografía (Tablet + Teléfono) */
+  .tp-mob-ghost {
+    opacity: 0.14 !important;
+    pointer-events: none !important;
+    transition: opacity 0.14s ease !important;
+  }
+
+  /* ============================================================
+     NIVEL 1: TABLETS Y DISPOSITIVOS TÁCTILES (<= 1180px o coarse)
+     Barras deslizables limpias, safe-area y paneles flotantes a la derecha
+     ============================================================ */
+  @media (max-width: 1180px), (hover: none) and (pointer: coarse) {
     #canvas-stage {
       overflow: hidden !important;
     }
 
-    /* 1. Barra superior limpia: logo + TraumaPlan a la izquierda, botones deslizables a la derecha */
     .topbar {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
       justify-content: space-between !important;
-      gap: 6px !important;
-      padding: max(6px, env(safe-area-inset-top)) 8px 6px 8px !important;
+      gap: 8px !important;
+      padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)) !important;
       height: auto !important;
-      min-height: 46px !important;
+      min-height: 48px !important;
       width: 100% !important;
       max-width: 100vw !important;
       box-sizing: border-box !important;
@@ -68,49 +82,19 @@ const MOBILE_FIX_CSS = `
     .topbar-left {
       display: flex !important;
       align-items: center !important;
-      gap: 5px !important;
+      gap: 6px !important;
       flex: 0 0 auto !important;
-      max-width: 44vw !important;
+      min-width: 0 !important;
       overflow: hidden !important;
-    }
-
-    .topbar .brand {
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 5px !important;
-      flex-shrink: 0 !important;
-    }
-
-    .topbar .brand-name {
-      font-size: 14px !important;
-      font-weight: 800 !important;
-      white-space: nowrap !important;
-    }
-
-    .topbar .logo-topbar svg {
-      width: 22px !important;
-      height: 22px !important;
-      display: block !important;
-    }
-
-    #active-module-pill,
-    #active-profile-pill {
-      font-size: 10px !important;
-      padding: 2px 6px !important;
-      max-width: 70px !important;
-      overflow: hidden !important;
-      text-overflow: ellipsis !important;
-      white-space: nowrap !important;
     }
 
     .topbar-actions {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
-      justify-content: flex-start !important;
-      gap: 5px !important;
+      justify-content: flex-end !important;
+      gap: 6px !important;
       flex: 1 1 auto !important;
-      flex-shrink: 1 !important;
       min-width: 0 !important;
       overflow-x: auto !important;
       overflow-y: hidden !important;
@@ -118,7 +102,7 @@ const MOBILE_FIX_CSS = `
       overscroll-behavior-x: contain !important;
       touch-action: pan-x !important;
       scrollbar-width: none !important;
-      padding-right: 10px !important;
+      padding-right: 4px !important;
     }
 
     .topbar-actions::-webkit-scrollbar,
@@ -130,21 +114,14 @@ const MOBILE_FIX_CSS = `
     .topbar-actions .btn {
       flex: 0 0 auto !important;
       white-space: nowrap !important;
-      font-size: 11px !important;
-      padding: 5px 8px !important;
-      min-height: 29px !important;
     }
 
-    .topbar-actions .privacy-pill {
-      display: none !important;
-    }
-
-    /* 2. Franja clínica en 1 sola fila deslizable horizontalmente */
+    /* Franja clínica en 1 sola fila deslizable si la pantalla se estrecha */
     #clinical-phase-bar {
       display: flex !important;
       flex-wrap: nowrap !important;
       align-items: center !important;
-      justify-content: flex-start !important;
+      justify-content: space-between !important;
       width: 100% !important;
       max-width: 100vw !important;
       box-sizing: border-box !important;
@@ -154,8 +131,8 @@ const MOBILE_FIX_CSS = `
       overscroll-behavior-x: contain !important;
       touch-action: pan-x !important;
       scrollbar-width: none !important;
-      padding: 5px 14px 5px 8px !important;
-      gap: 6px !important;
+      padding: 5px max(12px, env(safe-area-inset-right)) 5px max(10px, env(safe-area-inset-left)) !important;
+      gap: 8px !important;
     }
 
     #clinical-phase-bar > div {
@@ -169,32 +146,152 @@ const MOBILE_FIX_CSS = `
     #clinical-phase-bar button {
       flex: 0 0 auto !important;
       white-space: nowrap !important;
+    }
+
+    /* En tablet los paneles flotantes permanecen cómodos a la derecha sin invadir el centro */
+    .tp-imp-panel,
+    .tp-art-panel {
+      max-height: calc(100% - 24px) !important;
+      transition: opacity 0.16s ease !important;
+    }
+
+    .tp-imp-panel .tp-imp-body,
+    .tp-art-panel .tp-art-body {
+      -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-y: contain !important;
+      touch-action: pan-y !important;
+    }
+
+    /* Barra inferior deslizable sin recortar botones en pantallas medianas */
+    footer.bottom-bar {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      width: 100% !important;
+      max-width: 100vw !important;
+      box-sizing: border-box !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior-x: contain !important;
+      touch-action: pan-x !important;
+      scrollbar-width: none !important;
+      gap: 8px !important;
+      padding: 6px max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+    }
+
+    footer.bottom-bar .bottom-bar-group {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      flex: 0 0 auto !important;
+      gap: 5px !important;
+    }
+
+    footer.bottom-bar button,
+    footer.bottom-bar label,
+    footer.bottom-bar span {
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+    }
+  }
+
+  /* ============================================================
+     NIVEL 2: TELÉFONOS (<= 767px) Y TELÉFONO HORIZONTAL (<= 500px alto táctil)
+     Cajón inferior compacto plegable para maximizar el área radiográfica
+     ============================================================ */
+  @media (max-width: 767px), ((max-height: 500px) and (hover: none) and (pointer: coarse)) {
+    .topbar {
+      gap: 6px !important;
+      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)) !important;
+      min-height: 44px !important;
+    }
+
+    .topbar-left {
+      gap: 5px !important;
+      max-width: 44vw !important;
+    }
+
+    .topbar .brand {
+      gap: 5px !important;
+    }
+
+    .topbar .brand-name {
+      font-size: 14px !important;
+      font-weight: 800 !important;
+      white-space: nowrap !important;
+    }
+
+    .topbar .logo-topbar {
+      width: 24px !important;
+      height: 24px !important;
+    }
+
+    .topbar .logo-topbar svg,
+    .topbar .logo-topbar img {
+      width: 24px !important;
+      height: 24px !important;
+      display: block !important;
+    }
+
+    #active-module-pill,
+    #active-profile-pill {
+      font-size: 10px !important;
+      padding: 2px 6px !important;
+      max-width: 72px !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
+
+    .topbar-actions {
+      justify-content: flex-start !important;
+      gap: 5px !important;
+      padding-right: 10px !important;
+    }
+
+    .topbar-actions .btn {
+      font-size: 11px !important;
+      padding: 5px 8px !important;
+      min-height: 29px !important;
+    }
+
+    .topbar-actions .privacy-pill {
+      display: none !important;
+    }
+
+    #clinical-phase-bar {
+      justify-content: flex-start !important;
+      padding: 4px 14px 4px 8px !important;
+      gap: 6px !important;
+    }
+
+    #clinical-phase-bar button {
       font-size: 11px !important;
       padding: 4px 8px !important;
     }
 
-    /* 3. Drawer lateral adaptado al ancho del teléfono */
     #dock-drawer {
-      width: min(295px, calc(100vw - 66px)) !important;
+      width: min(292px, calc(100vw - 66px)) !important;
       max-width: calc(100vw - 66px) !important;
     }
 
-    /* 4. Cajón inferior compacto para Prótesis y Osteosíntesis (plegado por defecto en móvil) */
+    /* Cajón inferior compacto para Prótesis y Osteosíntesis (plegado por defecto en teléfono) */
     .tp-art-panel,
     .tp-imp-panel {
       position: absolute !important;
-      left: 6px !important;
-      right: 6px !important;
+      left: max(6px, env(safe-area-inset-left)) !important;
+      right: max(6px, env(safe-area-inset-right)) !important;
       bottom: 6px !important;
       top: auto !important;
       transform: none !important;
       margin: 0 !important;
       width: auto !important;
       max-width: calc(100% - 12px) !important;
-      max-height: 46vh !important;
+      max-height: min(48dvh, calc(100% - 14px)) !important;
       border-radius: 12px !important;
       z-index: 29 !important;
-      transition: opacity 0.16s ease !important;
     }
 
     .tp-art-panel .tp-art-head,
@@ -207,10 +304,7 @@ const MOBILE_FIX_CSS = `
       display: none !important;
       overflow-y: auto !important;
       overflow-x: hidden !important;
-      -webkit-overflow-scrolling: touch !important;
-      overscroll-behavior-y: contain !important;
-      touch-action: pan-y !important;
-      max-height: 36vh !important;
+      max-height: min(36dvh, calc(100dvh - 220px)) !important;
       border-top: 1px solid #253349;
     }
 
@@ -225,7 +319,7 @@ const MOBILE_FIX_CSS = `
       justify-content: space-between;
       gap: 4px;
       padding: 5px 6px;
-      background: rgba(15, 23, 36, 0.96);
+      background: rgba(15, 23, 36, 0.97);
       border-radius: 11px;
       touch-action: manipulation;
     }
@@ -279,6 +373,10 @@ const MOBILE_FIX_CSS = `
       border-color: #38bdf8;
       color: #e0f2fe;
       font-size: 10.5px;
+      max-width: 66px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .tp-mob-qbtn.expand-qbtn.active {
@@ -302,48 +400,14 @@ const MOBILE_FIX_CSS = `
       font-variant-numeric: tabular-nums;
     }
 
-    /* Efecto fantasma automático al arrastrar sobre la radiografía */
-    .tp-mob-ghost {
-      opacity: 0.14 !important;
-      pointer-events: none !important;
-    }
-
-    /* 5. Barra inferior deslizable a los lados sin cortar "Eliminar" */
     footer.bottom-bar {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
       justify-content: flex-start !important;
-      width: 100% !important;
-      max-width: 100vw !important;
-      box-sizing: border-box !important;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
-      -webkit-overflow-scrolling: touch !important;
-      overscroll-behavior-x: contain !important;
-      touch-action: pan-x !important;
-      scrollbar-width: none !important;
       gap: 6px !important;
       padding: 6px 16px max(6px, env(safe-area-inset-bottom)) 8px !important;
     }
 
-    footer.bottom-bar .bottom-bar-group {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      flex: 0 0 auto !important;
-      gap: 5px !important;
-    }
-
     footer.bottom-bar .bottom-bar-group:last-child {
       padding-right: 12px !important;
-    }
-
-    footer.bottom-bar button,
-    footer.bottom-bar label,
-    footer.bottom-bar span {
-      flex: 0 0 auto !important;
-      white-space: nowrap !important;
     }
 
     footer.bottom-bar .btn {
@@ -353,6 +417,10 @@ const MOBILE_FIX_CSS = `
     }
   }
 `;
+
+function isCompactPhoneViewport() {
+  return window.innerWidth <= 767 || (window.innerHeight <= 500 && window.matchMedia?.('(pointer: coarse)').matches);
+}
 
 function injectMobileCss() {
   if (document.getElementById('tp-mobile-fix-css')) return;
@@ -391,10 +459,26 @@ function protectTouchContainers() {
       el.addEventListener('pointerdown', (e) => e.stopPropagation());
     }
   });
+
+  // En teléfonos pequeños, cerrar automáticamente el drawer al insertar un implante/prótesis
+  // para dejar despejada la radiografía y mostrar directo el cajón inferior compacto
+  if (drawer && drawer.dataset.tpAutoCloseBound !== '1') {
+    drawer.dataset.tpAutoCloseBound = '1';
+    drawer.addEventListener('click', (e) => {
+      if (!isCompactPhoneViewport()) return;
+      const hit = e.target.closest('[data-add-implant], [data-add-adv-implant], [data-add-prosthesis]');
+      if (!hit) return;
+      setTimeout(() => {
+        if (!drawer.classList.contains('hidden')) {
+          document.getElementById('dock-drawer-close')?.click();
+        }
+      }, 60);
+    });
+  }
 }
 
 /* ============================================================
-   CAJÓN INFERIOR COMPACTO PARA PRÓTESIS Y OSTEOSÍNTESIS EN MÓVIL
+   CAJÓN INFERIOR COMPACTO PARA PRÓTESIS Y OSTEOSÍNTESIS EN TELÉFONO
    ============================================================ */
 
 function findScaleSlider(panel) {
@@ -411,7 +495,7 @@ function findViewButton(panel) {
   if (direct) return direct;
   const btns = panel.querySelectorAll('.tp-imp-body button, .tp-art-body button');
   for (const b of btns) {
-    if (/vista/i.test(b.textContent || '')) return b;
+    if (/^(vista|view)\s*:/i.test((b.textContent || '').trim())) return b;
   }
   return null;
 }
@@ -445,6 +529,15 @@ function stepScaleSlider(panel, dir) {
   slider.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+function formatCompactViewLabel(text) {
+  const clean = (text || 'AP').replace(/^(vista|view)\s*:\s*/i, '').trim();
+  if (/^lateral$/i.test(clean)) return 'Lat';
+  if (/^profile$/i.test(clean)) return 'Prof.';
+  if (/^ap\s*\(dorsal\)$/i.test(clean)) return 'AP';
+  if (/^ap\s*pelvis$/i.test(clean)) return 'AP';
+  return clean || 'AP';
+}
+
 function syncMobileSheetBar(panel, bar) {
   if (!panel || !bar) return;
 
@@ -460,7 +553,7 @@ function syncMobileSheetBar(panel, bar) {
     return;
   }
 
-  const rawTitle = (panel.querySelector('.tp-imp-title, .tp-art-title')?.textContent || 'Implante')
+  const rawTitle = (panel.querySelector('.tp-imp-title, .tp-art-title')?.textContent || 'Implant')
     .replace(/^[⠿⋮☰\s]+/, '')
     .trim();
   const titleEl = bar.querySelector('.tp-mob-sheet-title');
@@ -487,7 +580,7 @@ function syncMobileSheetBar(panel, bar) {
   if (qViewBtn) {
     if (realViewBtn) {
       if (qViewBtn.style.display !== '') qViewBtn.style.display = '';
-      const shortLbl = (realViewBtn.textContent || 'Vista').replace(/^Vista:\s*/i, '').trim();
+      const shortLbl = formatCompactViewLabel(realViewBtn.textContent);
       if (qViewBtn.textContent !== shortLbl) qViewBtn.textContent = shortLbl;
     } else if (qViewBtn.style.display !== 'none') {
       qViewBtn.style.display = 'none';
@@ -502,15 +595,16 @@ function attachMobileSheetBar(panel) {
   const bar = document.createElement('div');
   bar.className = 'tp-mob-sheet-bar';
   bar.dataset.noDrag = '1';
+  bar.dataset.noI18n = '1';
   bar.innerHTML = `
-    <span class="tp-mob-sheet-title">Implante</span>
+    <span class="tp-mob-sheet-title">Implant</span>
     <div class="tp-mob-sheet-btns">
-      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale-" aria-label="Reducir tamaño">−</button>
+      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale-" aria-label="Scale down">−</button>
       <span class="tp-mob-scale-tag">100%</span>
-      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale+" aria-label="Aumentar tamaño">+</button>
+      <button type="button" class="tp-mob-qbtn scale-btn" data-mob-act="scale+" aria-label="Scale up">+</button>
       <button type="button" class="tp-mob-qbtn view-qbtn" data-mob-act="view">AP</button>
-      <button type="button" class="tp-mob-qbtn expand-qbtn" data-mob-act="expand" aria-label="Más opciones">⚙ ▴</button>
-      <button type="button" class="tp-mob-qbtn del-qbtn" data-mob-act="del" aria-label="Eliminar">✕</button>
+      <button type="button" class="tp-mob-qbtn expand-qbtn" data-mob-act="expand" aria-label="More options">⚙ ▴</button>
+      <button type="button" class="tp-mob-qbtn del-qbtn" data-mob-act="del" aria-label="Delete">✕</button>
     </div>
   `;
 
@@ -550,6 +644,7 @@ function attachMobileSheetBar(panel) {
   });
 
   panel.addEventListener('input', scheduleSync);
+  window.addEventListener('traumaplan:langchange', scheduleSync);
   panel.insertBefore(bar, panel.firstChild);
 
   const panelObs = new MutationObserver((mutations) => {
@@ -588,7 +683,7 @@ function initGhostModeOnCanvasDrag() {
     if (ghostActive === on) return;
     ghostActive = on;
     document
-      .querySelectorAll('.tp-imp-panel, .tp-art-panel, .tp-frag-bar, #measurement-guide')
+      .querySelectorAll('.tp-imp-panel, .tp-art-panel, .tp-frag-panel, .tp-frag-bar, #measurement-guide')
       .forEach((el) => el.classList.toggle('tp-mob-ghost', on));
   };
 
